@@ -1197,64 +1197,182 @@
     </ol>
   </div>
 
-  <!-- Step 7 -->
+  <!-- Step 7: Return -->
   <div class="step-box">
     <div class="step-num">7</div>
-    <h4>Test Additional Scenarios</h4>
-    <table>
-      <tr><th>Scenario</th><th>Steps</th><th>Expected Result</th></tr>
-      <tr>
-        <td><strong>Return</strong></td>
-        <td>Make a sale &rarr; order history &rarr; Return</td>
-        <td>Return coupon sent to ATK with type "Return"</td>
-      </tr>
-      <tr>
-        <td><strong>Cancellation</strong></td>
-        <td>Cancel a coupon before printing</td>
-        <td>Cancel coupon sent to ATK with type "Cancel"</td>
-      </tr>
-      <tr>
-        <td><strong>Offline</strong></td>
-        <td>Disconnect internet &rarr; make a sale &rarr; reconnect</td>
-        <td>Receipt shows "OFFLINE" &mdash; auto-sends within 48h</td>
-      </tr>
-      <tr>
-        <td><strong>Large amount</strong></td>
-        <td>Make a sale &ge; EUR 1,000</td>
-        <td>Confirmation dialog appears (Neni 25.25)</td>
-      </tr>
-      <tr>
-        <td><strong>Reprint</strong></td>
-        <td>Reprint a receipt</td>
-        <td>"KOPJE E KUPONIT" appears at top of copy</td>
-      </tr>
-      <tr>
-        <td><strong>X-Report</strong></td>
-        <td>While session is open, view X-Report</td>
-        <td>Shows live sales/tax/tender totals</td>
-      </tr>
-      <tr>
-        <td><strong>Z-Report</strong></td>
-        <td>Close session with cash count</td>
-        <td>Z-Report shows final figures, session posts to ledger</td>
-      </tr>
-    </table>
+    <h4>Scenario: Return (Kthim i artikullit)</h4>
+    <p class="muted">ATK requirement: Neni 25.9 &mdash; SEF must support returning items via a return coupon referencing the original.</p>
+    <ol>
+      <li><strong>Prerequisite:</strong> You must have at least one completed sale from Step 5.</li>
+      <li>On the till screen, click the <strong>"Return / cancel"</strong> button in the bottom toolbar (the undo icon).</li>
+      <li>The <strong>Return Dialog</strong> opens. Enter the original sale's <strong>order number</strong> (e.g. DR-K1-0001) or <strong>coupon ID</strong> in the search field.</li>
+      <li>Press <strong>Enter</strong> &mdash; the original sale loads with all its line items.</li>
+      <li>Set the <strong>return quantity</strong> for each item you want to return (use the +/- buttons or type the number). You can return all items or just some.</li>
+      <li>Enter a <strong>reason</strong> for the return (required field, e.g. "Customer changed mind").</li>
+      <li>Select the <strong>refund payment method</strong> (Cash, Card, etc.).</li>
+      <li>Click <strong>"Return"</strong> (or "Cancel all" if returning the entire sale as a cancellation).</li>
+      <li>A <strong>return coupon</strong> is generated, signed, and sent to ATK automatically.</li>
+    </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass">The receipt shows <strong>"KUPON FISKAL KTHIMI"</strong> (return fiscal coupon) as the type</li>
+      <li class="check-pass">The protobuf <code>CouponType</code> is <code>Return (3)</code></li>
+      <li class="check-pass">The <code>ReferenceNo</code> field contains the original sale's coupon ID</li>
+      <li class="check-pass">Quantities are shown as returned (the amounts are the refund)</li>
+      <li class="check-pass">On ATK's verification portal, the return coupon appears with type "Kthim (3)"</li>
+    </ul>
   </div>
 
-  <!-- Step 8 -->
+  <!-- Step 8: Cancellation -->
   <div class="step-box">
     <div class="step-num">8</div>
-    <h4>Close Session (Z-Report)</h4>
+    <h4>Scenario: Cancellation (Anulim i kuponit)</h4>
+    <p class="muted">ATK requirement: Neni 25.11 &mdash; SEF must support cancelling an entire coupon with a reason, referencing the original.</p>
     <ol>
-      <li>Click the session menu &rarr; <strong>Close Session</strong></li>
-      <li>Count the drawer: enter counted amount per tender type</li>
-      <li>If a difference exists, enter a reason</li>
-      <li>Click <strong>Close</strong> &rarr; Z-Report generates</li>
-      <li>Print the Z-Report</li>
-      <li>The session posts a journal entry to the general ledger</li>
+      <li><strong>Prerequisite:</strong> You must have a completed sale that has <strong>not been partially returned</strong>.</li>
+      <li>On the till screen, click the <strong>"Return / cancel"</strong> button in the bottom toolbar.</li>
+      <li>Search for the original sale by order number or coupon ID.</li>
+      <li>The original sale loads. <strong>Do not change any quantities</strong> &mdash; leave them all at the original values.</li>
+      <li>Enter a <strong>reason</strong> for the cancellation (required, e.g. "Gabim gjate shtypjes" / printing error).</li>
+      <li>Click the red <strong>"Cancel all"</strong> button (appears only when no quantities have been modified &mdash; meaning you're cancelling the entire sale, not returning individual items).</li>
+      <li>A <strong>cancellation coupon</strong> is generated, signed, and sent to ATK.</li>
     </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass">The receipt shows <strong>"KUPON FISKAL I ANULUAR"</strong> (cancelled fiscal coupon)</li>
+      <li class="check-pass">The protobuf <code>CouponType</code> is <code>Cancel (2)</code></li>
+      <li class="check-pass">The <code>ReferenceNo</code> matches the original sale's coupon ID</li>
+      <li class="check-pass">The cancellation reason is recorded in the order</li>
+      <li class="check-pass">On ATK's portal, the cancel coupon appears with type "Anulim (2)"</li>
+    </ul>
+  </div>
+
+  <!-- Step 9: Offline -->
+  <div class="step-box">
+    <div class="step-num">9</div>
+    <h4>Scenario: Offline Sale (Neni 44 &mdash; 48-hour rule)</h4>
+    <p class="muted">ATK requirement: Neni 25.6 / Neni 44 &mdash; When internet is unavailable, SEF must continue issuing coupons locally, mark them "OFFLINE", and transmit within 48 hours of reconnection.</p>
+    <ol>
+      <li><strong>Disconnect your internet</strong> (turn off Wi-Fi or unplug ethernet).</li>
+      <li>On the till screen, the status bar should show an <strong>offline indicator</strong>.</li>
+      <li>Add items to the cart and complete a sale as normal (Pay &rarr; Cash &rarr; Complete).</li>
+      <li>The coupon is <strong>signed locally</strong> with the register's private key (the signing doesn't need internet).</li>
+      <li>The sale completes successfully &mdash; the receipt prints.</li>
+      <li><strong>Reconnect your internet.</strong></li>
+      <li>PAKO's background retry job (<code>AtkCouponRetryJob</code>) automatically detects the pending coupon and sends it to ATK.</li>
+      <li>Go to <code>/pos/setup</code> &rarr; Coupons table &rarr; check that the ATK Status column changes from <strong>"Pending"</strong> to <strong>"Accepted"</strong>.</li>
+    </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass">The sale completes without internet &mdash; no error shown to the cashier</li>
+      <li class="check-pass">The receipt shows <strong>"OFFLINE"</strong> label (when <code>createdOffline=true</code>)</li>
+      <li class="check-pass">The fiscal document is stored with <code>AtkStatus = Pending</code> and a <code>SendBy</code> deadline (48h from issuance)</li>
+      <li class="check-pass">After reconnection, the coupon is automatically sent to ATK</li>
+      <li class="check-pass">On ATK's portal, the coupon appears (possibly with a slight delay from issuance time)</li>
+    </ul>
+  </div>
+
+  <!-- Step 10: Large Amount -->
+  <div class="step-box">
+    <div class="step-num">10</div>
+    <h4>Scenario: Large Amount Confirmation (Neni 25.25)</h4>
+    <p class="muted">ATK requirement: Neni 25.25 &mdash; For transactions &ge; EUR 1,000, SEF must ask the operator to confirm the amount is correct before completing.</p>
+    <ol>
+      <li>Add items to the cart that total <strong>&ge; EUR 1,000</strong> (e.g. a laptop at EUR 1,200).</li>
+      <li>Click <strong>Pay (F9)</strong>.</li>
+      <li>Select payment method and enter the amount.</li>
+      <li>Click <strong>"Complete sale"</strong>.</li>
+      <li>A <strong>confirmation dialog</strong> appears: "The total is 1,200.00 EUR. Are you sure this amount is correct?"</li>
+      <li>Click <strong>"OK"</strong> to confirm, or <strong>"Cancel"</strong> to go back and correct.</li>
+      <li>If confirmed, the sale completes normally.</li>
+    </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass">The confirmation dialog appears (using PAKO's styled dialog, not a browser native confirm)</li>
+      <li class="check-pass">The dialog shows the exact total amount in EUR</li>
+      <li class="check-pass">Clicking Cancel returns to the payment screen without completing the sale</li>
+      <li class="check-pass">Clicking OK completes the sale and sends the coupon to ATK</li>
+      <li class="check-pass">For amounts below EUR 1,000, no confirmation dialog appears</li>
+    </ul>
+  </div>
+
+  <!-- Step 11: Reprint -->
+  <div class="step-box">
+    <div class="step-num">11</div>
+    <h4>Scenario: Reprint Receipt (Neni 25.18 &mdash; "KOPJE E KUPONIT")</h4>
+    <p class="muted">ATK requirement: Neni 25.18 &mdash; When a fiscal coupon is reprinted, it must be clearly marked as a copy with the text "KOPJE E KUPONIT".</p>
+    <ol>
+      <li>Go to <strong>/pos</strong> (POS Home page).</li>
+      <li>In the <strong>Coupons</strong> table at the bottom, find the sale you want to reprint.</li>
+      <li>Click on the coupon row &mdash; a dialog opens showing the full coupon receipt.</li>
+      <li>Click the <strong>"Print"</strong> button to reprint the receipt.</li>
+    </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass">The reprinted receipt shows <strong>"KOPJE E KUPONIT"</strong> (copy of coupon) at the top, in a bordered box</li>
+      <li class="check-pass">All other receipt content is identical to the original</li>
+      <li class="check-pass">The QR code is the same as the original (the copy is for the customer, not a new fiscal event)</li>
+      <li class="check-pass">No new coupon is sent to ATK &mdash; it's just a reprint</li>
+    </ul>
+  </div>
+
+  <!-- Step 12: X-Report -->
+  <div class="step-box">
+    <div class="step-num">12</div>
+    <h4>Scenario: X-Report (Running Session Totals)</h4>
+    <p class="muted">ATK requirement: Neni 25 (Raportimi fiskal) &mdash; SEF must enable reports for control and verification. The X-Report shows accumulated data during an open session.</p>
+    <ol>
+      <li><strong>Prerequisite:</strong> A session must be open with at least one sale completed.</li>
+      <li>On the till screen, click the <strong>"X-Report"</strong> button in the bottom toolbar (the bar chart icon).</li>
+      <li>The <strong>X-Report dialog</strong> opens showing live session figures.</li>
+      <li>Review the data, then click <strong>"Print"</strong> to print the report or <strong>"Close"</strong> to dismiss.</li>
+    </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass"><strong>Register &amp; session:</strong> Register code, session number, business date</li>
+      <li class="check-pass"><strong>Transaction counts:</strong> Sales, Returns, Cancellations</li>
+      <li class="check-pass"><strong>Money totals:</strong> Gross Sales, Refunds, Net Sales</li>
+      <li class="check-pass"><strong>Tax breakdown:</strong> Per letter (A/C/D/E) showing net + tax = gross</li>
+      <li class="check-pass"><strong>Tender breakdown:</strong> Per payment method with expected amounts</li>
+      <li class="check-pass"><strong>Cash expected:</strong> Float + cash sales - cash refunds - paid-outs</li>
+      <li class="check-pass"><strong>Coupon ID range:</strong> First and last coupon ID in this session</li>
+      <li class="check-pass"><strong>Pending fiscal:</strong> Count of coupons not yet sent to ATK (should be 0 if online)</li>
+    </ul>
+  </div>
+
+  <!-- Step 13: Z-Report -->
+  <div class="step-box">
+    <div class="step-num">13</div>
+    <h4>Scenario: Z-Report (Close Session)</h4>
+    <p class="muted">ATK requirement: Neni 25 (Raportimi fiskal) &mdash; The Z-Report is the closing report that finalizes a session's figures, counts the drawer, and posts to the ledger.</p>
+    <ol>
+      <li><strong>Prerequisite:</strong> A session must be open. The cart must be empty (you can't close with items in the basket).</li>
+      <li>On the till screen, click the <strong>"Close session"</strong> button (the lock icon) in the bottom toolbar.</li>
+      <li>The <strong>Close Session dialog</strong> opens. It fetches a fresh X-Report (never cached).</li>
+      <li>For each <strong>payment method</strong> (Cash, Card, Voucher, etc.), the system shows the <strong>expected</strong> amount.</li>
+      <li>Enter the <strong>counted</strong> amount for each tender (count the physical cash in the drawer, check card terminal totals, etc.).</li>
+      <li>If there's a <strong>difference</strong> between expected and counted, a reason field appears &mdash; you <strong>must</strong> enter a reason (e.g. "Rounding difference", "Missing EUR 2").</li>
+      <li>Click <strong>"Close"</strong> &mdash; this triggers:
+        <ul>
+          <li>Session state changes to <strong>Closed</strong></li>
+          <li>The final <strong>Z-Report</strong> is generated and stored as <code>ZReportJson</code></li>
+          <li>A <strong>journal entry</strong> is posted to the general ledger (revenue accounts, tax accounts, tender accounts)</li>
+        </ul>
+      </li>
+      <li>The Z-Report dialog shows the <strong>final figures</strong> with counted amounts and any differences.</li>
+      <li>Click <strong>"Print"</strong> to print the Z-Report, then <strong>"Close"</strong> to return to POS Home.</li>
+    </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass">The Z-Report shows all the same data as the X-Report, plus the <strong>counted</strong> and <strong>difference</strong> columns per tender</li>
+      <li class="check-pass">If there were differences, they are recorded with reasons</li>
+      <li class="check-pass">The session cannot be reopened after closing</li>
+      <li class="check-pass">A journal entry is created in the ledger (check at /ledger &rarr; latest entry should be the POS session posting)</li>
+      <li class="check-pass">The register becomes available for a <strong>new session</strong> on POS Home</li>
+      <li class="check-pass">Past Z-Reports can be viewed by clicking on a closed session on POS Home</li>
+    </ul>
     <div class="highlight highlight-green">
-      <strong>Done.</strong> If all 3 tests show green on the ATK verification portal and all scenarios above pass, you are ready to submit the Phase 2 certification application.
+      <strong>All scenarios complete.</strong> If all 3 ATK tests show green on the verification portal and all 7 scenarios above pass, the technical side is fully verified. You are ready to prepare the Phase 2 certification documents.
     </div>
   </div>
 </div>
