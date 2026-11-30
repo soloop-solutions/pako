@@ -29,15 +29,17 @@ public class PosService
     private readonly StockService _stock;
     private readonly IStringLocalizer<ErrorMessages> _localizer;
     private readonly AtkFiscalClient _atk;
+    private readonly ILogger<PosService> _logger;
     private readonly ulong _atkApplicationId;
     private readonly SignatureEncoding _signatureEncoding;
 
-    public PosService(PakoDbContext db, StockService stock, IStringLocalizer<ErrorMessages> localizer, AtkFiscalClient atk, IConfiguration config)
+    public PosService(PakoDbContext db, StockService stock, IStringLocalizer<ErrorMessages> localizer, AtkFiscalClient atk, ILogger<PosService> logger, IConfiguration config)
     {
         _db = db;
         _stock = stock;
         _localizer = localizer;
         _atk = atk;
+        _logger = logger;
         _atkApplicationId = ulong.TryParse(config["ATK_APPLICATION_ID"], out var id) ? id : 1UL;
         _signatureEncoding = string.Equals(config["ATK_SIGNATURE_ENCODING"], "P1363", StringComparison.OrdinalIgnoreCase)
             ? SignatureEncoding.IeeeP1363 : SignatureEncoding.Der;
@@ -1201,7 +1203,7 @@ public class PosService
             if (!string.IsNullOrEmpty(doc.QrCode))
             {
                 try { await _atk.SendCitizenCouponAsync(doc.QrCode); }
-                catch (Exception) { /* logged by the caller if needed; the PosCoupon is already accepted */ }
+                catch (Exception ex) { _logger.LogWarning(ex, "Citizen coupon send failed for coupon {CouponId}; PosCoupon already accepted", doc.CouponId); }
             }
         }
         catch (AtkUnavailableException ex)
@@ -1223,12 +1225,16 @@ public class PosService
         return ulong.TryParse(nui, out var id) ? id : 0;
     }
 
+    // TODO: When Item.AtkCategoryCode is added (requires a migration), load item category codes
+    // in FiscalizeAsync and pass them here via itemCategories so each coupon line carries the
+    // correct ATK article category instead of the default "TT".
     private static FiscalCouponRequest CouponRequest(PosOrder order, PosRegister register, Store store, ulong businessId, ulong couponId,
         string verificationNo, DateTime issuedAt, long? reference, FiscalCouponType type, Dictionary<Guid, PaymentMethod> methods,
-        string? operatorId = null, ulong applicationId = 0) =>
+        string? operatorId = null, ulong applicationId = 0, IReadOnlyDictionary<Guid, string>? itemCategories = null) =>
         new(new FiscalIssuer(businessId == 0 ? 1 : businessId, (ulong)store.FiscalBranchNumber, (ulong)register.FiscalPosNumber, applicationId, store.Location),
             couponId, type, new DateTimeOffset(issuedAt, TimeSpan.Zero), operatorId ?? order.OperatorName, verificationNo,
-            order.Lines.OrderBy(l => l.LineNo).Select(l => new FiscalCouponLine(l.Description, l.Unit, l.Quantity, l.UnitPrice, l.Gross, l.TaxLetter)).ToList(),
+            order.Lines.OrderBy(l => l.LineNo).Select(l => new FiscalCouponLine(l.Description, l.Unit, l.Quantity, l.UnitPrice, l.Gross, l.TaxLetter,
+                l.ItemId is { } itemId && itemCategories is not null && itemCategories.TryGetValue(itemId, out var cat) ? cat : "TT")).ToList(),
             order.Payments.Select(p => new FiscalCouponPayment(AtkPaymentType(methods[p.PaymentMethodId].Kind), p.Amount)).ToList(),
             (ulong)(reference ?? 0), order.TotalDiscount);
 
