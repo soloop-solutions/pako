@@ -9,7 +9,7 @@ const LANGUAGE_STORAGE_KEY = "pako.language";
 function storedLanguage(): string {
   try {
     const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    if (stored === "en" || stored === "sq") return stored;
+    if (stored === "en" || stored === "sq" || stored === "sr") return stored;
   } catch {
     // localStorage unavailable (private mode, etc.) - fall through to default.
   }

@@ -1154,6 +1154,7 @@ export const en: Record<string, string> = {
   "language.label": "Language",
   "language.english": "English",
   "language.albanian": "Albanian",
+  "language.serbian": "Serbian",
 
   // Items (B6)
   "nav.items": "Items",
@@ -3429,6 +3430,7 @@ export const sq: Record<string, string> = {
   "language.label": "Gjuha",
   "language.english": "Anglisht",
   "language.albanian": "Shqip",
+  "language.serbian": "Serbisht",
 
   // Items (B6)
   "nav.items": "Artikujt",
@@ -4611,4 +4613,51 @@ Object.assign(sq, emailSq);
 Object.assign(en, bankEn);
 Object.assign(sq, bankSq);
 
-export const messages: Record<string, Record<string, string>> = { en, sq };
+// Phase 1 Serbian: POS/receipt keys for ATK certification (Neni 25.14).
+// Falls back to English for untranslated keys — full app SR is Phase 2.
+export const sr: Record<string, string> = { ...en,
+  "language.label": "Jezik",
+  "language.english": "Engleski",
+  "language.albanian": "Albanski",
+  "language.serbian": "Srpski",
+  "coupon.type.sale": "FISKALNI KUPON",
+  "coupon.type.return": "KUPON ZA POVRAT",
+  "coupon.type.cancel": "KUPON ZA OTKAZIVANJE",
+  "coupon.nui": "NUI",
+  "coupon.vat": "PDV",
+  "coupon.operator": "Blagajnik",
+  "coupon.reference": "Referentni kupon: {id}",
+  "coupon.discount": "Popust",
+  "coupon.total": "UKUPNO",
+  "coupon.taxBase": "Osnovica",
+  "coupon.tax": "Porez",
+  "coupon.cashGiven": "Dato",
+  "coupon.id": "Kupon",
+  "coupon.daily": "Dnevni br.",
+  "coupon.verification": "Verifikacija",
+  "coupon.verify": "Skenirajte QR za verifikaciju",
+  "coupon.offline": "OFFLINE — biće poslato ATK-u",
+  "coupon.training": "TRENING REŽIM",
+  "coupon.loyalty": "Lojalitet",
+  "coupon.points.earned": "Osvojeni poeni",
+  "coupon.points.redeemed": "Iskorišćeni poeni",
+  "coupon.points.balance": "Stanje poena",
+  "coupon.cards": "Kartice",
+  "coupon.card.spent": "Potrošeno",
+  "coupon.card.loaded": "Napunjeno",
+  "coupon.card.balance": "Stanje",
+  "till.pay.change": "Kusur",
+  "till.pay.confirm": "Završi prodaju",
+  "till.pay.largeAmount": "Ukupno je {amount} EUR. Da li ste sigurni da je ovaj iznos tačan?",
+  "till.pay.cashLimit": "Gotovina iznad 2.000 € od fizičkog lica nije dozvoljena (od 1. juna 2026). Ostatak primite karticom ili prenosom.",
+  "till.saleError": "Prodaja nije zabeležena.",
+  "till.offline": "Offline — prodaje sačuvane lokalno, sinhronizacija po uspostavljanju veze",
+  "common.cancel": "Otkaži",
+  "common.save": "Sačuvaj",
+  "common.delete": "Obriši",
+  "common.edit": "Izmeni",
+  "common.loading": "Učitavanje…",
+  "common.total": "Ukupno",
+};
+
+export const messages: Record<string, Record<string, string>> = { en, sq, sr };

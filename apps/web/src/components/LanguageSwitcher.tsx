@@ -16,6 +16,7 @@ export function LanguageSwitcher() {
       options={[
         { value: "en", label: intl.formatMessage({ id: "language.english" }) },
         { value: "sq", label: intl.formatMessage({ id: "language.albanian" }) },
+        { value: "sr", label: intl.formatMessage({ id: "language.serbian" }) },
       ]}
     />
   );
