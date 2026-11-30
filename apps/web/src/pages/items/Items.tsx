@@ -230,6 +230,7 @@ export function Items() {
         maxRetailPrice: fields.maxRetailPrice,
         agencyPartnerId: fields.agencyPartnerId,
         agencyCommissionPercent: fields.agencyCommissionPercent,
+        atkCategoryCode: fields.atkCategoryCode,
       });
     },
     onSuccess: async (created) => {
@@ -289,6 +290,7 @@ export function Items() {
         maxRetailPrice: vars.fields.maxRetailPrice,
         agencyPartnerId: vars.fields.agencyPartnerId,
         agencyCommissionPercent: vars.fields.agencyCommissionPercent,
+        atkCategoryCode: vars.fields.atkCategoryCode,
       });
     },
     onSuccess: async () => {

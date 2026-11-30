@@ -1344,6 +1344,16 @@ export const en: Record<string, string> = {
   "items.form.inventoryAccount": "Default inventory account",
   "items.form.selectAccount": "Select account…",
   "items.unitNumeric": "The unit must be a name such as pcs or kg, not a number.",
+  "items.unit.atkVerified": "ATK",
+  "items.unit.custom": "Custom",
+  "items.unit.customPlaceholder": "Enter custom unit...",
+  "items.unit.customWarning": "Not an ATK unit code. Fiscal coupons will use \"{fallback}\" ({fallbackName}) instead.",
+  "items.unit.backToList": "Back to ATK list",
+  "items.unit.otherCustom": "Other (custom value)",
+  "items.atkCategory": "ATK Category (fiscal)",
+  "items.atkCategory.hint": "ATK article type for fiscal coupons",
+  "items.atkCategory.customWarning": "Not an ATK category code. Fiscal coupons will use \"TT\" (Other) instead.",
+  "items.atkCategory.otherCustom": "Other (custom value)",
 
   // Partner (B5)
   "partnerForm.fiscalNumber": "Fiscal number",
@@ -3620,6 +3630,16 @@ export const sq: Record<string, string> = {
   "items.form.inventoryAccount": "Llogaria e parazgjedhur e inventarit",
   "items.form.selectAccount": "Zgjidhni llogarinë…",
   "items.unitNumeric": "Njësia duhet të jetë një emër si copë ose kg, jo një numër.",
+  "items.unit.atkVerified": "ATK",
+  "items.unit.custom": "Jo standarde",
+  "items.unit.customPlaceholder": "Shkruaj njësinë...",
+  "items.unit.customWarning": "Nuk është kod i njësisë ATK. Kuponat fiskalë do të përdorin \"{fallback}\" ({fallbackName}).",
+  "items.unit.backToList": "Kthehu te lista ATK",
+  "items.unit.otherCustom": "Tjetër (vlerë e personalizuar)",
+  "items.atkCategory": "Kategoria ATK (fiskale)",
+  "items.atkCategory.hint": "Lloji i artikullit ATK për kuponat fiskalë",
+  "items.atkCategory.customWarning": "Nuk është kod i kategorisë ATK. Kuponat fiskalë do të përdorin \"TT\" (Të Tjera).",
+  "items.atkCategory.otherCustom": "Tjetër (vlerë e personalizuar)",
 
   // Partner (B5)
   "partnerForm.fiscalNumber": "Numri personal",
