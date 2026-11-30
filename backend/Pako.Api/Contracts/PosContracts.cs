@@ -122,7 +122,9 @@ public record PosOrderResponse(Guid Id, Guid ClientUuid, string Number, PosOrder
     // P2: gift cards and store credit this order loaded or spent (balances after), and loyalty.
     List<PosCardResponse>? Cards = null, decimal PointsEarned = 0m, decimal PointsRedeemed = 0m, decimal? PointsBalance = null,
     // P5: event tickets this sale issued (their codes go on the QR).
-    List<TicketResponse>? Tickets = null);
+    List<TicketResponse>? Tickets = null,
+    // ATK Neni 7.2.5: the operator's personal number.
+    string? OperatorCode = null);
 public record PosCardResponse(string Number, GiftCardKind Kind, decimal Change, decimal Balance);
 public record PosOrderLineResponse(Guid Id, int LineNo, Guid? ItemId, string Description, string Unit, decimal Quantity,
     decimal UnitPrice, decimal DiscountAmount, string TaxLetter, decimal Gross, decimal Net, decimal Tax, decimal? Returnable,

@@ -167,7 +167,7 @@ public class PosService
     public record SubmitResult(PosOrder Order, FiscalDocument Fiscal, bool Duplicate);
 
     public async Task<SubmitResult> SubmitOrderAsync(Company company, PosRegister register, Store store, PosSession session,
-        PosOrderRequest request, Guid userId, string operatorName)
+        PosOrderRequest request, Guid userId, string operatorName, string? operatorCode = null)
     {
         // D11: a resent order (same ClientUuid) is answered with what was recorded the first time.
         var existing = await _db.PosOrders.Include(o => o.Lines).Include(o => o.Payments)
@@ -318,7 +318,7 @@ public class PosService
         {
             Id = Guid.NewGuid(), CompanyId = company.Id, ClientUuid = request.ClientUuid, SessionId = session.Id, RegisterId = register.Id,
             StoreId = store.Id, Kind = request.Kind, OrderedAt = DateTime.SpecifyKind(request.OrderedAt, DateTimeKind.Utc),
-            OperatorUserId = userId, OperatorName = operatorName, CustomerId = customer?.Id, OriginalOrderId = original?.Id,
+            OperatorUserId = userId, OperatorName = operatorName, OperatorCode = operatorCode, CustomerId = customer?.Id, OriginalOrderId = original?.Id,
             Reason = request.Reason?.Trim(), Total = pricing.Total, TotalTax = pricing.TotalTax, TotalDiscount = pricing.TotalDiscount,
             CreatedOffline = request.CreatedOffline, Lines = lines, Payments = payments,
             CouponCodes = request.CouponCodes is { Count: > 0 } codes ? string.Join(",", codes.Select(c => c.Trim().ToUpperInvariant()).Distinct()) : null,
@@ -1232,7 +1232,7 @@ public class PosService
         string verificationNo, DateTime issuedAt, long? reference, FiscalCouponType type, Dictionary<Guid, PaymentMethod> methods,
         string? operatorId = null, ulong applicationId = 0, IReadOnlyDictionary<Guid, string>? itemCategories = null) =>
         new(new FiscalIssuer(businessId == 0 ? 1 : businessId, (ulong)store.FiscalBranchNumber, (ulong)register.FiscalPosNumber, applicationId, store.Location),
-            couponId, type, new DateTimeOffset(issuedAt, TimeSpan.Zero), operatorId ?? order.OperatorName, verificationNo,
+            couponId, type, new DateTimeOffset(issuedAt, TimeSpan.Zero), operatorId ?? order.OperatorCode ?? order.OperatorName, verificationNo,
             order.Lines.OrderBy(l => l.LineNo).Select(l => new FiscalCouponLine(l.Description, l.Unit, l.Quantity, l.UnitPrice, l.Gross, l.TaxLetter,
                 l.ItemId is { } itemId && itemCategories is not null && itemCategories.TryGetValue(itemId, out var cat) ? cat : "TT")).ToList(),
             order.Payments.Select(p => new FiscalCouponPayment(AtkPaymentType(methods[p.PaymentMethodId].Kind), p.Amount)).ToList(),
@@ -1641,7 +1641,8 @@ public class PosService
                    join i in _db.Items.AsNoTracking() on t.ItemId equals i.Id
                    where t.OrderId == order.Id
                    orderby t.CreatedAt
-                   select new TicketResponse(t.Code, e.Name, e.StartsAt, i.Name, t.State)).ToListAsync());
+                   select new TicketResponse(t.Code, e.Name, e.StartsAt, i.Name, t.State)).ToListAsync(),
+            OperatorCode: order.OperatorCode);
     }
 }
 

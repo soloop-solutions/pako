@@ -6688,6 +6688,9 @@ namespace Pako.Infrastructure.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<string>("OperatorCode")
+                        .HasColumnType("text");
+
                     b.Property<string>("OperatorName")
                         .IsRequired()
                         .HasMaxLength(120)

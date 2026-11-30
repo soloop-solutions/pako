@@ -35,6 +35,8 @@ public class PosOrder
     public DateTime OrderedAt { get; set; }
     public Guid OperatorUserId { get; set; }
     public string OperatorName { get; set; } = string.Empty;
+    // ATK Neni 7.2.5: the operator's personal number (numri personal), sent on the fiscal coupon.
+    public string? OperatorCode { get; set; }
     public Guid? CustomerId { get; set; }
     // Return/cancel: the order it reverses.
     public Guid? OriginalOrderId { get; set; }

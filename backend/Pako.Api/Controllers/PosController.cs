@@ -695,7 +695,12 @@ public class PosController : ControllerBase
             // P3: on a shared till the order is the signed-in waiter's (PIN), not the terminal's.
             var operatorId = await _operators.OperatorAsync(Request, companyId, request.OperatorToken) ?? CurrentUserId;
             var operatorName = operatorId == CurrentUserId ? await OperatorNameAsync(companyId) : await _operators.NameAsync(companyId, operatorId);
-            var result = await _pos.SubmitOrderAsync(company, register, store, session, request, operatorId, operatorName);
+            // ATK Neni 7.2.5: the operator's personal number for the fiscal coupon.
+            var operatorCode = await _db.Employees.AsNoTracking()
+                .Where(e => e.CompanyId == companyId && e.UserId == operatorId)
+                .Select(e => e.PersonalNumber)
+                .FirstOrDefaultAsync();
+            var result = await _pos.SubmitOrderAsync(company, register, store, session, request, operatorId, operatorName, operatorCode);
             await _db.SaveChangesAsync();
             if (transaction is not null) await transaction.CommitAsync();
             var response = await _pos.ToResponseAsync(result.Order, result.Fiscal);
