@@ -2244,6 +2244,9 @@ export function PaymentDialog({
             disabled={!settled || submit.isPending || quote.data?.cashLimitExceeded}
             onClick={() => {
               setError(null);
+              if (due >= 1000) {
+                if (!window.confirm(t("till.pay.largeAmount", { amount: money(due) }))) return;
+              }
               submit.mutate();
             }}
           >
