@@ -171,8 +171,13 @@ export function Sidebar({
   const [customizeCategoryId, setCustomizeCategoryId] = useState<string | null>(null);
   const [customizeAnchor, setCustomizeAnchor] = useState<DOMRect | null>(null);
 
+  const allNavPaths = useMemo(() => navCategories.flatMap((c) => c.items.map((i) => i.path)), [navCategories]);
   function isActive(path: string): boolean {
-    return location.pathname === path || location.pathname.startsWith(`${path}/`);
+    if (location.pathname === path) return true;
+    if (!location.pathname.startsWith(`${path}/`)) return false;
+    // "/pos" must not highlight when on "/pos/setup" — if a more specific sibling nav item
+    // matches the current path, this shorter one isn't active.
+    return !allNavPaths.some((p) => p !== path && p.startsWith(`${path}/`) && (location.pathname === p || location.pathname.startsWith(`${p}/`)));
   }
 
   const activeCategoryId = navCategories.find((c) => c.items.some((i) => isAllowed(i.path) && isActive(i.path)))?.id;
