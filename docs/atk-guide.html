@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ATK Certification — Interactive Guide</title>
+<style>
+  :root {
+    --bg: #0a0a14;
+    --surface: #12122a;
+    --surface-2: #1a1a3a;
+    --surface-3: #222250;
+    --border: #2a2a55;
+    --border-hover: #4040aa;
+    --text: #e8e8f4;
+    --text-muted: #8888aa;
+    --text-dim: #5555777;
+    --accent: #818cf8;
+    --accent-soft: #818cf820;
+    --green: #34d399;
+    --green-bg: #34d39915;
+    --yellow: #fbbf24;
+    --yellow-bg: #fbbf2415;
+    --red: #f87171;
+    --red-bg: #f8717115;
+    --blue: #60a5fa;
+    --blue-bg: #60a5fa15;
+    --purple: #a78bfa;
+    --purple-bg: #a78bfa15;
+    --navy: #140f5a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+  }
+
+  /* ── Hero ── */
+  .hero {
+    background: linear-gradient(160deg, var(--navy) 0%, #1e1b4b 50%, var(--bg) 100%);
+    padding: 56px 24px 44px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, #818cf815 0%, transparent 60%);
+    pointer-events: none;
+  }
+  .hero h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.5px; position: relative; }
+  .hero h1 .sep { color: var(--accent); margin: 0 6px; }
+  .hero .sub { color: var(--text-muted); font-size: 0.95rem; margin-top: 8px; position: relative; }
+
+  /* ── Layout ── */
+  .container { max-width: 900px; margin: 0 auto; padding: 36px 20px 100px; }
+
+  /* ── TOC ── */
+  .toc {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 10px;
+    margin-bottom: 40px;
+  }
+  .toc a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    text-decoration: none;
+    color: var(--text);
+    font-size: 0.82rem;
+    font-weight: 600;
+    transition: all 0.2s;
+  }
+  .toc a:hover { border-color: var(--accent); background: var(--surface-2); transform: translateY(-1px); }
+  .toc .num {
+    display: flex;
+    width: 28px; height: 28px;
+    align-items: center; justify-content: center;
+    border-radius: 8px;
+    font-size: 0.75rem;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+
+  /* ── Section ── */
+  .section {
+    margin-bottom: 36px;
+    scroll-margin-top: 24px;
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .section-num {
+    display: flex;
+    width: 36px; height: 36px;
+    align-items: center; justify-content: center;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .section-title { font-size: 1.15rem; font-weight: 700; }
+  .section-link {
+    margin-left: auto;
+    font-size: 0.75rem;
+    color: var(--accent);
+    text-decoration: none;
+    padding: 4px 12px;
+    border: 1px solid var(--accent-soft);
+    border-radius: 999px;
+    transition: background 0.2s;
+  }
+  .section-link:hover { background: var(--accent-soft); }
+
+  /* ── Explanation boxes ── */
+  .explain {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 14px;
+    transition: border-color 0.2s;
+  }
+  .explain:hover { border-color: var(--border-hover); }
+  .explain h3 {
+    font-size: 0.9rem;
+    font-weight: 700;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .explain p, .explain li {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    line-height: 1.7;
+  }
+  .explain strong { color: var(--text); }
+  .explain ul { padding-left: 18px; margin-top: 6px; }
+  .explain li { margin-bottom: 4px; }
+  .explain code {
+    background: var(--surface-2);
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+    color: var(--accent);
+  }
+
+  /* ── Why-box ── */
+  .why {
+    background: var(--purple-bg);
+    border: 1px solid #a78bfa30;
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin-top: 10px;
+    font-size: 0.82rem;
+    color: var(--purple);
+    line-height: 1.6;
+  }
+  .why::before { content: 'Why this matters: '; font-weight: 700; }
+
+  /* ── Flow diagram ── */
+  .flow {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    overflow-x: auto;
+    padding: 20px 0;
+    margin: 12px 0;
+  }
+  .flow-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    min-width: 110px;
+    flex-shrink: 0;
+  }
+  .flow-icon {
+    width: 48px; height: 48px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.3rem;
+    margin-bottom: 8px;
+  }
+  .flow-label { font-size: 0.72rem; font-weight: 600; color: var(--text); max-width: 100px; }
+  .flow-sub { font-size: 0.65rem; color: var(--text-muted); margin-top: 2px; }
+  .flow-arrow {
+    font-size: 1.2rem;
+    color: var(--text-muted);
+    flex-shrink: 0;
+    margin: 0 2px;
+    padding-bottom: 24px;
+  }
+
+  /* ── Table ── */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+    margin: 12px 0;
+  }
+  .data-table th {
+    text-align: left;
+    padding: 8px 12px;
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--border);
+  }
+  .data-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+  .data-table td:first-child { color: var(--text); font-weight: 500; }
+  .data-table tr:hover td { background: var(--surface); }
+  .data-table code { background: var(--surface-2); padding: 1px 6px; border-radius: 4px; font-size: 0.75rem; color: var(--accent); }
+
+  /* ── Tags ── */
+  .tag {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .tag.green { background: var(--green-bg); color: var(--green); border: 1px solid #34d39930; }
+  .tag.yellow { background: var(--yellow-bg); color: var(--yellow); border: 1px solid #fbbf2430; }
+  .tag.red { background: var(--red-bg); color: var(--red); border: 1px solid #f8717130; }
+  .tag.blue { background: var(--blue-bg); color: var(--blue); border: 1px solid #60a5fa30; }
+
+  /* ── Callout ── */
+  .callout {
+    display: flex;
+    gap: 14px;
+    padding: 16px 20px;
+    border-radius: 10px;
+    margin: 14px 0;
+    font-size: 0.84rem;
+    line-height: 1.6;
+    align-items: flex-start;
+  }
+  .callout.warn { background: var(--yellow-bg); border: 1px solid #fbbf2425; color: var(--yellow); }
+  .callout.danger { background: var(--red-bg); border: 1px solid #f8717125; color: var(--red); }
+  .callout.tip { background: var(--green-bg); border: 1px solid #34d39925; color: var(--green); }
+  .callout .icon { font-size: 1.2rem; flex-shrink: 0; margin-top: 1px; }
+
+  .competitors {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 8px;
+    margin: 12px 0;
+  }
+  .competitor {
+    padding: 10px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 0.8rem;
+  }
+  .competitor .name { font-weight: 600; color: var(--text); }
+  .competitor .date { font-size: 0.7rem; color: var(--text-muted); margin-top: 2px; }
+
+  @media (max-width: 640px) {
+    .hero h1 { font-size: 1.4rem; }
+    .toc { grid-template-columns: 1fr 1fr; }
+    .flow { justify-content: flex-start; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>ATK<span class="sep">&times;</span>PAKO</h1>
+  <p class="sub">Everything you need to know about Kosovo's electronic fiscal software certification</p>
+</div>
+
+<div class="container">
+
+  <!-- TOC -->
+  <div class="toc">
+    <a href="#s1"><div class="num" style="background:var(--blue-bg);color:var(--blue)">1</div> The Big Picture</a>
+    <a href="#s2"><div class="num" style="background:var(--purple-bg);color:var(--purple)">2</div> The Sale Flow</a>
+    <a href="#s3"><div class="num" style="background:var(--green-bg);color:var(--green)">3</div> Pre-Application Tests</a>
+    <a href="#s4"><div class="num" style="background:var(--accent-soft);color:var(--accent)">4</div> ATK API Endpoints</a>
+    <a href="#s5"><div class="num" style="background:var(--yellow-bg);color:var(--yellow)">5</div> Coupon Format</a>
+    <a href="#s6"><div class="num" style="background:var(--red-bg);color:var(--red)">6</div> Digital Signing</a>
+    <a href="#s7"><div class="num" style="background:var(--blue-bg);color:var(--blue)">7</div> Offline &amp; Retry</a>
+    <a href="#s8"><div class="num" style="background:var(--green-bg);color:var(--green)">8</div> Receipt &amp; Reports</a>
+    <a href="#s9"><div class="num" style="background:var(--purple-bg);color:var(--purple)">9</div> Application &amp; Docs</a>
+    <a href="#s10"><div class="num" style="background:var(--yellow-bg);color:var(--yellow)">10</div> Competitors</a>
+  </div>
+
+  <!-- 1. Big Picture -->
+  <div class="section" id="s1">
+    <div class="section-head">
+      <div class="section-num" style="background:var(--blue-bg);color:var(--blue)">1</div>
+      <div class="section-title">The Big Picture</div>
+    </div>
+
+    <div class="explain">
+      <h3>What is ATK fiscal certification?</h3>
+      <p>Kosovo's tax authority (<strong>ATK</strong>) requires that every POS system used in the country sends a digital record of every sale, return, and cancellation <strong>in real time</strong> to ATK's servers. This is called <strong>fiskalizimi</strong> (fiscalization).</p>
+      <p>Your software must be <strong>certified as an SEF</strong> (Softuer Elektronik Fiskal) before businesses can legally use it. The regulation is <strong>AI MF 01/2026</strong>.</p>
+      <div class="why">If a business uses uncertified software, both the software vendor and the business can be fined. No certification = no legal sales in Kosovo.</div>
+    </div>
+
+    <div class="explain">
+      <h3>What does "certified" mean?</h3>
+      <p>ATK checks that your software can:</p>
+      <ul>
+        <li><strong>Build a fiscal coupon</strong> in ATK's exact protobuf format (19 fields, every number in the right unit)</li>
+        <li><strong>Digitally sign it</strong> with ECDSA P-256 so ATK can verify it wasn't tampered with</li>
+        <li><strong>Send it to ATK's API</strong> within 48 hours of the sale (even if the internet was down)</li>
+        <li><strong>Print a receipt</strong> with a QR code that citizens can scan to verify the sale was reported</li>
+        <li><strong>Generate X/Z reports</strong> (running totals and end-of-day summaries)</li>
+        <li><strong>Keep an audit trail</strong> that can't be tampered with (no "zapper" software)</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 2. Sale Flow -->
+  <div class="section" id="s2">
+    <div class="section-head">
+      <div class="section-num" style="background:var(--purple-bg);color:var(--purple)">2</div>
+      <div class="section-title">What Happens When a Customer Buys Something</div>
+    </div>
+
+    <div class="flow">
+      <div class="flow-step">
+        <div class="flow-icon" style="background:var(--blue-bg)">🛒</div>
+        <div class="flow-label">Customer buys</div>
+        <div class="flow-sub">Items scanned</div>
+      </div>
+      <div class="flow-arrow">&rarr;</div>
+      <div class="flow-step">
+        <div class="flow-icon" style="background:var(--purple-bg)">📦</div>
+        <div class="flow-label">Build coupon</div>
+        <div class="flow-sub">Protobuf format</div>
+      </div>
+      <div class="flow-arrow">&rarr;</div>
+      <div class="flow-step">
+        <div class="flow-icon" style="background:var(--accent-soft)">🔐</div>
+        <div class="flow-label">Sign it</div>
+        <div class="flow-sub">ECDSA P-256</div>
+      </div>
+      <div class="flow-arrow">&rarr;</div>
+      <div class="flow-step">
+        <div class="flow-icon" style="background:var(--green-bg)">📡</div>
+        <div class="flow-label">Send to ATK</div>
+        <div class="flow-sub">/pos/coupon</div>
+      </div>
+      <div class="flow-arrow">&rarr;</div>
+      <div class="flow-step">
+        <div class="flow-icon" style="background:var(--yellow-bg)">✅</div>
+        <div class="flow-label">ATK confirms</div>
+        <div class="flow-sub">transaction_id</div>
+      </div>
+      <div class="flow-arrow">&rarr;</div>
+      <div class="flow-step">
+        <div class="flow-icon" style="background:var(--red-bg)">🧾</div>
+        <div class="flow-label">Print receipt</div>
+        <div class="flow-sub">With QR code</div>
+      </div>
+    </div>
+
+    <div class="explain">
+      <h3>Step by step</h3>
+      <ol style="padding-left:18px;">
+        <li style="margin-bottom:8px"><strong>Cashier rings up items</strong> — quantities, prices, discounts are entered on the POS till.</li>
+        <li style="margin-bottom:8px"><strong>Software builds a PosCoupon</strong> — a protobuf message with all 19 fields (business ID, items, payments, tax groups, totals). Every price must be in the exact unit ATK expects.</li>
+        <li style="margin-bottom:8px"><strong>Software signs the coupon</strong> — using the register's private key (ECDSA P-256, SHA-256). This proves the coupon came from a certified POS and wasn't altered.</li>
+        <li style="margin-bottom:8px"><strong>Sends it to ATK</strong> — <code>POST /pos/coupon</code> with <code>{ details: Base64(protobuf), signature: Base64(sig) }</code>. ATK validates the signature and structure.</li>
+        <li style="margin-bottom:8px"><strong>ATK returns a transaction_id</strong> — confirming they received it. This ID is stored.</li>
+        <li style="margin-bottom:8px"><strong>Also sends a CitizenCoupon</strong> — a simplified version for citizen verification via <code>/citizen/coupon</code>.</li>
+        <li><strong>Receipt is printed</strong> — includes a QR code containing the CitizenCoupon + signature. Citizens can scan it to verify the sale was reported to ATK.</li>
+      </ol>
+    </div>
+
+    <div class="callout warn">
+      <div class="icon">⚡</div>
+      <div>If the internet is down, the sale still goes through — the coupon is stored locally and <strong>must be sent within 48 hours</strong>. The QR code is generated immediately (before ATK confirmation).</div>
+    </div>
+  </div>
+
+  <!-- 3. Pre-Application Tests -->
+  <div class="section" id="s3">
+    <div class="section-head">
+      <div class="section-num" style="background:var(--green-bg);color:var(--green)">3</div>
+      <div class="section-title">Pre-Application Tests</div>
+      <a class="section-link" href="https://apps.atk-ks.org/sefaplikimi/PreApplication/VerifyTests" target="_blank">Open portal &nearr;</a>
+    </div>
+
+    <div class="explain">
+      <h3>Three tests that must pass before you can apply</h3>
+      <p>At ATK's portal, you enter your <strong>Application ID + Fiscalization Number</strong> and ATK automatically checks if your software passed these three tests against their test server:</p>
+    </div>
+
+    <table class="data-table">
+      <thead><tr><th>Test</th><th>What ATK checks</th><th>PAKO</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>Onboarding</strong></td>
+          <td>Your software called <code>/ca/verify</code> and <code>/ca/signcsr</code> successfully — it can register a POS and get a certificate signed.</td>
+          <td><span class="tag green">Pass</span></td>
+        </tr>
+        <tr>
+          <td><strong>Fiskalizim</strong></td>
+          <td>At least 1 coupon reached <code>/pos/coupon</code> with a valid ECDSA signature — your software can actually fiscalize a sale.</td>
+          <td><span class="tag green">Pass</span></td>
+        </tr>
+        <tr>
+          <td><strong>POS Coupons</strong></td>
+          <td>The coupon structure is correct — fields match, totals agree between PosCoupon and CitizenCoupon, tax groups are right.</td>
+          <td><span class="tag green">Pass</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout tip">
+      <div class="icon">✓</div>
+      <div>PAKO passes all three tests in code. <strong>You need to run them live</strong> against ATK's test server to get the green checkmarks in their portal.</div>
+    </div>
+  </div>
+
+  <!-- 4. ATK API -->
+  <div class="section" id="s4">
+    <div class="section-head">
+      <div class="section-num" style="background:var(--accent-soft);color:var(--accent)">4</div>
+      <div class="section-title">ATK API Endpoints</div>
+      <a class="section-link" href="https://fiskalizimi-test.atk-ks.org/swagger/index.html" target="_blank">Swagger &nearr;</a>
+    </div>
+
+    <div class="explain">
+      <h3>Four endpoints your software talks to</h3>
+      <p>These are ATK's government servers. Your POS software calls them to register, get certificates, and report every sale.</p>
+    </div>
+
+    <table class="data-table">
+      <thead><tr><th>Endpoint</th><th>When</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>/ca/verify/{nui}</code></td>
+          <td>Once, during setup</td>
+          <td><strong>Verify the business exists.</strong> You send the business's NUI (fiscal number) and ATK returns the business name + a verification code you'll need for the next step.</td>
+        </tr>
+        <tr>
+          <td><code>/ca/signcsr</code></td>
+          <td>Once per register</td>
+          <td><strong>Get your certificate signed.</strong> You generate a private key on the POS machine, create a CSR (Certificate Signing Request), and ATK's CA signs it. This is how ATK knows your signature is legitimate.</td>
+        </tr>
+        <tr>
+          <td><code>/pos/coupon</code></td>
+          <td>Every sale/return/cancel</td>
+          <td><strong>Report the transaction.</strong> You send the signed protobuf coupon. ATK validates it and returns a <code>transaction_id</code>. This is the core of fiscalization — every transaction must reach here within 48h.</td>
+        </tr>
+        <tr>
+          <td><code>/citizen/coupon</code></td>
+          <td>After each sale</td>
+          <td><strong>Send the QR data.</strong> The simplified citizen coupon so ATK can verify QR codes scanned by customers. Fire-and-forget (doesn't block the sale).</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 5. Coupon Format -->
+  <div class="section" id="s5">
+    <div class="section-head">
+      <div class="section-num" style="background:var(--yellow-bg);color:var(--yellow)">5</div>
+      <div class="section-title">The Coupon Format (Protobuf)</div>
+      <a class="section-link" href="https://github.com/fiskalizimi/pos-csharp/blob/main/models.proto" target="_blank">Schema &nearr;</a>
+    </div>
+
+    <div class="explain">
+      <h3>What is a "coupon"?</h3>
+      <p>Not a discount coupon — it's ATK's word for <strong>the digital fiscal receipt</strong>. Every sale generates two coupons:</p>
+      <ul>
+        <li><strong>PosCoupon</strong> (19 fields) — the full record sent to ATK: who sold what, how much, what VAT, how paid, where, when, by whom.</li>
+        <li><strong>CitizenCoupon</strong> (11 fields) — a subset that goes into the QR code on the receipt. Citizens scan it to verify the sale was reported.</li>
+      </ul>
+      <p><strong>Critical rule:</strong> Both coupons must agree on shared fields (totals, tax groups, IDs). If they don't match, ATK rejects the coupon.</p>
+    </div>
+
+    <div class="explain">
+      <h3>Money encoding — the tricky part</h3>
+      <p>ATK uses <strong>integers, not decimals</strong> to avoid rounding errors:</p>
+      <table class="data-table">
+        <thead><tr><th>Where</th><th>Unit</th><th>Example: &euro;1.50</th></tr></thead>
+        <tbody>
+          <tr><td>Item prices (<code>CouponItem.Price</code>)</td><td>&euro;0.0001 (ten-thousandths)</td><td><code>15000</code></td></tr>
+          <tr><td>Item totals (<code>CouponItem.Total</code>)</td><td>&euro;0.0001 (ten-thousandths)</td><td><code>15000</code></td></tr>
+          <tr><td>Coupon total (<code>PosCoupon.Total</code>)</td><td>&euro;0.01 (cents)</td><td><code>150</code></td></tr>
+          <tr><td>Tax amounts</td><td>&euro;0.01 (cents)</td><td><code>150</code></td></tr>
+          <tr><td>Payments</td><td>&euro;0.01 (cents)</td><td><code>150</code></td></tr>
+        </tbody>
+      </table>
+      <div class="why">Different units for items vs totals is a common source of bugs. Getting this wrong means ATK rejects the coupon and the sale isn't legally recorded.</div>
+    </div>
+
+    <div class="explain">
+      <h3>Tax letters (Kosovo VAT)</h3>
+      <table class="data-table">
+        <thead><tr><th>Letter</th><th>Rate</th><th>What it means</th></tr></thead>
+        <tbody>
+          <tr><td style="font-weight:800;color:var(--accent)">A</td><td>Exempt</td><td>No VAT at all, no input credit (medical, education, etc.)</td></tr>
+          <tr><td style="font-weight:800;color:var(--text-muted)">B</td><td>Reserved</td><td>Not used — throw an error if encountered</td></tr>
+          <tr><td style="font-weight:800;color:var(--green)">C</td><td>0%</td><td>Zero-rated but with input VAT credit (exports)</td></tr>
+          <tr><td style="font-weight:800;color:var(--yellow)">D</td><td>8%</td><td>Reduced rate (food staples, medicine, books)</td></tr>
+          <tr><td style="font-weight:800;color:var(--red)">E</td><td>18%</td><td>Standard rate (most goods and services)</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="explain">
+      <h3>Coupon types</h3>
+      <table class="data-table">
+        <thead><tr><th>Type</th><th>Value</th><th>ReferenceNo</th><th>When</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Sale</strong></td><td>1</td><td>Must be 0</td><td>Normal sale — customer buys something</td></tr>
+          <tr><td><strong>Cancel</strong></td><td>2</td><td>Original coupon ID</td><td>Voiding a sale (mistake, customer changed mind before leaving)</td></tr>
+          <tr><td><strong>Return</strong></td><td>3</td><td>Original coupon ID</td><td>Customer brings item back later</td></tr>
+        </tbody>
+      </table>
+      <div class="callout danger">
+        <div class="icon">!</div>
+        <div><strong>Zapper prohibition (Art. 43):</strong> Software must NEVER delete, modify, or hide fiscal coupons. ATK treats this as tax fraud. PAKO's FiscalDocument entity has no delete endpoint.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Signing -->
+  <div class="section" id="s6">
+    <div class="section-head">
+      <div class="section-num" style="background:var(--red-bg);color:var(--red)">6</div>
+      <div class="section-title">Digital Signing &amp; Certificates</div>
+    </div>
+
+    <div class="explain">
+      <h3>Why sign coupons?</h3>
+      <p>So ATK can prove the coupon came from <strong>your certified POS register</strong> and wasn't tampered with. It's like a wax seal on a letter — only the person with the seal ring (private key) can stamp it, but anyone (ATK) can verify it's genuine.</p>
+    </div>
+
+    <div class="explain">
+      <h3>The signing flow</h3>
+      <ol style="padding-left:18px;">
+        <li style="margin-bottom:8px"><strong>Generate a private key</strong> on the POS machine — ECDSA with P-256 curve. This key <strong>never leaves the machine</strong>.</li>
+        <li style="margin-bottom:8px"><strong>Create a CSR</strong> (Certificate Signing Request) — includes business name, NUI, branch ID, POS ID.</li>
+        <li style="margin-bottom:8px"><strong>Send CSR to ATK</strong> — <code>/ca/signcsr</code>. ATK's Certificate Authority signs it, returning a certificate that says "this public key belongs to this registered POS."</li>
+        <li style="margin-bottom:8px"><strong>For each sale</strong>: serialize the PosCoupon as protobuf &rarr; Base64 encode &rarr; convert to UTF-8 bytes &rarr; SHA-256 hash &rarr; sign with the private key.</li>
+        <li><strong>Send both</strong> to ATK: the Base64 coupon + the Base64 signature.</li>
+      </ol>
+    </div>
+
+    <div class="explain">
+      <h3>QR code on the receipt</h3>
+      <p>Format: <code>Base64(CitizenCoupon protobuf) | Base64(ECDSA signature)</code></p>
+      <p>When a citizen scans the QR, it goes to ATK who can verify the signature and confirm the sale was reported. This is how Kosovo fights tax evasion.</p>
+    </div>
+  </div>
+
+  <!-- 7. Offline -->
+  <div class="section" id="s7">
+    <div class="section-head">
+      <div class="section-num" style="background:var(--blue-bg);color:var(--blue)">7</div>
+      <div class="section-title">Offline Mode &amp; 48h Retry</div>
+    </div>
+
+    <div class="explain">
+      <h3>What happens when the internet is down?</h3>
+      <p>The POS <strong>must keep working</strong>. Sales, returns, and cancellations continue as normal. The coupon is:</p>
+      <ul>
+        <li><strong>Signed locally</strong> (the private key is on the machine)</li>
+        <li><strong>Stored in a queue</strong> (database + frontend localStorage)</li>
+        <li><strong>Marked as pending</strong> with a flag <code>CreatedOffline = true</code></li>
+        <li><strong>QR code generated immediately</strong> (before ATK confirmation)</li>
+      </ul>
+      <p>When internet returns, the <strong>AtkCouponRetryJob</strong> runs every 60 seconds and sends pending coupons in FIFO order (oldest first), 20 at a time.</p>
+    </div>
+
+    <div class="callout danger">
+      <div class="icon">⏰</div>
+      <div><strong>48-hour deadline (Art. 44):</strong> Every coupon must reach ATK within 48 hours of the sale. After that, the business is in violation. PAKO tracks <code>SendBy = IssuedAt + 48h</code> and logs warnings for overdue coupons.</div>
+    </div>
+  </div>
+
+  <!-- 8. Receipt & Reports -->
+  <div class="section" id="s8">
+    <div class="section-head">
+      <div class="section-num" style="background:var(--green-bg);color:var(--green)">8</div>
+      <div class="section-title">Receipt &amp; X/Z Reports</div>
+    </div>
+
+    <div class="explain">
+      <h3>What must be on the receipt (Neni 7, UA MF 01/2026)</h3>
+      <p>Every fiscal coupon must contain these 20 fields per <strong>Article 7.2</strong> of the regulation:</p>
+      <ul>
+        <li><strong>2.1</strong> NUI / Fiscal number of the taxpayer</li>
+        <li><strong>2.2</strong> VAT number (if VAT registered)</li>
+        <li><strong>2.3</strong> Taxpayer name</li>
+        <li><strong>2.4</strong> Taxpayer address</li>
+        <li><strong>2.5</strong> Operator name <strong>and ID number</strong></li>
+        <li><strong>2.6</strong> Per item: quantity (2.6.1), unit price (2.6.2), item name (2.6.3), supply value (2.6.4), VAT letter per item (2.6.5)</li>
+        <li><strong>2.7</strong> Discount % or amount (shown as minus), or markup if applicable</li>
+        <li><strong>2.8</strong> Subtotal, discount/markup and excess amount if any</li>
+        <li><strong>2.9</strong> Total for payment</li>
+        <li><strong>2.10</strong> Payment method: cash, credit card, debit card, bank account, voucher, cheque, SMS, etc.</li>
+        <li><strong>2.11</strong> Tax amount per active tax rate</li>
+        <li><strong>2.12</strong> Total without tax</li>
+        <li><strong>2.13</strong> Date, hour and minutes of issuance</li>
+        <li><strong>2.14</strong> PEF/SF/SEF identification number</li>
+        <li><strong>2.15</strong> Daily coupon number</li>
+        <li><strong>2.16</strong> QR code</li>
+        <li><strong>2.17</strong> NUIKF — unique coupon identification number (for fiscal verification)</li>
+        <li><strong>2.18</strong> Logo — RKS (Republic of Kosovo mark)</li>
+        <li><strong>2.19</strong> Coupon type (regular, cancellation, return, etc.)</li>
+        <li><strong>2.20</strong> Free text</li>
+      </ul>
+      <div class="callout warn">
+        <div class="icon">⚠</div>
+        <div><strong>Field 2.5</strong> requires not just the operator's name but also their <strong>ID number</strong>. <strong>Field 2.18</strong> requires the <strong>RKS logo</strong> on receipts. Verify PAKO includes both.</div>
+      </div>
+    </div>
+
+    <div class="explain">
+      <h3>X-Report and Z-Report (Art. 27-28)</h3>
+      <table class="data-table">
+        <thead><tr><th>Report</th><th>When</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><strong>X-Report</strong></td><td>Anytime (till session open)</td><td>Running totals — a snapshot of sales so far without closing the session. The cashier checks how much cash should be in the drawer.</td></tr>
+          <tr><td><strong>Z-Report</strong></td><td>End of day / session close</td><td>Final daily report — sales count, returns, cancellations, gross/net/VAT, tender breakdown, coupon ID range. <strong>Closes the session.</strong></td></tr>
+        </tbody>
+      </table>
+      <p style="font-size:0.82rem;color:var(--text-muted);margin-top:8px;">Both must include: total sales/returns/cancellations, gross/refunds/net amounts, tax breakdown by letter (A/C/D/E), tender breakdown (cash/card/etc.), first and last coupon ID, count of pending fiscal documents.</p>
+    </div>
+  </div>
+
+  <!-- 9. Application & Docs -->
+  <div class="section" id="s9">
+    <div class="section-head">
+      <div class="section-num" style="background:var(--purple-bg);color:var(--purple)">9</div>
+      <div class="section-title">Certification Application</div>
+      <a class="section-link" href="https://apps.atk-ks.org/sefaplikimi/Application/Create" target="_blank">Apply &nearr;</a>
+    </div>
+
+    <div class="explain">
+      <h3>What you submit</h3>
+      <p>At ATK's portal, you fill in personal info (Name, Surname, Personal Number, Email, NUI) and upload documents:</p>
+      <ul>
+        <li>Format: <strong>PDF, DOCX, XLSX</strong> (max 5 MB each), <strong>MP4</strong> (max 10 MB)</li>
+        <li>Maximum <strong>25 files</strong> total</li>
+      </ul>
+    </div>
+
+    <div class="explain">
+      <h3>Required documents</h3>
+      <table class="data-table">
+        <thead><tr><th>Document</th><th>PAKO Status</th></tr></thead>
+        <tbody>
+          <tr><td>Technical description of SEF</td><td><span class="tag red">Not started</span></td></tr>
+          <tr><td>Offline transaction storage description</td><td><span class="tag red">Not started</span></td></tr>
+          <tr><td>User manual (POS + fiscal flow)</td><td><span class="tag red">Not started</span></td></tr>
+          <tr><td>Installation instructions</td><td><span class="tag red">Not started</span></td></tr>
+          <tr><td>Audit module manual</td><td><span class="tag yellow">Partial</span></td></tr>
+          <tr><td>Compliance statement (article-by-article)</td><td><span class="tag red">Not started</span></td></tr>
+          <tr><td>Demonstration version</td><td><span class="tag yellow">Partial</span></td></tr>
+          <tr><td>Component and technology list</td><td><span class="tag yellow">Partial</span></td></tr>
+          <tr><td>Source code documentation</td><td><span class="tag red">Not started</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout warn">
+      <div class="icon">📋</div>
+      <div><strong>After rejection, reapplication is allowed after 1 month.</strong> So get the documents right the first time — a rejection costs at least a month of delay.</div>
+    </div>
+  </div>
+
+  <!-- 10. Competitors -->
+  <div class="section" id="s10">
+    <div class="section-head">
+      <div class="section-num" style="background:var(--yellow-bg);color:var(--yellow)">10</div>
+      <div class="section-title">Certified Competitors</div>
+      <a class="section-link" href="https://apps.atk-ks.org/sefaplikimi/PublicSEF" target="_blank">Full list &nearr;</a>
+    </div>
+
+    <div class="explain">
+      <h3>50+ SEFs are already certified</h3>
+      <p>These are the ones PAKO competes with. They've already passed ATK's review:</p>
+    </div>
+
+    <div class="competitors">
+      <div class="competitor"><div class="name">ProData Finance+</div><div class="date">Certified 01.07.2026</div></div>
+      <div class="competitor"><div class="name">Zen365 POS</div><div class="date">Certified 06.11.2026</div></div>
+      <div class="competitor"><div class="name">KIT FIN</div><div class="date">Certified 05.11.2026</div></div>
+      <div class="competitor"><div class="name">Unified POS</div><div class="date">Certified 26.11.2026</div></div>
+      <div class="competitor"><div class="name">Bills Cloud</div><div class="date">Certified 19.10.2026</div></div>
+      <div class="competitor"><div class="name">NovaSEF</div><div class="date">Certified 26.10.2026</div></div>
+      <div class="competitor"><div class="name">BarTree</div><div class="date">Certified 08.08.2026</div></div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

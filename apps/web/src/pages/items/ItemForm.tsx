@@ -17,6 +17,7 @@ import { Select } from "@/components/ui/select";
 import { useCompany } from "@/context/CompanyContext";
 import { useFeatures } from "@/hooks/useFeatures";
 import { useItemSearch } from "@/hooks/useStock";
+import { ATK_UNITS, ATK_CATEGORIES, ATK_CUSTOM_VALUE, isAtkUnit, isAtkCategory, mapToAtkUnit } from "@/lib/atk-codes";
 import { ITEM_TYPE_OPTION_KEYS, ItemType } from "@/lib/item-types";
 import { taxRatePercentLabel } from "@/lib/tax-enums";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -68,6 +69,7 @@ export interface ItemFormFields {
   // P7 (agency): sold on behalf of a principal (a vendor) for a commission — e.g. phone top-ups.
   agencyPartnerId?: string;
   agencyCommissionPercent?: number;
+  atkCategoryCode?: string;
 }
 
 interface ItemFormProps {
@@ -234,6 +236,50 @@ export function ItemForm({
   const [maxRetailPrice, setMaxRetailPrice] = useState(initial?.maxRetailPrice != null ? String(initial.maxRetailPrice) : "");
   const [agencyPartnerId, setAgencyPartnerId] = useState(initial?.agencyPartnerId ?? "");
   const [agencyCommission, setAgencyCommission] = useState(initial?.agencyCommissionPercent != null ? String(initial.agencyCommissionPercent) : "");
+  // ATK fiscal codes.
+  const [atkCategoryCode, setAtkCategoryCode] = useState(initial?.atkCategoryCode ?? "TT");
+  const [unitMode, setUnitMode] = useState<"atk" | "custom">(() => {
+    const val = initial?.unit ?? "";
+    return val && !isAtkUnit(val) ? "custom" : "atk";
+  });
+  const [customUnit, setCustomUnit] = useState(() => {
+    const val = initial?.unit ?? "";
+    return !isAtkUnit(val) ? val : "";
+  });
+  const [atkUnit, setAtkUnit] = useState(() => {
+    const val = initial?.unit ?? "";
+    return isAtkUnit(val) ? val : "";
+  });
+  const [atkCategoryMode, setAtkCategoryMode] = useState<"atk" | "custom">(() => {
+    const val = initial?.atkCategoryCode ?? "TT";
+    return !isAtkCategory(val) ? "custom" : "atk";
+  });
+  const [customAtkCategory, setCustomAtkCategory] = useState(() => {
+    const val = initial?.atkCategoryCode ?? "TT";
+    return !isAtkCategory(val) ? val : "";
+  });
+
+  const atkUnitOptions = useMemo(() => [
+    ...ATK_UNITS.map((u) => ({
+      value: u.code,
+      label: `${u.code} — ${u.name}`,
+      description: u.description || undefined,
+    })),
+    { value: ATK_CUSTOM_VALUE, label: intl.formatMessage({ id: "items.unit.otherCustom" }) },
+  ], [intl]);
+
+  const atkCategoryOptions = useMemo(() => [
+    ...ATK_CATEGORIES.map((c) => ({
+      value: c.code,
+      label: `${c.code} — ${c.name}`,
+      description: c.description || undefined,
+    })),
+    { value: ATK_CUSTOM_VALUE, label: intl.formatMessage({ id: "items.atkCategory.otherCustom" }) },
+  ], [intl]);
+
+  // The unit value sent to the API: either an ATK code or the custom text.
+  const effectiveUnit = unitMode === "atk" ? atkUnit : customUnit;
+
   const pharmacyRelevant = !!(initial?.atcCode || initial?.activeIngredient || initial?.isPrescriptionOnly || initial?.isControlled || initial?.maxRetailPrice != null);
   const agencyRelevant = !!initial?.agencyPartnerId;
   // Business types: the pharmacy section belongs to the pharmacy pack, agency items to the retail
@@ -287,8 +333,8 @@ export function ItemForm({
     e.preventDefault();
     const errs: Record<string, string> = {};
     if (!name.trim()) errs.name = requiredMsg;
-    if (!unit.trim()) errs.unit = requiredMsg;
-    else if (/^\d+$/.test(unit.trim())) errs.unit = intl.formatMessage({ id: "items.unitNumeric" });
+    if (!effectiveUnit.trim()) errs.unit = requiredMsg;
+    else if (/^\d+$/.test(effectiveUnit.trim())) errs.unit = intl.formatMessage({ id: "items.unitNumeric" });
     if (!revenueAccountId) errs.revenueAccountId = requiredMsg;
     if (!expenseAccountId) errs.expenseAccountId = requiredMsg;
     if (!inventoryAccountId) errs.inventoryAccountId = requiredMsg;
@@ -300,7 +346,7 @@ export function ItemForm({
     onSubmit({
       name: name.trim(),
       description: description.trim() || undefined,
-      unit: unit.trim(),
+      unit: effectiveUnit.trim(),
       type,
       defaultUnitPrice: price ? parseFloat(price) : undefined,
       wholesalePrice: wholesalePrice ? parseFloat(wholesalePrice) : undefined,
@@ -337,6 +383,7 @@ export function ItemForm({
       maxRetailPrice: maxRetailPrice.trim() ? parseFloat(maxRetailPrice) : undefined,
       agencyPartnerId: agencyPartnerId || undefined,
       agencyCommissionPercent: agencyPartnerId && agencyCommission.trim() ? parseFloat(agencyCommission) : undefined,
+      atkCategoryCode: atkCategoryCode || "TT",
     });
   }
 
@@ -370,7 +417,53 @@ export function ItemForm({
           />
         </FormField>
         <FormField label={intl.formatMessage({ id: "items.unit" })} htmlFor="item-unit" required error={fieldErrors.unit}>
-          <Input id="item-unit" required aria-invalid={!!fieldErrors.unit} value={unit} onChange={(e) => { setUnit(e.target.value); clearFieldError("unit"); }} placeholder="cope" />
+          {unitMode === "atk" ? (
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-1">
+                <div className="flex-1">
+                  <SearchableSelect
+                    id="item-unit"
+                    value={atkUnit}
+                    onChange={(v) => {
+                      if (v === ATK_CUSTOM_VALUE) {
+                        setUnitMode("custom");
+                        setCustomUnit("");
+                      } else {
+                        setAtkUnit(v);
+                        setUnit(v);
+                        clearFieldError("unit");
+                      }
+                    }}
+                    placeholder={intl.formatMessage({ id: "common.search" })}
+                    searchPlaceholder={intl.formatMessage({ id: "common.search" })}
+                    noResultsText={intl.formatMessage({ id: "common.noResults" })}
+                    options={atkUnitOptions}
+                  />
+                </div>
+                {atkUnit && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">ATK</span>}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <Input
+                id="item-unit"
+                value={customUnit}
+                onChange={(e) => { setCustomUnit(e.target.value); setUnit(e.target.value); clearFieldError("unit"); }}
+                placeholder={intl.formatMessage({ id: "items.unit.customPlaceholder" })}
+                autoFocus
+              />
+              <p className="text-xs text-warning-foreground">
+                {intl.formatMessage({ id: "items.unit.customWarning" }, { fallback: mapToAtkUnit(customUnit || "x"), fallbackName: ATK_UNITS.find((u) => u.code === mapToAtkUnit(customUnit || "x"))?.name ?? "Një (njësi)" })}
+              </p>
+              <button
+                type="button"
+                className="text-xs text-primary hover:underline self-start"
+                onClick={() => { setUnitMode("atk"); setAtkUnit(""); }}
+              >
+                {intl.formatMessage({ id: "items.unit.backToList" })}
+              </button>
+            </div>
+          )}
         </FormField>
         <FormField label={intl.formatMessage({ id: "items.form.type" })} htmlFor="item-type" hint={intl.formatMessage({ id: "items.form.typeHint" })}>
           <Select
@@ -424,6 +517,51 @@ export function ItemForm({
               </span>
             )}
           </div>
+        </FormField>
+        <FormField label={intl.formatMessage({ id: "items.atkCategory" })} htmlFor="item-atk-category" hint={intl.formatMessage({ id: "items.atkCategory.hint" })}>
+          {atkCategoryMode === "atk" ? (
+            <div className="flex items-center gap-1">
+              <div className="flex-1">
+                <SearchableSelect
+                  id="item-atk-category"
+                  value={atkCategoryCode}
+                  onChange={(v) => {
+                    if (v === ATK_CUSTOM_VALUE) {
+                      setAtkCategoryMode("custom");
+                      setCustomAtkCategory("");
+                      setAtkCategoryCode("");
+                    } else {
+                      setAtkCategoryCode(v);
+                    }
+                  }}
+                  placeholder={intl.formatMessage({ id: "common.search" })}
+                  searchPlaceholder={intl.formatMessage({ id: "common.search" })}
+                  noResultsText={intl.formatMessage({ id: "common.noResults" })}
+                  options={atkCategoryOptions}
+                />
+              </div>
+              {atkCategoryCode && isAtkCategory(atkCategoryCode) && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">ATK</span>}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <Input
+                id="item-atk-category"
+                value={customAtkCategory}
+                onChange={(e) => { setCustomAtkCategory(e.target.value); setAtkCategoryCode(e.target.value); }}
+                placeholder={intl.formatMessage({ id: "items.unit.customPlaceholder" })}
+              />
+              <p className="text-xs text-warning-foreground">
+                {intl.formatMessage({ id: "items.atkCategory.customWarning" })}
+              </p>
+              <button
+                type="button"
+                className="text-xs text-primary hover:underline self-start"
+                onClick={() => { setAtkCategoryMode("atk"); setAtkCategoryCode("TT"); }}
+              >
+                {intl.formatMessage({ id: "items.unit.backToList" })}
+              </button>
+            </div>
+          )}
         </FormField>
         </div>
       </fieldset>

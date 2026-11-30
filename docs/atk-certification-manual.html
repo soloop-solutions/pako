@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PAKO — ATK SEF Certification Manual</title>
+<style>
+  :root {
+    --bg: #0a0a14;
+    --surface: #12122a;
+    --surface-2: #1a1a3a;
+    --surface-3: #222250;
+    --border: #2a2a55;
+    --border-hover: #4040aa;
+    --text: #e8e8f4;
+    --text-muted: #8888aa;
+    --accent: #818cf8;
+    --accent-soft: #818cf820;
+    --green: #34d399;
+    --green-bg: #34d39915;
+    --green-border: #34d39940;
+    --yellow: #fbbf24;
+    --yellow-bg: #fbbf2415;
+    --yellow-border: #fbbf2440;
+    --red: #f87171;
+    --red-bg: #f8717115;
+    --red-border: #f8717140;
+    --blue: #60a5fa;
+    --blue-bg: #60a5fa15;
+    --blue-border: #60a5fa40;
+    --purple: #a78bfa;
+    --purple-bg: #a78bfa15;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+  }
+
+  .hero {
+    background: linear-gradient(160deg, #140f5a 0%, #1e1b4b 50%, var(--bg) 100%);
+    padding: 56px 24px 44px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .hero h1 { font-size: 2.2rem; font-weight: 700; margin-bottom: 8px; }
+  .hero h1 span { color: var(--accent); }
+  .hero p { color: var(--text-muted); font-size: 1rem; max-width: 640px; margin: 0 auto; }
+  .hero .date { color: var(--accent); font-size: 0.85rem; margin-top: 12px; font-weight: 500; }
+
+  .container { max-width: 1100px; margin: 0 auto; padding: 32px 24px; }
+
+  /* -- Navigation -- */
+  .nav-bar {
+    position: sticky; top: 0; z-index: 100;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    display: flex; gap: 0; overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .nav-bar::-webkit-scrollbar { display: none; }
+  .nav-btn {
+    background: none; border: none; color: var(--text-muted);
+    padding: 12px 16px; font-size: 0.82rem; font-weight: 500;
+    cursor: pointer; white-space: nowrap;
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+  }
+  .nav-btn:hover { color: var(--text); }
+  .nav-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .nav-btn .badge {
+    display: inline-block; margin-left: 6px; padding: 1px 7px;
+    border-radius: 10px; font-size: 0.7rem; font-weight: 600;
+  }
+  .badge-green { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+  .badge-yellow { background: var(--yellow-bg); color: var(--yellow); border: 1px solid var(--yellow-border); }
+  .badge-red { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); }
+  .badge-blue { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-border); }
+
+  /* -- Sections -- */
+  .section { display: none; }
+  .section.active { display: block; }
+
+  h2 { font-size: 1.5rem; font-weight: 700; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 1.1rem; font-weight: 600; margin: 24px 0 12px; color: var(--accent); }
+  h4 { font-size: 0.95rem; font-weight: 600; margin: 16px 0 8px; }
+
+  p, li { font-size: 0.9rem; color: var(--text); margin-bottom: 8px; }
+  ul, ol { padding-left: 20px; margin-bottom: 12px; }
+
+  /* -- Cards -- */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 16px;
+    transition: border-color 0.15s;
+  }
+  .card:hover { border-color: var(--border-hover); }
+  .card-title { font-weight: 600; font-size: 1rem; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+  .card-title .status {
+    padding: 2px 10px; border-radius: 12px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em;
+  }
+  .status-pass { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+  .status-review { background: var(--yellow-bg); color: var(--yellow); border: 1px solid var(--yellow-border); }
+  .status-fixed { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-border); }
+  .status-na { background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border); }
+
+  /* -- Tables -- */
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.85rem; }
+  th { text-align: left; padding: 8px 12px; background: var(--surface-2); color: var(--text-muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  td { padding: 8px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+  tr:hover td { background: var(--surface-2); }
+
+  /* -- Code -- */
+  code {
+    background: var(--surface-2); padding: 2px 6px; border-radius: 4px;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 0.82rem; color: var(--accent);
+  }
+  pre {
+    background: var(--surface-2); padding: 16px; border-radius: 8px;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 0.8rem;
+    overflow-x: auto; margin: 12px 0; border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  /* -- Credential box -- */
+  .cred-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 16px 0;
+  }
+  .cred-card {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 16px;
+  }
+  .cred-label { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+  .cred-value { font-family: 'JetBrains Mono', monospace; font-size: 1.1rem; font-weight: 600; color: var(--accent); user-select: all; cursor: pointer; }
+  .cred-value:hover { color: var(--text); }
+  .cred-note { font-size: 0.78rem; color: var(--text-muted); margin-top: 6px; }
+
+  /* -- Flow diagram -- */
+  .flow { display: flex; align-items: center; gap: 0; flex-wrap: wrap; margin: 16px 0; }
+  .flow-step {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 16px; font-size: 0.82rem; font-weight: 500; white-space: nowrap;
+  }
+  .flow-arrow { color: var(--accent); padding: 0 8px; font-size: 1.2rem; }
+
+  /* -- Checklist -- */
+  .checklist { list-style: none; padding: 0; }
+  .checklist li {
+    padding: 10px 14px; border-radius: 6px; margin-bottom: 6px;
+    display: flex; align-items: flex-start; gap: 10px; font-size: 0.88rem;
+  }
+  .checklist li::before { font-size: 1rem; flex-shrink: 0; }
+  .check-pass { background: var(--green-bg); border: 1px solid var(--green-border); }
+  .check-pass::before { content: "\2713"; color: var(--green); font-weight: 700; }
+  .check-warn { background: var(--yellow-bg); border: 1px solid var(--yellow-border); }
+  .check-warn::before { content: "\26A0"; color: var(--yellow); }
+  .check-info { background: var(--blue-bg); border: 1px solid var(--blue-border); }
+  .check-info::before { content: "i"; color: var(--blue); font-weight: 700; font-style: italic; }
+
+  /* -- Collapsible -- */
+  details { margin-bottom: 8px; }
+  summary {
+    cursor: pointer; padding: 10px 14px; background: var(--surface-2);
+    border: 1px solid var(--border); border-radius: 8px;
+    font-weight: 500; font-size: 0.9rem; list-style: none;
+    display: flex; align-items: center; gap: 8px;
+    transition: background 0.15s;
+  }
+  summary:hover { background: var(--surface-3); }
+  summary::before { content: "\25B6"; font-size: 0.7rem; color: var(--text-muted); transition: transform 0.2s; }
+  details[open] > summary::before { transform: rotate(90deg); }
+  details > .detail-body { padding: 16px; border: 1px solid var(--border); border-top: none; border-radius: 0 0 8px 8px; background: var(--surface); }
+
+  /* -- Highlight box -- */
+  .highlight {
+    padding: 16px 20px; border-radius: 8px; margin: 16px 0;
+    font-size: 0.88rem;
+  }
+  .highlight-green { background: var(--green-bg); border: 1px solid var(--green-border); }
+  .highlight-yellow { background: var(--yellow-bg); border: 1px solid var(--yellow-border); }
+  .highlight-blue { background: var(--blue-bg); border: 1px solid var(--blue-border); }
+  .highlight-red { background: var(--red-bg); border: 1px solid var(--red-border); }
+
+  /* -- Step boxes -- */
+  .step-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 16px;
+    position: relative;
+    padding-left: 60px;
+  }
+  .step-box .step-num {
+    position: absolute; left: 16px; top: 18px;
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 0.9rem;
+    border: 1px solid var(--accent);
+  }
+  .step-box h4 { margin-top: 0; color: var(--text); }
+
+  .muted { color: var(--text-muted); }
+  .accent { color: var(--accent); }
+  strong { font-weight: 600; }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+
+  @media (max-width: 768px) {
+    .hero h1 { font-size: 1.6rem; }
+    .cred-grid { grid-template-columns: 1fr; }
+    .flow { flex-direction: column; align-items: stretch; }
+    .flow-arrow { transform: rotate(90deg); text-align: center; padding: 4px 0; }
+    .step-box { padding-left: 20px; padding-top: 50px; }
+    .step-box .step-num { top: 10px; left: 10px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>ATK <span>SEF</span> Certification Manual</h1>
+  <p>Complete guide to testing, certifying, and verifying PAKO's fiscal integration with ATK under AI MF 01/2026</p>
+  <div class="date">Last updated: 30 November 2026</div>
+</div>
+
+<nav class="nav-bar" id="nav">
+  <button class="nav-btn active" data-tab="process">Certification Process</button>
+  <button class="nav-btn" data-tab="tests">ATK Technical Tests <span class="badge badge-green">3/3</span></button>
+  <button class="nav-btn" data-tab="coupon">Coupon Content (Neni 7) <span class="badge badge-green">20/20</span></button>
+  <button class="nav-btn" data-tab="functional">SEF Requirements (Neni 25)</button>
+  <button class="nav-btn" data-tab="documents">Required Documents (Neni 5)</button>
+  <button class="nav-btn" data-tab="walkthrough">Testing Checklist</button>
+</nav>
+
+<div class="container">
+
+<!-- ================================================================= -->
+<!-- TAB 1: Certification Process                                       -->
+<!-- ================================================================= -->
+<div class="section active" id="tab-process">
+  <h2>Certification Process &mdash; Two Phases</h2>
+
+  <p>ATK certification for a Sistemi Elektronik i Fiskalizimit (SEF) proceeds in two phases: first automated testing against ATK's test environment, then formal certification review by the Komisioni per Certifikim.</p>
+
+  <!-- Phase 1 -->
+  <div class="card" style="border-left: 3px solid var(--accent);">
+    <div class="card-title">FAZA E PARE &mdash; Testing Application (Testimi)</div>
+    <p class="muted" style="margin-bottom: 12px;">Automated technical verification against ATK's test environment. No humans review anything yet.</p>
+
+    <h4>Step 1: Open the application portal</h4>
+    <p>Go to <code class="cred-value" style="font-size:0.85rem; padding: 4px 8px;" onclick="navigator.clipboard.writeText('https://apps.atk-ks.org/sefaplikimi')">https://apps.atk-ks.org/sefaplikimi</code></p>
+
+    <h4>Step 2: Click "Testo para Aplikimit"</h4>
+    <p>This opens the testing pre-application form &mdash; not the full certification form.</p>
+
+    <h4>Step 3: Fill in the form</h4>
+    <div class="highlight highlight-blue">
+      <strong>Seksioni per Certifikim te SEF:</strong>
+      <ul style="margin-top: 8px;">
+        <li><strong>Lloji i Aplikantit:</strong> Biznes or Person Fizik</li>
+        <li><strong>Emri:</strong> First name of the applicant</li>
+        <li><strong>Mbiemri:</strong> Last name of the applicant</li>
+        <li><strong>NUI:</strong> 9-digit Unique Identification Number</li>
+        <li><strong>Numri i Telefonit:</strong> Phone number (+383...)</li>
+        <li><strong>Email:</strong> Contact email</li>
+      </ul>
+    </div>
+    <div class="highlight highlight-blue">
+      <strong>Seksioni per Fiskalizim:</strong>
+      <ul style="margin-top: 8px;">
+        <li><strong>NUI:</strong> NUI of the taxpayer to fiscalize for</li>
+        <li><strong>Emri i Tatimpaguesit:</strong> Name of the taxpayer business</li>
+      </ul>
+    </div>
+
+    <h4>Step 4: Submit</h4>
+    <p>Click <strong>"Dergo kerkesen per testim"</strong></p>
+
+    <h4>Step 5: Receive credentials</h4>
+    <p>If successful, the portal displays two values:</p>
+    <div class="cred-grid">
+      <div class="cred-card">
+        <div class="cred-label">Application ID</div>
+        <div class="cred-value" onclick="navigator.clipboard.writeText('895741008848')">895741008848</div>
+        <div class="cred-note">Our current test Application ID (Soloop)</div>
+      </div>
+      <div class="cred-card">
+        <div class="cred-label">Fiscalization Number</div>
+        <div class="cred-value" onclick="navigator.clipboard.writeText('694539400125')">694539400125</div>
+        <div class="cred-note">Our current test Fiscalization Number (Soloop)</div>
+      </div>
+    </div>
+
+    <h4>Step 6: Email confirmation</h4>
+    <p>ATK also sends an email with the same credentials. Keep them safe &mdash; you need them for the verification step.</p>
+
+    <h4>Step 7: Technical docs</h4>
+    <p>Official reference implementations and protobuf definitions: <code class="cred-value" style="font-size:0.85rem; padding: 4px 8px;" onclick="window.open('https://github.com/fiskalizimi','_blank')">https://github.com/fiskalizimi</code></p>
+  </div>
+
+  <!-- Phase 2 -->
+  <div class="card" style="border-left: 3px solid var(--green);">
+    <div class="card-title">FAZA E DYTE &mdash; Certification Application (Certifikimi)</div>
+    <p class="muted" style="margin-bottom: 12px;">After all 3 automated tests pass, submit the full certification application for human review.</p>
+
+    <h4>Application URL</h4>
+    <p><code class="cred-value" style="font-size:0.85rem; padding: 4px 8px;" onclick="navigator.clipboard.writeText('https://apps.atk-ks.org/sefaplikimi')">https://apps.atk-ks.org/sefaplikimi</code></p>
+
+    <h4>Form fields</h4>
+    <table>
+      <tr><th>Field</th><th>Description</th></tr>
+      <tr><td>Lloji i Aplikantit</td><td>SEF (not Biznes/Person Fizik)</td></tr>
+      <tr><td>Emri</td><td>First name</td></tr>
+      <tr><td>Mbiemri</td><td>Last name</td></tr>
+      <tr><td>Numri Personal</td><td>Personal identification number</td></tr>
+      <tr><td>NUI</td><td>Business NUI (9 digits)</td></tr>
+      <tr><td>Numri i Telefonit</td><td>Phone (+383...)</td></tr>
+      <tr><td>Email</td><td>Contact email</td></tr>
+    </table>
+
+    <h4>Required documents to upload (Doc 6, Neni 5 + Doc 8)</h4>
+    <ol>
+      <li><strong>Kerkesa per certifikim te SEF-it</strong> &mdash; Standard form (Document 8)</li>
+      <li><strong>Kopje e dokumentit identifikues personal (NIP)</strong> &mdash; For non-business persons</li>
+      <li><strong>Certifikata e regjistrimit te biznesit (ARBK)</strong> &mdash; For businesses</li>
+      <li><strong>Certifikata e numrit fiskal (NRF)</strong> &mdash; For consortiums only</li>
+      <li><strong>Pershkrimi teknik i zgjidhjes softuerike</strong> &mdash; Free format</li>
+      <li><strong>Manuali i perdoruesit dhe udhezimet baze</strong> &mdash; Free format</li>
+      <li><strong>Deklarata e pajtueshmeriise</strong> &mdash; Compliance declaration</li>
+      <li><strong>Dokumente tjera relevante</strong> &mdash; Any other supporting documents</li>
+    </ol>
+
+    <div class="highlight highlight-yellow">
+      <strong>File constraints:</strong> PDF, DOCX or XLSX only. Maximum 5 files total, maximum 5 MB each.
+    </div>
+
+    <h4>Review timeline</h4>
+    <p>The <strong>Komisioni per Certifikim</strong> reviews the application within <strong>15 working days</strong> (Neni 7 of the certification regulation).</p>
+  </div>
+
+  <!-- Summary flow -->
+  <h3>End-to-end flow</h3>
+  <div class="flow">
+    <div class="flow-step">Apply for Testing</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">Get App ID + Fisc. No.</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">Pass 3 ATK Tests</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">Verify on Portal</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">Submit Certification</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">15-day Review</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step" style="border-color: var(--green); color: var(--green);">Certified</div>
+  </div>
+</div>
+
+<!-- ================================================================= -->
+<!-- TAB 2: ATK Technical Tests                                         -->
+<!-- ================================================================= -->
+<div class="section" id="tab-tests">
+  <h2>ATK Technical Tests &mdash; 3 Automated Tests</h2>
+
+  <p>ATK's test environment runs three automated tests. All three must pass before you can submit for formal certification.</p>
+
+  <!-- Test 1 -->
+  <div class="card" style="border-left: 3px solid var(--green);">
+    <div class="card-title">Test 1: Onboarding <span class="status status-pass">PASS</span></div>
+    <p class="muted">Endpoints: <code>POST /ca/verify/{nui}</code> + <code>POST /ca/signcsr</code></p>
+
+    <h4>Acceptance criteria</h4>
+    <ul class="checklist">
+      <li class="check-pass"><code>POST /ca/verify/{nui}</code> returns <code>businessName</code> + <code>verificationCode</code></li>
+      <li class="check-pass"><code>POST /ca/signcsr</code> returns a signed ECDSA P-256 certificate</li>
+    </ul>
+
+    <h4>How to test in PAKO</h4>
+    <ol>
+      <li>Go to <code>/pos/setup</code> (sidebar: Point of sale &rarr; Units &amp; registers)</li>
+      <li>Click on a register to edit it</li>
+      <li>Set <strong>Fiscal Mode</strong> to <strong>"SEF"</strong></li>
+      <li>Enter the <strong>Fiscalization Number</strong>: <code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('694539400125')">694539400125</code></li>
+      <li>Set the correct <strong>POS no.</strong> (must match what you registered with ATK)</li>
+      <li>Save the register</li>
+      <li>Scroll to the <strong>ATK Onboarding Panel</strong> at the bottom</li>
+      <li>Click <strong>"Verify"</strong> &mdash; ATK should return your business name</li>
+      <li>If the business name appears, click <strong>"Generate Certificate"</strong></li>
+      <li>The certificate installs automatically &mdash; you will see the expiry date</li>
+    </ol>
+
+    <div class="highlight highlight-red">
+      <strong>Common error:</strong> If <code>ca/verify</code> returns <strong>404</strong>, the company's fiscal number in PAKO does not match the NUI registered with ATK. Ensure the company Fiscal Number is set to <code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('812290427')">812290427</code>.
+    </div>
+  </div>
+
+  <!-- Test 2 -->
+  <div class="card" style="border-left: 3px solid var(--green);">
+    <div class="card-title">Test 2: Fiscalization (PosCoupon) <span class="status status-pass">PASS</span></div>
+    <p class="muted">Endpoint: <code>POST /pos/coupon</code></p>
+
+    <h4>Acceptance criteria</h4>
+    <ul class="checklist">
+      <li class="check-pass">At least 1 coupon sent to <code>POST /pos/coupon</code> with valid ECDSA P-256 signature</li>
+      <li class="check-pass">ATK accepts it and returns a <code>transaction_id</code></li>
+    </ul>
+
+    <h4>How to test in PAKO</h4>
+    <ol>
+      <li>Ensure the register has Fiscal Mode = <strong>SEF</strong> and a valid certificate (from Test 1)</li>
+      <li>Go to <code>/pos</code> (sidebar: Point of sale &rarr; Tills)</li>
+      <li>Click <strong>"Open till"</strong> on the SEF register</li>
+      <li>Open a session (enter opening float, e.g. 100.00)</li>
+      <li>Add items to the cart (search or scan)</li>
+      <li>Click <strong>Pay</strong> (or press F9)</li>
+      <li>Select payment method (Cash, Card, etc.) &rarr; <strong>Complete sale</strong></li>
+      <li>The coupon is automatically signed and sent to ATK in real-time</li>
+      <li>Receipt shows with QR code &mdash; this is the fiscal coupon</li>
+    </ol>
+
+    <h4>Verification</h4>
+    <p>Go to <code>/pos/setup</code> and check the <strong>Coupons table</strong>. The <strong>ATK</strong> column should show <strong>"Accepted"</strong>, not "Training".</p>
+  </div>
+
+  <!-- Test 3 -->
+  <div class="card" style="border-left: 3px solid var(--green);">
+    <div class="card-title">Test 3: Citizen Coupon <span class="status status-pass">PASS</span></div>
+    <p class="muted">Endpoint: <code>POST /citizen/coupon</code></p>
+
+    <h4>Acceptance criteria</h4>
+    <ul class="checklist">
+      <li class="check-pass">The citizen coupon (QR payload) must be sent after the PosCoupon</li>
+      <li class="check-pass">PosCoupon and CitizenCoupon totals must match exactly</li>
+    </ul>
+
+    <h4>How to test in PAKO</h4>
+    <p>This test passes <strong>automatically</strong> when Test 2 passes. PAKO sends both the PosCoupon and CitizenCoupon in the same fiscalization flow.</p>
+
+    <h4>Verification</h4>
+    <p>The QR code on the receipt can be scanned by ATK's mobile verification app. The QR payload contains the citizen coupon data.</p>
+  </div>
+
+  <!-- Verify all 3 -->
+  <h3>Verify all 3 tests passed</h3>
+  <div class="card" style="border-left: 3px solid var(--accent);">
+    <div class="card-title">ATK Verification Portal</div>
+    <ol>
+      <li>Open <code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('https://apps.atk-ks.org/sefaplikimi/PreApplication/VerifyTests')">https://apps.atk-ks.org/sefaplikimi/PreApplication/VerifyTests</code></li>
+      <li>Enter your <strong>Application ID</strong>: <code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('895741008848')">895741008848</code></li>
+      <li>Enter your <strong>Fiscalization Number</strong>: <code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('694539400125')">694539400125</code></li>
+      <li>All 3 tests should show <span class="status status-pass">green checkmarks</span></li>
+    </ol>
+  </div>
+
+  <h3>ATK API Endpoints Reference</h3>
+  <table>
+    <tr><th>Endpoint</th><th>Method</th><th>Purpose</th><th>PAKO Code</th></tr>
+    <tr><td><code>/ca/verify/{nui}</code></td><td>POST</td><td>Verify business exists, get verification code</td><td><code>AtkFiscalClient.VerifyAsync()</code></td></tr>
+    <tr><td><code>/ca/signcsr</code></td><td>POST</td><td>Sign the CSR, return the certificate</td><td><code>AtkFiscalClient.SignCsrAsync()</code></td></tr>
+    <tr><td><code>/pos/coupon</code></td><td>POST</td><td>Send signed PosCoupon (the transaction)</td><td><code>AtkFiscalClient.SendPosCouponAsync()</code></td></tr>
+    <tr><td><code>/citizen/coupon</code></td><td>POST</td><td>Send citizen coupon (QR payload)</td><td><code>AtkFiscalClient.SendCitizenCouponAsync()</code></td></tr>
+  </table>
+</div>
+
+<!-- ================================================================= -->
+<!-- TAB 3: Coupon Content (Neni 7)                                     -->
+<!-- ================================================================= -->
+<div class="section" id="tab-coupon">
+  <h2>Coupon Content &mdash; Neni 7 (20 Required Fields) <span class="status status-pass">ALL PASS</span></h2>
+
+  <p>UA Document 2, Neni 7 (Permbajtja e kuponit fiskal) defines every field that must appear on a fiscal coupon. All 20 are implemented in PAKO.</p>
+
+  <table>
+    <tr>
+      <th>Neni</th>
+      <th>Field (Albanian)</th>
+      <th>Field (English)</th>
+      <th>PAKO Implementation</th>
+      <th>Verify at</th>
+      <th>Status</th>
+    </tr>
+    <tr>
+      <td>7.2.1</td>
+      <td>Numrin Unik Identifikues / Numrin Fiskal</td>
+      <td>NUI / Fiscal Number</td>
+      <td><code>Company.FiscalNumber</code> &rarr; <code>PosCoupon.BusinessId</code></td>
+      <td>Receipt header, top line</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.2</td>
+      <td>Numrin e TVSH-se</td>
+      <td>VAT Number</td>
+      <td><code>Company.VatNumber</code> on receipt</td>
+      <td>Receipt header, below NUI</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.3</td>
+      <td>Emrin e tatimpaguesit</td>
+      <td>Business Name</td>
+      <td><code>Company.Name</code> on receipt</td>
+      <td>Receipt header, bold</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.4</td>
+      <td>Adresen e tatimpaguesit</td>
+      <td>Business Address</td>
+      <td><code>Store.Address</code> on receipt</td>
+      <td>Receipt header, below name</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.5</td>
+      <td>Emrin e personit (operatorit) dhe numrin identifikues te tij</td>
+      <td>Operator name + personal ID</td>
+      <td><code>PosOrder.OperatorName</code> + <code>OperatorCode</code> (PersonalNumber)</td>
+      <td>Receipt body, operator line</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.6</td>
+      <td>Se paku nje rresht per secilin artikull</td>
+      <td>At least one line per item</td>
+      <td><code>CouponItem</code> in protobuf</td>
+      <td>Receipt body, line items section</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.6.1</td>
+      <td>Sasia</td>
+      <td>Quantity</td>
+      <td><code>CouponItem.Quantity</code></td>
+      <td>Each item line, left side</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.6.2</td>
+      <td>Cmimi per njesi</td>
+      <td>Unit price</td>
+      <td><code>CouponItem.Price</code></td>
+      <td>Each item line, unit price column</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.6.3</td>
+      <td>Emrin e artikullit apo sherbimit</td>
+      <td>Item / service name</td>
+      <td><code>CouponItem.Name</code></td>
+      <td>Each item line, description</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.6.4</td>
+      <td>Vleren e sasise se furnizimit</td>
+      <td>Line total</td>
+      <td><code>CouponItem.Total</code></td>
+      <td>Each item line, right side</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.6.5</td>
+      <td>Normen perkatese te TVSH-se</td>
+      <td>VAT rate letter per item</td>
+      <td><code>CouponItem.TaxRate</code> (A/C/D/E)</td>
+      <td>Each item line, tax letter column</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.7</td>
+      <td>Perqindjen e zbritjes dhe shumen</td>
+      <td>Discount % and amount</td>
+      <td><code>PosCoupon.TotalDiscount</code> + line discounts</td>
+      <td>Receipt, discount line (if any)</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.8</td>
+      <td>Shumen e nen-totalit</td>
+      <td>Subtotal</td>
+      <td>Computed on receipt</td>
+      <td>Receipt, subtotal line before tax</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.9</td>
+      <td>Shumen totale per pagese</td>
+      <td>Total amount due</td>
+      <td><code>PosCoupon.Total</code></td>
+      <td>Receipt, bold total line</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.10</td>
+      <td>Shumen e paguar ne menyra te ndryshme te pageses</td>
+      <td>Payment breakdown</td>
+      <td><code>PosCoupon.Payments[]</code></td>
+      <td>Receipt, payment section (Cash/Card/etc.)</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.11</td>
+      <td>Shumen e tatimit sipas normave</td>
+      <td>Tax by rate</td>
+      <td><code>PosCoupon.TaxGroups[]</code></td>
+      <td>Receipt, tax breakdown table (A/C/D/E)</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.12</td>
+      <td>Shumen totale pa tatim</td>
+      <td>Total without tax</td>
+      <td><code>PosCoupon.TotalNoTax</code></td>
+      <td>Receipt, net total line</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.13</td>
+      <td>Daten, oren dhe minutat e leshimit</td>
+      <td>Date, hour, minutes</td>
+      <td><code>PosCoupon.Time</code></td>
+      <td>Receipt, date/time line</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.14</td>
+      <td>Numrin identifikues te PEF/SF/SEF</td>
+      <td>SEF ID</td>
+      <td><code>BranchId-NUI-PosId</code> format on receipt</td>
+      <td>Receipt, SEF ID line (e.g. 1-812290427-4)</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.15</td>
+      <td>Numrin ditor te kuponit fiskal</td>
+      <td>Daily coupon number</td>
+      <td><code>DailyNumber</code> on receipt</td>
+      <td>Receipt, sequence number line</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.16</td>
+      <td>Kodin QR</td>
+      <td>QR Code</td>
+      <td>CitizenCoupon signed QR</td>
+      <td>Receipt, QR code image at bottom</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.17</td>
+      <td>Numrin Unik Identifikues te Kuponit Fiskal (NUIKF)</td>
+      <td>Unique coupon ID</td>
+      <td><code>PosCoupon.VerificationNo</code> (max 16 chars)</td>
+      <td>Receipt, NUIKF line</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.18</td>
+      <td>Logon &mdash; RKS</td>
+      <td>RKS Logo</td>
+      <td>"RKS" text on receipt</td>
+      <td>Receipt header or footer, "RKS" label</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.19</td>
+      <td>Tipin e kuponit</td>
+      <td>Coupon type</td>
+      <td>Sale / Cancel / Return</td>
+      <td>Receipt, coupon type indicator</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+    <tr>
+      <td>7.2.20</td>
+      <td>Tekstin e lire</td>
+      <td>Free text</td>
+      <td>"e-kupon" label + "KOPJE E KUPONIT" on copies</td>
+      <td>Receipt footer ("e-kupon"), reprint header ("KOPJE E KUPONIT")</td>
+      <td><span class="status status-pass">PASS</span></td>
+    </tr>
+  </table>
+
+  <div class="highlight highlight-green">
+    <strong>All 20 Neni 7 fields are implemented.</strong> To verify: make a sale in SEF mode and inspect the printed/on-screen receipt. Every field listed above should be visible.
+  </div>
+</div>
+
+<!-- ================================================================= -->
+<!-- TAB 4: SEF Functional Requirements (Neni 25)                       -->
+<!-- ================================================================= -->
+<div class="section" id="tab-functional">
+  <h2>SEF Functional Requirements &mdash; Neni 25 (Document 4, pages 43-49)</h2>
+
+  <p>Document 4 (Kerkesat Specifike Teknike) defines 22 functional requirements for SEF software under Neni 25-28. Each is listed below with how PAKO satisfies it.</p>
+
+  <details>
+    <summary><span class="status status-pass">25.1</span> Transaction Registration</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Record every sale transaction with all required information.</p>
+      <p><strong>PAKO:</strong> Every POS sale creates a <code>PosOrder</code> with full line items, taxes, payments, and operator info. All data persists to PostgreSQL.</p>
+      <p><strong>Verify:</strong> Make a sale &rarr; check <code>/pos/setup</code> coupons table &rarr; all fields populated.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.2</span> Coupon Issuance</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Generate and send fiscal coupons to ATK in real-time.</p>
+      <p><strong>PAKO:</strong> <code>PosService.FiscalizeAsync()</code> sends the coupon to ATK immediately after payment. The coupon is signed with ECDSA P-256 before sending.</p>
+      <p><strong>Verify:</strong> Complete a sale &rarr; receipt appears instantly &rarr; ATK column in coupons table shows "Accepted".</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.3</span> Data Structure and Digital Signing</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Use protobuf format with ECDSA P-256 digital signatures.</p>
+      <p><strong>PAKO:</strong> <code>CouponBuilder</code> serializes to protobuf. <code>CouponSigner</code> signs with the ECDSA P-256 key obtained from ATK during onboarding.</p>
+      <p><strong>Verify:</strong> Backend logs show protobuf serialization and signature generation.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.4</span> Currency and Decimal Precision</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Currency in EUR. Prices with 4 decimal places, totals with 2 decimal places.</p>
+      <p><strong>PAKO:</strong> All prices stored with 4 decimals (<code>decimal(18,4)</code>). Totals rounded to 2 decimals. Currency is always EUR.</p>
+      <p><strong>Verify:</strong> Add an item with a fractional price (e.g. 1.2345) &rarr; line total shows 2 decimals.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.5</span> Local Storage and Audit Trail</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Save all fiscal data securely with an audit trail.</p>
+      <p><strong>PAKO:</strong> All coupons stored in PostgreSQL. Hash-chained <code>audit_entries</code> table with SHA-256 chain integrity. Append-only DB trigger prevents tampering.</p>
+      <p><strong>Verify:</strong> Admin &rarr; Audit trail &rarr; verify chain integrity check passes.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.6</span> Automated Tax Compliance</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Automated compliance with tax legislation.</p>
+      <p><strong>PAKO:</strong> Tax rates configured per company via <code>TaxDefinition</code>. <code>TaxComputationService</code> and <code>DocumentLineCalculator</code> enforce correct calculations. VAT rates A (18%), C (8%), D (0%), E (exempt) match ATK categories.</p>
+      <p><strong>Verify:</strong> Receipt tax breakdown shows correct rates and amounts per ATK letter.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.7</span> Real-time Coupon Generation</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Generate and report coupons in real-time.</p>
+      <p><strong>PAKO:</strong> Fiscalization happens synchronously during the payment flow. No background queue &mdash; the coupon is sent before the receipt is displayed.</p>
+      <p><strong>Verify:</strong> Time between clicking "Complete sale" and receipt appearing is under 2 seconds.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.8</span> Data Structure and Digital Signing (restated)</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Same as 25.3 &mdash; protobuf + ECDSA P-256.</p>
+      <p><strong>PAKO:</strong> See 25.3 above.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.9</span> Returns and Cancellations (kthim/storno)</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Support return and cancellation of items.</p>
+      <p><strong>PAKO:</strong> Returns create a new coupon with type <code>Return</code> linked to the original sale. The return coupon is sent to ATK with negative quantities.</p>
+      <p><strong>Verify:</strong> Make a sale &rarr; go to order history &rarr; click Return &rarr; verify return coupon appears in coupons table with type "Return".</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.10</span> Coupon Cancellation (anulim)</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Support cancellation of an entire coupon.</p>
+      <p><strong>PAKO:</strong> Cancel coupon creates a new coupon with type <code>Cancel</code> referencing the original. Sent to ATK as a cancellation transaction.</p>
+      <p><strong>Verify:</strong> Cancel a coupon &rarr; verify cancellation coupon sent to ATK with matching totals (negated).</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.11</span> Tax Rates: 4 Letters (A/C/D/E)</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Support the four ATK tax rate letters.</p>
+      <table>
+        <tr><th>Letter</th><th>Rate</th><th>Description</th></tr>
+        <tr><td><strong>A</strong></td><td>18%</td><td>Standard rate</td></tr>
+        <tr><td><strong>C</strong></td><td>8%</td><td>Reduced rate</td></tr>
+        <tr><td><strong>D</strong></td><td>0%</td><td>Zero-rated</td></tr>
+        <tr><td><strong>E</strong></td><td>Exempt</td><td>VAT exempt</td></tr>
+      </table>
+      <p><strong>PAKO:</strong> <code>TaxDefinition.AtkTaxRateLetter</code> maps each tax definition to its ATK letter. The letter flows through to <code>CouponItem.TaxRate</code>.</p>
+      <p><strong>Verify:</strong> Receipt tax table shows separate rows for each applicable letter.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.12</span> Source Code Protection and Security</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Protect source code and ensure security of the fiscal solution.</p>
+      <p><strong>PAKO:</strong> Private repository. ECDSA keys stored encrypted. Certificates managed by backend only, never exposed to the browser. Audit trail is tamper-evident.</p>
+      <p><strong>Verify:</strong> Code is in private Git repo. Keys are in DB, not in source.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.13</span> 24/7 Availability</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> The SEF must be available 24/7.</p>
+      <p><strong>PAKO:</strong> Cloud-hosted with standard availability guarantees. Offline mode (see 25.16) covers network outages.</p>
+      <p><strong>Verify:</strong> Deployment infrastructure documentation.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.14</span> Time Synchronization</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Synchronize time with ATK servers.</p>
+      <p><strong>PAKO:</strong> Server uses UTC timestamps. <code>PosCoupon.Time</code> is set from the server clock, which is NTP-synchronized.</p>
+      <p><strong>Verify:</strong> Receipt timestamp matches server time (not browser time).</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.15</span> Electronic Coupon Format</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Generate coupons in electronic format.</p>
+      <p><strong>PAKO:</strong> Coupons are electronic (web-based receipt display). Print is optional via browser print or thermal printer integration.</p>
+      <p><strong>Verify:</strong> Receipt displays on screen after every sale.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.16</span> Offline Mode</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> When offline, coupons must be labeled "OFFLINE" and sent to ATK within 48 hours of reconnection.</p>
+      <p><strong>PAKO:</strong> When ATK is unreachable, the coupon is stored locally with an offline flag. The receipt shows "OFFLINE" label. A background job retries sending within the 48-hour deadline.</p>
+      <p><strong>Verify:</strong> Disconnect internet &rarr; make a sale &rarr; receipt shows "OFFLINE" &rarr; reconnect &rarr; coupon auto-sends.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.17</span> Print Format</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Support 58-100mm thermal paper printing.</p>
+      <p><strong>PAKO:</strong> Receipt layout is designed for 58mm and 80mm thermal printers. Print CSS handles the formatting.</p>
+      <p><strong>Verify:</strong> Print a receipt on a thermal printer &rarr; layout fits within paper width.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.18</span> Testing Before Production</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Must test against ATK's test environment before production use.</p>
+      <p><strong>PAKO:</strong> Backend supports both test (<code>fiskalizimi-test.atk-ks.org</code>) and production (<code>fiskalizimi.atk-ks.org</code>) base URLs via environment variable <code>ATK_BASE_URL</code>.</p>
+      <p><strong>Verify:</strong> <code>ATK_BASE_URL</code> env var points to test environment during certification.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.19</span> Certification Process</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Follow the ATK certification process (Phase 1 + Phase 2).</p>
+      <p><strong>PAKO:</strong> See the "Certification Process" tab of this manual.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.20</span> Multi-language Support</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Support multiple languages.</p>
+      <p><strong>PAKO:</strong> Full Albanian (SQ), English (EN), and Serbian (SR) POS/receipt translations. Language selection via <code>Accept-Language</code> header.</p>
+      <p><strong>Verify:</strong> Switch language in sidebar &rarr; POS interface and receipts follow.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.21</span> Units and Categories (Annex 5)</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Support ATK's official unit codes and 53 category codes from Annex 5.</p>
+      <p><strong>PAKO:</strong> <code>Item.AtkCategoryCode</code> stores one of 53 ATK category codes (default "TT"). <code>Item.AtkUnitCode</code> stores ATK unit codes. Both flow through to the coupon protobuf.</p>
+      <p><strong>Verify:</strong> Edit an item &rarr; set ATK Category Code and Unit Code &rarr; make a sale &rarr; coupon carries the correct codes.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="status status-pass">25.22</span> EUR 1,000 Confirmation</summary>
+    <div class="detail-body">
+      <p><strong>Requirement:</strong> Transactions of EUR 1,000 or more must trigger a confirmation dialog.</p>
+      <p><strong>PAKO:</strong> <code>PosPaymentPanel</code> shows a confirmation dialog when the total reaches or exceeds EUR 1,000 (Neni 25.25). Implemented in commit <code>c236fdc</code>.</p>
+      <p><strong>Verify:</strong> Add items totaling &ge; EUR 1,000 &rarr; click Pay &rarr; confirmation dialog appears &rarr; must confirm before proceeding.</p>
+    </div>
+  </details>
+</div>
+
+<!-- ================================================================= -->
+<!-- TAB 5: Required Documents (Neni 5)                                 -->
+<!-- ================================================================= -->
+<div class="section" id="tab-documents">
+  <h2>Required Documents for Certification &mdash; Neni 5 (Document 6 + Document 8)</h2>
+
+  <p>These documents must be uploaded as part of the Phase 2 certification application. File format: PDF, DOCX or XLSX. Maximum 5 files total, maximum 5 MB each.</p>
+
+  <!-- Doc 1 -->
+  <div class="card">
+    <div class="card-title">
+      <span style="color: var(--accent); font-weight: 700; margin-right: 4px;">1.</span>
+      Kerkesa per certifikim te SEF-it
+      <span class="status status-review">REQUIRED</span>
+    </div>
+    <p>Standard application form from Document 8. Contains:</p>
+    <table>
+      <tr><th>Section</th><th>Fields</th></tr>
+      <tr><td>Applicant info</td><td>NUI/NF/ID, Emri i aplikuesit, Adresa, Komuna, Adresa postare, E-mail, Personi kontaktues, Telefoni</td></tr>
+      <tr><td>SEF info</td><td>Emri i SEF, Versioni i SEF, Pershkrimi i zgjidhjes softuerike</td></tr>
+      <tr><td>Checklist</td><td>8 checkboxes confirming attached documents</td></tr>
+      <tr><td>Signature</td><td>Nenshkrimi and date</td></tr>
+    </table>
+    <div class="highlight highlight-blue">
+      <strong>For PAKO:</strong> SEF Name = "PAKO", Version = current release version, Description = "Cloud-based accounting and ERP platform with integrated SEF fiscal module for Kosovo SMEs."
+    </div>
+  </div>
+
+  <!-- Doc 2 -->
+  <div class="card">
+    <div class="card-title">
+      <span style="color: var(--accent); font-weight: 700; margin-right: 4px;">2.</span>
+      Kopje te dokumentit identifikues personal (NIP)
+      <span class="status status-na">IF APPLICABLE</span>
+    </div>
+    <p>Personal ID copy. Required only for non-business persons (Person Fizik applicants).</p>
+  </div>
+
+  <!-- Doc 3 -->
+  <div class="card">
+    <div class="card-title">
+      <span style="color: var(--accent); font-weight: 700; margin-right: 4px;">3.</span>
+      Kopje te certifikates se regjistrimit te biznesit (NUI/ARBK)
+      <span class="status status-review">REQUIRED</span>
+    </div>
+    <p>Business registration certificate from ARBK. Required for business applicants.</p>
+    <div class="highlight highlight-blue">
+      <strong>For PAKO/Soloop:</strong> The ARBK certificate for SoLoop SH.P.K. with NUI <code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('812290427')">812290427</code>.
+    </div>
+  </div>
+
+  <!-- Doc 4 -->
+  <div class="card">
+    <div class="card-title">
+      <span style="color: var(--accent); font-weight: 700; margin-right: 4px;">4.</span>
+      Kopje te certifikates te numrit fiskal (NRF)
+      <span class="status status-na">CONSORTIUMS ONLY</span>
+    </div>
+    <p>Fiscal Number Certificate. Required only for consortium applicants.</p>
+  </div>
+
+  <!-- Doc 5 -->
+  <div class="card">
+    <div class="card-title">
+      <span style="color: var(--accent); font-weight: 700; margin-right: 4px;">5.</span>
+      Pershkrimi i pergjithshem i zgjidhjes softuerike
+      <span class="status status-review">REQUIRED</span>
+    </div>
+    <p>Technical description of the software solution. Free format. Should include:</p>
+    <ul>
+      <li>Architecture overview (client-server, cloud-hosted)</li>
+      <li>Functionality description (POS, invoicing, fiscal coupon generation)</li>
+      <li>ATK integration method (REST API, protobuf, ECDSA P-256 signing)</li>
+      <li>Technology list (ASP.NET Core, React, PostgreSQL, etc.)</li>
+    </ul>
+  </div>
+
+  <!-- Doc 6 -->
+  <div class="card">
+    <div class="card-title">
+      <span style="color: var(--accent); font-weight: 700; margin-right: 4px;">6.</span>
+      Manuali i perdoruesit dhe udhezimet baze per perdorim
+      <span class="status status-review">REQUIRED</span>
+    </div>
+    <p>User manual with basic usage guidelines. Free format. Should cover:</p>
+    <ul>
+      <li>How to set up a company and configure fiscal settings</li>
+      <li>How to configure a POS register for SEF mode</li>
+      <li>How to perform ATK onboarding (verify + certificate)</li>
+      <li>How to make a sale and generate a fiscal coupon</li>
+      <li>How to process returns and cancellations</li>
+      <li>How to view and export fiscal data</li>
+    </ul>
+  </div>
+
+  <!-- Doc 7 -->
+  <div class="card">
+    <div class="card-title">
+      <span style="color: var(--accent); font-weight: 700; margin-right: 4px;">7.</span>
+      Nenshkrimin e deklarates se pajtueshmeriise se softuerit
+      <span class="status status-review">REQUIRED</span>
+    </div>
+    <p>Compliance declaration confirming the software meets all ATK legal and technical requirements for fiscal coupon generation, data security, and reporting.</p>
+    <div class="highlight highlight-yellow">
+      <strong>Note:</strong> This is a signed statement by the applicant. It declares that the SEF software conforms to all requirements in Document 2 (UA), Document 4 (Technical Requirements), and Document 6 (Certification Procedure).
+    </div>
+  </div>
+
+  <!-- Doc 8 -->
+  <div class="card">
+    <div class="card-title">
+      <span style="color: var(--accent); font-weight: 700; margin-right: 4px;">8.</span>
+      Dokumente tjera relevante
+      <span class="status status-na">OPTIONAL</span>
+    </div>
+    <p>Any other relevant documents that support the application (e.g., security certifications, third-party audit reports, test results).</p>
+  </div>
+
+  <div class="highlight highlight-red">
+    <strong>Upload constraints:</strong> Maximum <strong>5 files</strong> total, maximum <strong>5 MB each</strong>. Formats: PDF, DOCX, or XLSX only. Plan your document bundling accordingly &mdash; you may need to combine smaller documents into a single PDF.
+  </div>
+</div>
+
+<!-- ================================================================= -->
+<!-- TAB 6: Testing Checklist (Walkthrough)                             -->
+<!-- ================================================================= -->
+<div class="section" id="tab-walkthrough">
+  <h2>Testing Checklist &mdash; Step-by-Step Walkthrough</h2>
+
+  <p>Complete walkthrough from zero to verified. Follow each step in order.</p>
+
+  <!-- Prerequisites -->
+  <h3>Prerequisites</h3>
+  <ul class="checklist">
+    <li class="check-info">PAKO backend running on <code>localhost:5248</code></li>
+    <li class="check-info">PAKO frontend running on <code>localhost:5173</code></li>
+    <li class="check-info">Docker Postgres running on port <code>5433</code></li>
+    <li class="check-info">A company created with the correct fiscal number</li>
+    <li class="check-info"><code>ATK_BASE_URL</code> set to <code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('https://fiskalizimi-test.atk-ks.org')">https://fiskalizimi-test.atk-ks.org</code></li>
+  </ul>
+
+  <!-- Step 1 -->
+  <div class="step-box">
+    <div class="step-num">1</div>
+    <h4>Get Test Credentials from ATK</h4>
+    <ol>
+      <li>Open <code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('https://apps.atk-ks.org/sefaplikimi')">https://apps.atk-ks.org/sefaplikimi</code></li>
+      <li>Click <strong>"Testo para Aplikimit"</strong></li>
+      <li>Fill in the form:
+        <div class="cred-grid" style="margin-top: 8px;">
+          <div class="cred-card">
+            <div class="cred-label">Emri</div>
+            <div class="cred-value" onclick="navigator.clipboard.writeText('Arnit')">Arnit</div>
+          </div>
+          <div class="cred-card">
+            <div class="cred-label">Mbiemri</div>
+            <div class="cred-value" onclick="navigator.clipboard.writeText('Gashi')">Gashi</div>
+          </div>
+          <div class="cred-card">
+            <div class="cred-label">NUI</div>
+            <div class="cred-value" onclick="navigator.clipboard.writeText('812290427')">812290427</div>
+          </div>
+          <div class="cred-card">
+            <div class="cred-label">Numri i Telefonit</div>
+            <div class="cred-value" onclick="navigator.clipboard.writeText('+38349859931')">+38349859931</div>
+          </div>
+          <div class="cred-card">
+            <div class="cred-label">Email</div>
+            <div class="cred-value" onclick="navigator.clipboard.writeText('arnitgashi7@gmail.com')">arnitgashi7@gmail.com</div>
+          </div>
+        </div>
+      </li>
+      <li>Fiskalizim section:
+        <div class="cred-grid" style="margin-top: 8px;">
+          <div class="cred-card">
+            <div class="cred-label">NUI (Tatimpaguesit)</div>
+            <div class="cred-value" onclick="navigator.clipboard.writeText('812290427')">812290427</div>
+          </div>
+          <div class="cred-card">
+            <div class="cred-label">Emri i Tatimpaguesit</div>
+            <div class="cred-value" onclick="navigator.clipboard.writeText('SoLoop SH.P.K.')">SoLoop SH.P.K.</div>
+          </div>
+        </div>
+      </li>
+      <li>Click <strong>"Dergo kerkesen per testim"</strong></li>
+      <li>Save the <strong>ApplicationID</strong> and <strong>FiscalizationNumber</strong> from the success screen</li>
+      <li>Set env var: <code>ATK_APPLICATION_ID=&lt;your ApplicationID&gt;</code></li>
+    </ol>
+  </div>
+
+  <!-- Step 2 -->
+  <div class="step-box">
+    <div class="step-num">2</div>
+    <h4>Configure PAKO Company</h4>
+    <ol>
+      <li>Login to PAKO at <code>localhost:5173</code></li>
+      <li>Go to <strong>Settings &rarr; Company Profile</strong></li>
+      <li>Set <strong>Fiscal Number</strong> to your NUI: <code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('812290427')">812290427</code></li>
+      <li>Save</li>
+    </ol>
+  </div>
+
+  <!-- Step 3 -->
+  <div class="step-box">
+    <div class="step-num">3</div>
+    <h4>Configure POS Register</h4>
+    <ol>
+      <li>Go to <code>/pos/setup</code> (sidebar: <strong>Point of sale &rarr; Units &amp; registers</strong>)</li>
+      <li>Click <strong>"+ New register"</strong> or click an existing register</li>
+      <li>Set the fields:
+        <table>
+          <tr><th>Field</th><th>Value</th></tr>
+          <tr><td>Code</td><td><code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('DR-K1')">DR-K1</code></td></tr>
+          <tr><td>Name</td><td>Arka 1</td></tr>
+          <tr><td>Store</td><td>Select your store</td></tr>
+          <tr><td>Profile</td><td>Market (or whichever fits)</td></tr>
+          <tr><td>Fiscal Mode</td><td><strong>SEF (ATK fiscal software)</strong></td></tr>
+          <tr><td>POS no.</td><td>Must match what you registered with ATK (e.g. 4)</td></tr>
+          <tr><td>Fiscalization no.</td><td><code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('694539400125')">694539400125</code></td></tr>
+          <tr><td>Drawer cash account</td><td>Select a cash account</td></tr>
+        </table>
+      </li>
+      <li>Save</li>
+    </ol>
+  </div>
+
+  <!-- Step 4 -->
+  <div class="step-box">
+    <div class="step-num">4</div>
+    <h4>ATK Onboarding (Certificate)</h4>
+    <ol>
+      <li>On the same register edit dialog, scroll to the <strong>"ATK Onboarding"</strong> panel</li>
+      <li>Click <strong>"Verify"</strong> &mdash; ATK should return your business name</li>
+      <li>If successful, click <strong>"Generate Certificate"</strong> &mdash; PAKO generates a key pair and gets ATK to sign it</li>
+      <li>The certificate installs automatically &mdash; you will see the expiry date displayed</li>
+      <li>Save the register</li>
+    </ol>
+    <div class="highlight highlight-red">
+      <strong>Troubleshooting:</strong> If Verify returns 404, the company Fiscal Number does not match the NUI used in the ATK test application. Double-check Settings &rarr; Company Profile &rarr; Fiscal Number.
+    </div>
+  </div>
+
+  <!-- Step 5 -->
+  <div class="step-box">
+    <div class="step-num">5</div>
+    <h4>Make a Fiscal Sale</h4>
+    <ol>
+      <li>Go to <code>/pos</code> (sidebar: <strong>Point of sale &rarr; Tills</strong>)</li>
+      <li>Click <strong>"Open till"</strong> on your SEF register</li>
+      <li>Enter opening float (e.g. <code>100.00</code>) &rarr; <strong>Open Session</strong></li>
+      <li>Scan or search for items &rarr; add to cart</li>
+      <li>Click <strong>Pay</strong> (or press <kbd>F9</kbd>)</li>
+      <li>Select payment method (Cash, Card, etc.)</li>
+      <li>Enter amount &rarr; <strong>Complete sale</strong></li>
+      <li>The receipt prints with all 20 Neni 7 fields:
+        <ul class="checklist" style="margin-top: 8px;">
+          <li class="check-pass">QR code (citizen coupon)</li>
+          <li class="check-pass">"RKS" label</li>
+          <li class="check-pass">"e-kupon" label</li>
+          <li class="check-pass">SEF ID (BranchId-NUI-PosId)</li>
+          <li class="check-pass">Operator name and ID</li>
+          <li class="check-pass">Tax breakdown by letter (A/C/D/E)</li>
+          <li class="check-pass">NUIKF (unique coupon ID)</li>
+          <li class="check-pass">Daily coupon number</li>
+        </ul>
+      </li>
+      <li>The coupon is sent to ATK automatically in real-time</li>
+    </ol>
+  </div>
+
+  <!-- Step 6 -->
+  <div class="step-box">
+    <div class="step-num">6</div>
+    <h4>Verify on ATK Portal</h4>
+    <ol>
+      <li>Open <code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('https://apps.atk-ks.org/sefaplikimi/PreApplication/VerifyTests')">https://apps.atk-ks.org/sefaplikimi/PreApplication/VerifyTests</code></li>
+      <li>Enter your <strong>Application ID</strong>: <code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('895741008848')">895741008848</code></li>
+      <li>Enter your <strong>Fiscalization Number</strong>: <code class="cred-value" style="font-size:0.82rem;" onclick="navigator.clipboard.writeText('694539400125')">694539400125</code></li>
+      <li>All 3 tests should show <span class="status status-pass">green checkmarks</span>:
+        <ul class="checklist" style="margin-top: 8px;">
+          <li class="check-pass">Test 1: Onboarding (ca/verify + ca/signcsr)</li>
+          <li class="check-pass">Test 2: Fiscalization (pos/coupon)</li>
+          <li class="check-pass">Test 3: Citizen Coupon (citizen/coupon)</li>
+        </ul>
+      </li>
+      <li>Your coupons should appear in the <strong>"Te gjitha kuponet POS"</strong> table</li>
+      <li>Click on a coupon to see its full details &mdash; verify all fields match</li>
+    </ol>
+  </div>
+
+  <!-- Step 7: Return -->
+  <div class="step-box">
+    <div class="step-num">7</div>
+    <h4>Scenario: Return (Kthim i artikullit)</h4>
+    <p class="muted">ATK requirement: Neni 25.9 &mdash; SEF must support returning items via a return coupon referencing the original.</p>
+    <ol>
+      <li><strong>Prerequisite:</strong> You must have at least one completed sale from Step 5.</li>
+      <li>On the till screen, click the <strong>"Return / cancel"</strong> button in the bottom toolbar (the undo icon).</li>
+      <li>The <strong>Return Dialog</strong> opens. Enter the original sale's <strong>order number</strong> (e.g. DR-K1-0001) or <strong>coupon ID</strong> in the search field.</li>
+      <li>Press <strong>Enter</strong> &mdash; the original sale loads with all its line items.</li>
+      <li>Set the <strong>return quantity</strong> for each item you want to return (use the +/- buttons or type the number). You can return all items or just some.</li>
+      <li>Enter a <strong>reason</strong> for the return (required field, e.g. "Customer changed mind").</li>
+      <li>Select the <strong>refund payment method</strong> (Cash, Card, etc.).</li>
+      <li>Click <strong>"Return"</strong> (or "Cancel all" if returning the entire sale as a cancellation).</li>
+      <li>A <strong>return coupon</strong> is generated, signed, and sent to ATK automatically.</li>
+    </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass">The receipt shows <strong>"KUPON FISKAL KTHIMI"</strong> (return fiscal coupon) as the type</li>
+      <li class="check-pass">The protobuf <code>CouponType</code> is <code>Return (3)</code></li>
+      <li class="check-pass">The <code>ReferenceNo</code> field contains the original sale's coupon ID</li>
+      <li class="check-pass">Quantities are shown as returned (the amounts are the refund)</li>
+      <li class="check-pass">On ATK's verification portal, the return coupon appears with type "Kthim (3)"</li>
+    </ul>
+  </div>
+
+  <!-- Step 8: Cancellation -->
+  <div class="step-box">
+    <div class="step-num">8</div>
+    <h4>Scenario: Cancellation (Anulim i kuponit)</h4>
+    <p class="muted">ATK requirement: Neni 25.11 &mdash; SEF must support cancelling an entire coupon with a reason, referencing the original.</p>
+    <ol>
+      <li><strong>Prerequisite:</strong> You must have a completed sale that has <strong>not been partially returned</strong>.</li>
+      <li>On the till screen, click the <strong>"Return / cancel"</strong> button in the bottom toolbar.</li>
+      <li>Search for the original sale by order number or coupon ID.</li>
+      <li>The original sale loads. <strong>Do not change any quantities</strong> &mdash; leave them all at the original values.</li>
+      <li>Enter a <strong>reason</strong> for the cancellation (required, e.g. "Gabim gjate shtypjes" / printing error).</li>
+      <li>Click the red <strong>"Cancel all"</strong> button (appears only when no quantities have been modified &mdash; meaning you're cancelling the entire sale, not returning individual items).</li>
+      <li>A <strong>cancellation coupon</strong> is generated, signed, and sent to ATK.</li>
+    </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass">The receipt shows <strong>"KUPON FISKAL I ANULUAR"</strong> (cancelled fiscal coupon)</li>
+      <li class="check-pass">The protobuf <code>CouponType</code> is <code>Cancel (2)</code></li>
+      <li class="check-pass">The <code>ReferenceNo</code> matches the original sale's coupon ID</li>
+      <li class="check-pass">The cancellation reason is recorded in the order</li>
+      <li class="check-pass">On ATK's portal, the cancel coupon appears with type "Anulim (2)"</li>
+    </ul>
+  </div>
+
+  <!-- Step 9: Offline -->
+  <div class="step-box">
+    <div class="step-num">9</div>
+    <h4>Scenario: Offline Sale (Neni 44 &mdash; 48-hour rule)</h4>
+    <p class="muted">ATK requirement: Neni 25.6 / Neni 44 &mdash; When internet is unavailable, SEF must continue issuing coupons locally, mark them "OFFLINE", and transmit within 48 hours of reconnection.</p>
+    <ol>
+      <li><strong>Disconnect your internet</strong> (turn off Wi-Fi or unplug ethernet).</li>
+      <li>On the till screen, the status bar should show an <strong>offline indicator</strong>.</li>
+      <li>Add items to the cart and complete a sale as normal (Pay &rarr; Cash &rarr; Complete).</li>
+      <li>The coupon is <strong>signed locally</strong> with the register's private key (the signing doesn't need internet).</li>
+      <li>The sale completes successfully &mdash; the receipt prints.</li>
+      <li><strong>Reconnect your internet.</strong></li>
+      <li>PAKO's background retry job (<code>AtkCouponRetryJob</code>) automatically detects the pending coupon and sends it to ATK.</li>
+      <li>Go to <code>/pos/setup</code> &rarr; Coupons table &rarr; check that the ATK Status column changes from <strong>"Pending"</strong> to <strong>"Accepted"</strong>.</li>
+    </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass">The sale completes without internet &mdash; no error shown to the cashier</li>
+      <li class="check-pass">The receipt shows <strong>"OFFLINE"</strong> label (when <code>createdOffline=true</code>)</li>
+      <li class="check-pass">The fiscal document is stored with <code>AtkStatus = Pending</code> and a <code>SendBy</code> deadline (48h from issuance)</li>
+      <li class="check-pass">After reconnection, the coupon is automatically sent to ATK</li>
+      <li class="check-pass">On ATK's portal, the coupon appears (possibly with a slight delay from issuance time)</li>
+    </ul>
+  </div>
+
+  <!-- Step 10: Large Amount -->
+  <div class="step-box">
+    <div class="step-num">10</div>
+    <h4>Scenario: Large Amount Confirmation (Neni 25.25)</h4>
+    <p class="muted">ATK requirement: Neni 25.25 &mdash; For transactions &ge; EUR 1,000, SEF must ask the operator to confirm the amount is correct before completing.</p>
+    <ol>
+      <li>Add items to the cart that total <strong>&ge; EUR 1,000</strong> (e.g. a laptop at EUR 1,200).</li>
+      <li>Click <strong>Pay (F9)</strong>.</li>
+      <li>Select payment method and enter the amount.</li>
+      <li>Click <strong>"Complete sale"</strong>.</li>
+      <li>A <strong>confirmation dialog</strong> appears: "The total is 1,200.00 EUR. Are you sure this amount is correct?"</li>
+      <li>Click <strong>"OK"</strong> to confirm, or <strong>"Cancel"</strong> to go back and correct.</li>
+      <li>If confirmed, the sale completes normally.</li>
+    </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass">The confirmation dialog appears (using PAKO's styled dialog, not a browser native confirm)</li>
+      <li class="check-pass">The dialog shows the exact total amount in EUR</li>
+      <li class="check-pass">Clicking Cancel returns to the payment screen without completing the sale</li>
+      <li class="check-pass">Clicking OK completes the sale and sends the coupon to ATK</li>
+      <li class="check-pass">For amounts below EUR 1,000, no confirmation dialog appears</li>
+    </ul>
+  </div>
+
+  <!-- Step 11: Reprint -->
+  <div class="step-box">
+    <div class="step-num">11</div>
+    <h4>Scenario: Reprint Receipt (Neni 25.18 &mdash; "KOPJE E KUPONIT")</h4>
+    <p class="muted">ATK requirement: Neni 25.18 &mdash; When a fiscal coupon is reprinted, it must be clearly marked as a copy with the text "KOPJE E KUPONIT".</p>
+    <ol>
+      <li>Go to <strong>/pos</strong> (POS Home page).</li>
+      <li>In the <strong>Coupons</strong> table at the bottom, find the sale you want to reprint.</li>
+      <li>Click on the coupon row &mdash; a dialog opens showing the full coupon receipt.</li>
+      <li>Click the <strong>"Print"</strong> button to reprint the receipt.</li>
+    </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass">The reprinted receipt shows <strong>"KOPJE E KUPONIT"</strong> (copy of coupon) at the top, in a bordered box</li>
+      <li class="check-pass">All other receipt content is identical to the original</li>
+      <li class="check-pass">The QR code is the same as the original (the copy is for the customer, not a new fiscal event)</li>
+      <li class="check-pass">No new coupon is sent to ATK &mdash; it's just a reprint</li>
+    </ul>
+  </div>
+
+  <!-- Step 12: X-Report -->
+  <div class="step-box">
+    <div class="step-num">12</div>
+    <h4>Scenario: X-Report (Running Session Totals)</h4>
+    <p class="muted">ATK requirement: Neni 25 (Raportimi fiskal) &mdash; SEF must enable reports for control and verification. The X-Report shows accumulated data during an open session.</p>
+    <ol>
+      <li><strong>Prerequisite:</strong> A session must be open with at least one sale completed.</li>
+      <li>On the till screen, click the <strong>"X-Report"</strong> button in the bottom toolbar (the bar chart icon).</li>
+      <li>The <strong>X-Report dialog</strong> opens showing live session figures.</li>
+      <li>Review the data, then click <strong>"Print"</strong> to print the report or <strong>"Close"</strong> to dismiss.</li>
+    </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass"><strong>Register &amp; session:</strong> Register code, session number, business date</li>
+      <li class="check-pass"><strong>Transaction counts:</strong> Sales, Returns, Cancellations</li>
+      <li class="check-pass"><strong>Money totals:</strong> Gross Sales, Refunds, Net Sales</li>
+      <li class="check-pass"><strong>Tax breakdown:</strong> Per letter (A/C/D/E) showing net + tax = gross</li>
+      <li class="check-pass"><strong>Tender breakdown:</strong> Per payment method with expected amounts</li>
+      <li class="check-pass"><strong>Cash expected:</strong> Float + cash sales - cash refunds - paid-outs</li>
+      <li class="check-pass"><strong>Coupon ID range:</strong> First and last coupon ID in this session</li>
+      <li class="check-pass"><strong>Pending fiscal:</strong> Count of coupons not yet sent to ATK (should be 0 if online)</li>
+    </ul>
+  </div>
+
+  <!-- Step 13: Z-Report -->
+  <div class="step-box">
+    <div class="step-num">13</div>
+    <h4>Scenario: Z-Report (Close Session)</h4>
+    <p class="muted">ATK requirement: Neni 25 (Raportimi fiskal) &mdash; The Z-Report is the closing report that finalizes a session's figures, counts the drawer, and posts to the ledger.</p>
+    <ol>
+      <li><strong>Prerequisite:</strong> A session must be open. The cart must be empty (you can't close with items in the basket).</li>
+      <li>On the till screen, click the <strong>"Close session"</strong> button (the lock icon) in the bottom toolbar.</li>
+      <li>The <strong>Close Session dialog</strong> opens. It fetches a fresh X-Report (never cached).</li>
+      <li>For each <strong>payment method</strong> (Cash, Card, Voucher, etc.), the system shows the <strong>expected</strong> amount.</li>
+      <li>Enter the <strong>counted</strong> amount for each tender (count the physical cash in the drawer, check card terminal totals, etc.).</li>
+      <li>If there's a <strong>difference</strong> between expected and counted, a reason field appears &mdash; you <strong>must</strong> enter a reason (e.g. "Rounding difference", "Missing EUR 2").</li>
+      <li>Click <strong>"Close"</strong> &mdash; this triggers:
+        <ul>
+          <li>Session state changes to <strong>Closed</strong></li>
+          <li>The final <strong>Z-Report</strong> is generated and stored as <code>ZReportJson</code></li>
+          <li>A <strong>journal entry</strong> is posted to the general ledger (revenue accounts, tax accounts, tender accounts)</li>
+        </ul>
+      </li>
+      <li>The Z-Report dialog shows the <strong>final figures</strong> with counted amounts and any differences.</li>
+      <li>Click <strong>"Print"</strong> to print the Z-Report, then <strong>"Close"</strong> to return to POS Home.</li>
+    </ol>
+    <h4>Expected results:</h4>
+    <ul class="checklist">
+      <li class="check-pass">The Z-Report shows all the same data as the X-Report, plus the <strong>counted</strong> and <strong>difference</strong> columns per tender</li>
+      <li class="check-pass">If there were differences, they are recorded with reasons</li>
+      <li class="check-pass">The session cannot be reopened after closing</li>
+      <li class="check-pass">A journal entry is created in the ledger (check at /ledger &rarr; latest entry should be the POS session posting)</li>
+      <li class="check-pass">The register becomes available for a <strong>new session</strong> on POS Home</li>
+      <li class="check-pass">Past Z-Reports can be viewed by clicking on a closed session on POS Home</li>
+    </ul>
+    <div class="highlight highlight-green">
+      <strong>All scenarios complete.</strong> If all 3 ATK tests show green on the verification portal and all 7 scenarios above pass, the technical side is fully verified. You are ready to prepare the Phase 2 certification documents.
+    </div>
+  </div>
+</div>
+
+</div><!-- /container -->
+
+<script>
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+});
+
+// Click-to-copy feedback on credential values
+document.querySelectorAll('.cred-value').forEach(el => {
+  el.addEventListener('click', () => {
+    const original = el.textContent;
+    el.textContent = 'Copied!';
+    el.style.color = 'var(--green)';
+    setTimeout(() => { el.textContent = original; el.style.color = ''; }, 1200);
+  });
+});
+</script>
+
+</body>
+</html>

@@ -106,4 +106,7 @@ public class Item
     // [VERIFY] VAT on agency sales: the commission as the taxable supply (VAT Law Art. 14 agents).
     public Guid? AgencyPartnerId { get; set; }
     public decimal? AgencyCommissionPercent { get; set; }
+
+    // ATK fiscal article category code (AI MF 01/2026). Defaults to "TT" (Other).
+    public string AtkCategoryCode { get; set; } = "TT";
 }

@@ -29,15 +29,17 @@ public class PosService
     private readonly StockService _stock;
     private readonly IStringLocalizer<ErrorMessages> _localizer;
     private readonly AtkFiscalClient _atk;
+    private readonly ILogger<PosService> _logger;
     private readonly ulong _atkApplicationId;
     private readonly SignatureEncoding _signatureEncoding;
 
-    public PosService(PakoDbContext db, StockService stock, IStringLocalizer<ErrorMessages> localizer, AtkFiscalClient atk, IConfiguration config)
+    public PosService(PakoDbContext db, StockService stock, IStringLocalizer<ErrorMessages> localizer, AtkFiscalClient atk, ILogger<PosService> logger, IConfiguration config)
     {
         _db = db;
         _stock = stock;
         _localizer = localizer;
         _atk = atk;
+        _logger = logger;
         _atkApplicationId = ulong.TryParse(config["ATK_APPLICATION_ID"], out var id) ? id : 1UL;
         _signatureEncoding = string.Equals(config["ATK_SIGNATURE_ENCODING"], "P1363", StringComparison.OrdinalIgnoreCase)
             ? SignatureEncoding.IeeeP1363 : SignatureEncoding.Der;
@@ -165,7 +167,7 @@ public class PosService
     public record SubmitResult(PosOrder Order, FiscalDocument Fiscal, bool Duplicate);
 
     public async Task<SubmitResult> SubmitOrderAsync(Company company, PosRegister register, Store store, PosSession session,
-        PosOrderRequest request, Guid userId, string operatorName)
+        PosOrderRequest request, Guid userId, string operatorName, string? operatorCode = null)
     {
         // D11: a resent order (same ClientUuid) is answered with what was recorded the first time.
         var existing = await _db.PosOrders.Include(o => o.Lines).Include(o => o.Payments)
@@ -316,7 +318,7 @@ public class PosService
         {
             Id = Guid.NewGuid(), CompanyId = company.Id, ClientUuid = request.ClientUuid, SessionId = session.Id, RegisterId = register.Id,
             StoreId = store.Id, Kind = request.Kind, OrderedAt = DateTime.SpecifyKind(request.OrderedAt, DateTimeKind.Utc),
-            OperatorUserId = userId, OperatorName = operatorName, CustomerId = customer?.Id, OriginalOrderId = original?.Id,
+            OperatorUserId = userId, OperatorName = operatorName, OperatorCode = operatorCode, CustomerId = customer?.Id, OriginalOrderId = original?.Id,
             Reason = request.Reason?.Trim(), Total = pricing.Total, TotalTax = pricing.TotalTax, TotalDiscount = pricing.TotalDiscount,
             CreatedOffline = request.CreatedOffline, Lines = lines, Payments = payments,
             CouponCodes = request.CouponCodes is { Count: > 0 } codes ? string.Join(",", codes.Select(c => c.Trim().ToUpperInvariant()).Distinct()) : null,
@@ -1087,13 +1089,20 @@ public class PosService
         };
         var businessId = BusinessIdOf(company);
 
+        // Load ATK category codes for each item in the order.
+        var orderItemIds = order.Lines.Where(l => l.ItemId != null).Select(l => l.ItemId!.Value).Distinct().ToList();
+        var itemCategories = orderItemIds.Count == 0 ? null
+            : (IReadOnlyDictionary<Guid, string>)await _db.Items.AsNoTracking()
+                .Where(i => orderItemIds.Contains(i.Id) && i.AtkCategoryCode != null && i.AtkCategoryCode != "TT")
+                .ToDictionaryAsync(i => i.Id, i => i.AtkCategoryCode);
+
         if (register.FiscalMode == FiscalMode.Training)
         {
             // Training (D4): built and signed like a real coupon so the till and the printout behave
             // the same, but with a throw-away key and never sent to ATK.
             var couponId = await NextCouponIdAsync(company.Id, store.FiscalBranchNumber, register.FiscalPosNumber);
             var request = CouponRequest(order, register, store, businessId, (ulong)couponId, RandomVerificationNo(), order.OrderedAt,
-                originalDoc?.CouponId, type, methods);
+                originalDoc?.CouponId, type, methods, itemCategories: itemCategories);
             var built = CouponBuilder.Build(request);
             using var key = FiscalPki.GenerateKey();
             using var signer = new CouponSigner(key, _signatureEncoding);
@@ -1117,7 +1126,7 @@ public class PosService
             if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) throw Fail("PosFiscalRequired");
             var couponId = await NextCouponIdAsync(company.Id, store.FiscalBranchNumber, register.FiscalPosNumber);
             var request = CouponRequest(order, register, store, businessId, (ulong)couponId, RandomVerificationNo(), order.OrderedAt,
-                originalDoc?.CouponId, type, methods, null, _atkApplicationId);
+                originalDoc?.CouponId, type, methods, null, _atkApplicationId, itemCategories);
             var built = CouponBuilder.Build(request);
             using var key = ECDsa.Create();
             key.ImportFromPem(register.EncryptedPrivateKeyPem);
@@ -1149,7 +1158,7 @@ public class PosService
                 if (CouponVerifier.ReadQrCode(publicKey, fiscal.QrCode, _signatureEncoding) is not { } citizen) throw Fail("PosFiscalSignatureInvalid");
                 var sent = PosCoupon.Parser.ParseFrom(Convert.FromBase64String(fiscal.Details));
                 var expected = CouponBuilder.Build(CouponRequest(order, register, store, businessId, (ulong)fiscal.CouponId, fiscal.VerificationNo,
-                    issuedAt, originalDoc?.CouponId, type, methods, sent.OperatorId, sent.ApplicationId));
+                    issuedAt, originalDoc?.CouponId, type, methods, sent.OperatorId, sent.ApplicationId, itemCategories));
                 // The signed coupon is the legal record of this order: every field must be what the
                 // server computes (items, payments, time, discount), except what only ATK assigns.
                 var pos = expected.Pos.Clone();
@@ -1201,7 +1210,7 @@ public class PosService
             if (!string.IsNullOrEmpty(doc.QrCode))
             {
                 try { await _atk.SendCitizenCouponAsync(doc.QrCode); }
-                catch (Exception) { /* logged by the caller if needed; the PosCoupon is already accepted */ }
+                catch (Exception ex) { _logger.LogWarning(ex, "Citizen coupon send failed for coupon {CouponId}; PosCoupon already accepted", doc.CouponId); }
             }
         }
         catch (AtkUnavailableException ex)
@@ -1225,10 +1234,11 @@ public class PosService
 
     private static FiscalCouponRequest CouponRequest(PosOrder order, PosRegister register, Store store, ulong businessId, ulong couponId,
         string verificationNo, DateTime issuedAt, long? reference, FiscalCouponType type, Dictionary<Guid, PaymentMethod> methods,
-        string? operatorId = null, ulong applicationId = 0) =>
+        string? operatorId = null, ulong applicationId = 0, IReadOnlyDictionary<Guid, string>? itemCategories = null) =>
         new(new FiscalIssuer(businessId == 0 ? 1 : businessId, (ulong)store.FiscalBranchNumber, (ulong)register.FiscalPosNumber, applicationId, store.Location),
-            couponId, type, new DateTimeOffset(issuedAt, TimeSpan.Zero), operatorId ?? order.OperatorName, verificationNo,
-            order.Lines.OrderBy(l => l.LineNo).Select(l => new FiscalCouponLine(l.Description, l.Unit, l.Quantity, l.UnitPrice, l.Gross, l.TaxLetter)).ToList(),
+            couponId, type, new DateTimeOffset(issuedAt, TimeSpan.Zero), operatorId ?? order.OperatorCode ?? order.OperatorName, verificationNo,
+            order.Lines.OrderBy(l => l.LineNo).Select(l => new FiscalCouponLine(l.Description, l.Unit, l.Quantity, l.UnitPrice, l.Gross, l.TaxLetter,
+                l.ItemId is { } itemId && itemCategories is not null && itemCategories.TryGetValue(itemId, out var cat) ? cat : "TT")).ToList(),
             order.Payments.Select(p => new FiscalCouponPayment(AtkPaymentType(methods[p.PaymentMethodId].Kind), p.Amount)).ToList(),
             (ulong)(reference ?? 0), order.TotalDiscount);
 
@@ -1510,7 +1520,7 @@ public class PosService
             // over/short to the employee's receivable when the waiter is an employee.
             foreach (var w in await _db.PosWaiterSettlements.AsNoTracking().Where(w => w.SessionId == session.Id && w.Difference < 0).ToListAsync())
             {
-                var employeeId = await _db.Employees.AsNoTracking().Where(e => e.CompanyId == company.Id && e.UserId == w.WaiterUserId)
+                var employeeId = await _db.Employees.AsNoTracking().Where(e => e.CompanyId == company.Id && (e.UserId == w.WaiterUserId || e.Id == w.WaiterUserId))
                     .Select(e => (Guid?)e.Id).FirstOrDefaultAsync();
                 if (employeeId is null) continue;
                 var receivable = await _stock.AccountIdByCodeAsync(company.Id, EmployeeReceivableCode) ?? throw Fail("StockAccountCodeMissing", EmployeeReceivableCode);
@@ -1635,7 +1645,8 @@ public class PosService
                    join i in _db.Items.AsNoTracking() on t.ItemId equals i.Id
                    where t.OrderId == order.Id
                    orderby t.CreatedAt
-                   select new TicketResponse(t.Code, e.Name, e.StartsAt, i.Name, t.State)).ToListAsync());
+                   select new TicketResponse(t.Code, e.Name, e.StartsAt, i.Name, t.State)).ToListAsync(),
+            OperatorCode: order.OperatorCode);
     }
 }
 

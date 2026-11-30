@@ -1154,6 +1154,7 @@ export const en: Record<string, string> = {
   "language.label": "Language",
   "language.english": "English",
   "language.albanian": "Albanian",
+  "language.serbian": "Serbian",
 
   // Items (B6)
   "nav.items": "Items",
@@ -1343,6 +1344,16 @@ export const en: Record<string, string> = {
   "items.form.inventoryAccount": "Default inventory account",
   "items.form.selectAccount": "Select account…",
   "items.unitNumeric": "The unit must be a name such as pcs or kg, not a number.",
+  "items.unit.atkVerified": "ATK",
+  "items.unit.custom": "Custom",
+  "items.unit.customPlaceholder": "Enter custom unit...",
+  "items.unit.customWarning": "Not an ATK unit code. Fiscal coupons will use \"{fallback}\" ({fallbackName}) instead.",
+  "items.unit.backToList": "Back to ATK list",
+  "items.unit.otherCustom": "Other (custom value)",
+  "items.atkCategory": "ATK Category (fiscal)",
+  "items.atkCategory.hint": "ATK article type for fiscal coupons",
+  "items.atkCategory.customWarning": "Not an ATK category code. Fiscal coupons will use \"TT\" (Other) instead.",
+  "items.atkCategory.otherCustom": "Other (custom value)",
 
   // Partner (B5)
   "partnerForm.fiscalNumber": "Fiscal number",
@@ -3429,6 +3440,7 @@ export const sq: Record<string, string> = {
   "language.label": "Gjuha",
   "language.english": "Anglisht",
   "language.albanian": "Shqip",
+  "language.serbian": "Serbisht",
 
   // Items (B6)
   "nav.items": "Artikujt",
@@ -3618,6 +3630,16 @@ export const sq: Record<string, string> = {
   "items.form.inventoryAccount": "Llogaria e parazgjedhur e inventarit",
   "items.form.selectAccount": "Zgjidhni llogarinë…",
   "items.unitNumeric": "Njësia duhet të jetë një emër si copë ose kg, jo një numër.",
+  "items.unit.atkVerified": "ATK",
+  "items.unit.custom": "Jo standarde",
+  "items.unit.customPlaceholder": "Shkruaj njësinë...",
+  "items.unit.customWarning": "Nuk është kod i njësisë ATK. Kuponat fiskalë do të përdorin \"{fallback}\" ({fallbackName}).",
+  "items.unit.backToList": "Kthehu te lista ATK",
+  "items.unit.otherCustom": "Tjetër (vlerë e personalizuar)",
+  "items.atkCategory": "Kategoria ATK (fiskale)",
+  "items.atkCategory.hint": "Lloji i artikullit ATK për kuponat fiskalë",
+  "items.atkCategory.customWarning": "Nuk është kod i kategorisë ATK. Kuponat fiskalë do të përdorin \"TT\" (Të Tjera).",
+  "items.atkCategory.otherCustom": "Tjetër (vlerë e personalizuar)",
 
   // Partner (B5)
   "partnerForm.fiscalNumber": "Numri personal",
@@ -4611,4 +4633,51 @@ Object.assign(sq, emailSq);
 Object.assign(en, bankEn);
 Object.assign(sq, bankSq);
 
-export const messages: Record<string, Record<string, string>> = { en, sq };
+// Phase 1 Serbian: POS/receipt keys for ATK certification (Neni 25.14).
+// Falls back to English for untranslated keys — full app SR is Phase 2.
+export const sr: Record<string, string> = { ...en,
+  "language.label": "Jezik",
+  "language.english": "Engleski",
+  "language.albanian": "Albanski",
+  "language.serbian": "Srpski",
+  "coupon.type.sale": "FISKALNI KUPON",
+  "coupon.type.return": "KUPON ZA POVRAT",
+  "coupon.type.cancel": "KUPON ZA OTKAZIVANJE",
+  "coupon.nui": "NUI",
+  "coupon.vat": "PDV",
+  "coupon.operator": "Blagajnik",
+  "coupon.reference": "Referentni kupon: {id}",
+  "coupon.discount": "Popust",
+  "coupon.total": "UKUPNO",
+  "coupon.taxBase": "Osnovica",
+  "coupon.tax": "Porez",
+  "coupon.cashGiven": "Dato",
+  "coupon.id": "Kupon",
+  "coupon.daily": "Dnevni br.",
+  "coupon.verification": "Verifikacija",
+  "coupon.verify": "Skenirajte QR za verifikaciju",
+  "coupon.offline": "OFFLINE — biće poslato ATK-u",
+  "coupon.training": "TRENING REŽIM",
+  "coupon.loyalty": "Lojalitet",
+  "coupon.points.earned": "Osvojeni poeni",
+  "coupon.points.redeemed": "Iskorišćeni poeni",
+  "coupon.points.balance": "Stanje poena",
+  "coupon.cards": "Kartice",
+  "coupon.card.spent": "Potrošeno",
+  "coupon.card.loaded": "Napunjeno",
+  "coupon.card.balance": "Stanje",
+  "till.pay.change": "Kusur",
+  "till.pay.confirm": "Završi prodaju",
+  "till.pay.largeAmount": "Ukupno je {amount} EUR. Da li ste sigurni da je ovaj iznos tačan?",
+  "till.pay.cashLimit": "Gotovina iznad 2.000 € od fizičkog lica nije dozvoljena (od 1. juna 2026). Ostatak primite karticom ili prenosom.",
+  "till.saleError": "Prodaja nije zabeležena.",
+  "till.offline": "Offline — prodaje sačuvane lokalno, sinhronizacija po uspostavljanju veze",
+  "common.cancel": "Otkaži",
+  "common.save": "Sačuvaj",
+  "common.delete": "Obriši",
+  "common.edit": "Izmeni",
+  "common.loading": "Učitavanje…",
+  "common.total": "Ukupno",
+};
+
+export const messages: Record<string, Record<string, string>> = { en, sq, sr };

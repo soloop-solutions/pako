@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PAKO — ATK Compliance Review</title>
+<style>
+  :root {
+    --bg: #0a0a14;
+    --surface: #12122a;
+    --surface-2: #1a1a3a;
+    --surface-3: #222250;
+    --border: #2a2a55;
+    --border-hover: #4040aa;
+    --text: #e8e8f4;
+    --text-muted: #8888aa;
+    --accent: #818cf8;
+    --accent-soft: #818cf820;
+    --green: #34d399;
+    --green-bg: #34d39915;
+    --green-border: #34d39940;
+    --yellow: #fbbf24;
+    --yellow-bg: #fbbf2415;
+    --yellow-border: #fbbf2440;
+    --red: #f87171;
+    --red-bg: #f8717115;
+    --red-border: #f8717140;
+    --blue: #60a5fa;
+    --blue-bg: #60a5fa15;
+    --blue-border: #60a5fa40;
+    --purple: #a78bfa;
+    --purple-bg: #a78bfa15;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+  }
+
+  .hero {
+    background: linear-gradient(160deg, #140f5a 0%, #1e1b4b 50%, var(--bg) 100%);
+    padding: 56px 24px 44px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .hero h1 { font-size: 2.2rem; font-weight: 700; margin-bottom: 8px; }
+  .hero p { color: var(--text-muted); font-size: 1rem; max-width: 640px; margin: 0 auto; }
+  .hero .date { color: var(--accent); font-size: 0.85rem; margin-top: 12px; font-weight: 500; }
+
+  .container { max-width: 1100px; margin: 0 auto; padding: 32px 24px; }
+
+  /* ── Navigation ── */
+  .nav-bar {
+    position: sticky; top: 0; z-index: 100;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    display: flex; gap: 0; overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .nav-bar::-webkit-scrollbar { display: none; }
+  .nav-btn {
+    background: none; border: none; color: var(--text-muted);
+    padding: 12px 16px; font-size: 0.82rem; font-weight: 500;
+    cursor: pointer; white-space: nowrap;
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+  }
+  .nav-btn:hover { color: var(--text); }
+  .nav-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .nav-btn .badge {
+    display: inline-block; margin-left: 6px; padding: 1px 7px;
+    border-radius: 10px; font-size: 0.7rem; font-weight: 600;
+  }
+  .badge-green { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+  .badge-yellow { background: var(--yellow-bg); color: var(--yellow); border: 1px solid var(--yellow-border); }
+  .badge-red { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); }
+  .badge-blue { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-border); }
+
+  /* ── Sections ── */
+  .section { display: none; }
+  .section.active { display: block; }
+
+  h2 { font-size: 1.5rem; font-weight: 700; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  h3 { font-size: 1.1rem; font-weight: 600; margin: 24px 0 12px; color: var(--accent); }
+  h4 { font-size: 0.95rem; font-weight: 600; margin: 16px 0 8px; }
+
+  p, li { font-size: 0.9rem; color: var(--text); margin-bottom: 8px; }
+  ul, ol { padding-left: 20px; margin-bottom: 12px; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 16px;
+    transition: border-color 0.15s;
+  }
+  .card:hover { border-color: var(--border-hover); }
+  .card-title { font-weight: 600; font-size: 1rem; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+  .card-title .status {
+    padding: 2px 10px; border-radius: 12px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em;
+  }
+  .status-pass { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+  .status-review { background: var(--yellow-bg); color: var(--yellow); border: 1px solid var(--yellow-border); }
+  .status-fixed { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-border); }
+  .status-na { background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border); }
+
+  /* ── Tables ── */
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.85rem; }
+  th { text-align: left; padding: 8px 12px; background: var(--surface-2); color: var(--text-muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  td { padding: 8px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+  tr:hover td { background: var(--surface-2); }
+
+  /* ── Code ── */
+  code {
+    background: var(--surface-2); padding: 2px 6px; border-radius: 4px;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 0.82rem; color: var(--accent);
+  }
+  pre {
+    background: var(--surface-2); padding: 16px; border-radius: 8px;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 0.8rem;
+    overflow-x: auto; margin: 12px 0; border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  /* ── Credential box ── */
+  .cred-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 16px 0;
+  }
+  .cred-card {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 16px;
+  }
+  .cred-label { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+  .cred-value { font-family: 'JetBrains Mono', monospace; font-size: 1.1rem; font-weight: 600; color: var(--accent); user-select: all; cursor: pointer; }
+  .cred-value:hover { color: var(--text); }
+  .cred-note { font-size: 0.78rem; color: var(--text-muted); margin-top: 6px; }
+
+  /* ── Flow diagram ── */
+  .flow { display: flex; align-items: center; gap: 0; flex-wrap: wrap; margin: 16px 0; }
+  .flow-step {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 16px; font-size: 0.82rem; font-weight: 500; white-space: nowrap;
+  }
+  .flow-arrow { color: var(--accent); padding: 0 8px; font-size: 1.2rem; }
+
+  /* ── Checklist ── */
+  .checklist { list-style: none; padding: 0; }
+  .checklist li {
+    padding: 10px 14px; border-radius: 6px; margin-bottom: 6px;
+    display: flex; align-items: flex-start; gap: 10px; font-size: 0.88rem;
+  }
+  .checklist li::before { font-size: 1rem; flex-shrink: 0; }
+  .check-pass { background: var(--green-bg); border: 1px solid var(--green-border); }
+  .check-pass::before { content: "\2705"; }
+  .check-warn { background: var(--yellow-bg); border: 1px solid var(--yellow-border); }
+  .check-warn::before { content: "\26A0\FE0F"; }
+  .check-info { background: var(--blue-bg); border: 1px solid var(--blue-border); }
+  .check-info::before { content: "\2139\FE0F"; }
+
+  /* ── Collapsible ── */
+  details { margin-bottom: 8px; }
+  summary {
+    cursor: pointer; padding: 10px 14px; background: var(--surface-2);
+    border: 1px solid var(--border); border-radius: 8px;
+    font-weight: 500; font-size: 0.9rem; list-style: none;
+    display: flex; align-items: center; gap: 8px;
+    transition: background 0.15s;
+  }
+  summary:hover { background: var(--surface-3); }
+  summary::before { content: "\25B6"; font-size: 0.7rem; color: var(--text-muted); transition: transform 0.2s; }
+  details[open] > summary::before { transform: rotate(90deg); }
+  details > .detail-body { padding: 16px; border: 1px solid var(--border); border-top: none; border-radius: 0 0 8px 8px; background: var(--surface); }
+
+  /* ── Highlight box ── */
+  .highlight {
+    padding: 16px 20px; border-radius: 8px; margin: 16px 0;
+    font-size: 0.88rem;
+  }
+  .highlight-green { background: var(--green-bg); border: 1px solid var(--green-border); }
+  .highlight-yellow { background: var(--yellow-bg); border: 1px solid var(--yellow-border); }
+  .highlight-blue { background: var(--blue-bg); border: 1px solid var(--blue-border); }
+  .highlight-red { background: var(--red-bg); border: 1px solid var(--red-border); }
+
+  .muted { color: var(--text-muted); }
+  .accent { color: var(--accent); }
+  strong { font-weight: 600; }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+
+  @media (max-width: 768px) {
+    .hero h1 { font-size: 1.6rem; }
+    .cred-grid { grid-template-columns: 1fr; }
+    .flow { flex-direction: column; align-items: stretch; }
+    .flow-arrow { transform: rotate(90deg); text-align: center; padding: 4px 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>PAKO ATK Compliance Review</h1>
+  <p>Cross-reference of PAKO's fiscal implementation against ATK's official requirements (AI MF 01/2026)</p>
+  <div class="date">Last updated: 30 November 2026</div>
+</div>
+
+<nav class="nav-bar" id="nav">
+  <button class="nav-btn active" data-tab="credentials">Test Credentials</button>
+  <button class="nav-btn" data-tab="categories">Item Categories <span class="badge badge-green">FIXED</span></button>
+  <button class="nav-btn" data-tab="units">Unit Codes <span class="badge badge-green">FIXED</span></button>
+  <button class="nav-btn" data-tab="zreport">Z-Report <span class="badge badge-green">PASS</span></button>
+  <button class="nav-btn" data-tab="onboarding">ATK Onboarding</button>
+  <button class="nav-btn" data-tab="dataflow">Coupon Data Flow</button>
+  <button class="nav-btn" data-tab="checklist">Full Checklist</button>
+</nav>
+
+<div class="container">
+
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- TAB: Test Credentials                                          -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<div class="section active" id="tab-credentials">
+  <h2>ATK Test Credentials (Soloop)</h2>
+
+  <div class="highlight highlight-red">
+    <strong>Common Error:</strong> If <code>ca/verify</code> returns <strong>404</strong>, it means the company's fiscal number in PAKO doesn't match the NUI registered with ATK's test environment. Make sure the company has NUI <code>812290427</code>, not a different number.
+  </div>
+
+  <div class="cred-grid">
+    <div class="cred-card">
+      <div class="cred-label">NUI (Fiscal Number)</div>
+      <div class="cred-value" title="Click to select" onclick="navigator.clipboard.writeText('812290427')">812290427</div>
+      <div class="cred-note">Set this as the company's Fiscal Number in PAKO settings</div>
+    </div>
+    <div class="cred-card">
+      <div class="cred-label">Fiscalization Number</div>
+      <div class="cred-value" title="Click to select" onclick="navigator.clipboard.writeText('694539400125')">694539400125</div>
+      <div class="cred-note">Set this on the POS register in /pos/setup</div>
+    </div>
+    <div class="cred-card">
+      <div class="cred-label">Application ID</div>
+      <div class="cred-value" title="Click to select" onclick="navigator.clipboard.writeText('895741008848')">895741008848</div>
+      <div class="cred-note">Env var <code>ATK_APPLICATION_ID</code> in backend config</div>
+    </div>
+    <div class="cred-card">
+      <div class="cred-label">ATK Test Base URL</div>
+      <div class="cred-value" title="Click to select" onclick="navigator.clipboard.writeText('https://fiskalizimi-test.atk-ks.org')">fiskalizimi-test.atk-ks.org</div>
+      <div class="cred-note">Env var <code>ATK_BASE_URL</code></div>
+    </div>
+    <div class="cred-card">
+      <div class="cred-label">Swagger (API docs)</div>
+      <div class="cred-value" style="font-size:0.85rem" onclick="window.open('https://fiskalizimi-test.atk-ks.org/swagger/index.html','_blank')">swagger/index.html</div>
+      <div class="cred-note">Click to open ATK's test Swagger UI</div>
+    </div>
+    <div class="cred-card">
+      <div class="cred-label">ATK GitHub Samples</div>
+      <div class="cred-value" style="font-size:0.85rem" onclick="window.open('https://github.com/fiskalizimi','_blank')">github.com/fiskalizimi</div>
+      <div class="cred-note">Official C#, Go, PHP, Ruby reference implementations</div>
+    </div>
+  </div>
+
+  <h3>How to configure PAKO for ATK testing</h3>
+  <ol>
+    <li><strong>Company fiscal number:</strong> Go to company settings and set Fiscal Number to <code>812290427</code></li>
+    <li><strong>Register setup:</strong> Go to <code>/pos/setup</code> &rarr; click a register &rarr; set Fiscal Mode to <strong>SEF</strong> &rarr; set Fiscalization Number to <code>694539400125</code></li>
+    <li><strong>Backend env var:</strong> Ensure <code>ATK_APPLICATION_ID=895741008848</code> is set (check <code>launchSettings.json</code> or your environment)</li>
+    <li><strong>ATK onboarding:</strong> In the register edit dialog, use the <strong>ATK Onboarding Panel</strong>:
+      <ul>
+        <li>Click <strong>Verify</strong> &rarr; ATK confirms the business name</li>
+        <li>Click <strong>Generate Certificate</strong> &rarr; PAKO generates a key pair, gets ATK to sign it</li>
+      </ul>
+    </li>
+    <li><strong>Sell something:</strong> Open the till, make a sale. The coupon will be signed and sent to ATK in real-time.</li>
+  </ol>
+
+  <h3>ATK API Endpoints</h3>
+  <table>
+    <tr><th>Endpoint</th><th>Method</th><th>Purpose</th><th>PAKO Code</th></tr>
+    <tr><td><code>/ca/verify/{nui}</code></td><td>POST</td><td>Verify business exists, get verification code</td><td><code>AtkFiscalClient.VerifyAsync()</code></td></tr>
+    <tr><td><code>/ca/signcsr</code></td><td>POST</td><td>Sign the CSR, return the certificate</td><td><code>AtkFiscalClient.SignCsrAsync()</code></td></tr>
+    <tr><td><code>/pos/coupon</code></td><td>POST</td><td>Send signed PosCoupon (the transaction)</td><td><code>AtkFiscalClient.SendPosCouponAsync()</code></td></tr>
+    <tr><td><code>/citizen/coupon</code></td><td>POST</td><td>Send citizen coupon (QR payload)</td><td><code>AtkFiscalClient.SendCitizenCouponAsync()</code></td></tr>
+  </table>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- TAB: Item Categories                                            -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<div class="section" id="tab-categories">
+  <h2>Item Category Codes <span class="status status-fixed">FIXED</span></h2>
+
+  <div class="card">
+    <div class="card-title">The Problem (before)</div>
+    <p>Every item was sent to ATK with <code>CouponItem.Type = "TT"</code> (generic/other). ATK publishes 53 category codes that competitors map to. This would be flagged during formal review.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">The Fix (commits <code>142242f</code> + <code>7a87584</code>)</div>
+    <ul class="checklist">
+      <li class="check-pass"><code>Item.AtkCategoryCode</code> field added to domain entity (default "TT")</li>
+      <li class="check-pass">API contracts updated: create/update requests + response carry <code>atkCategoryCode</code></li>
+      <li class="check-pass"><code>PosService.FiscalizeAsync</code> loads per-item category codes and passes them to <code>CouponRequest</code></li>
+      <li class="check-pass">All 3 fiscal paths (training, server-signed, till-signed) now carry the correct category</li>
+      <li class="check-pass">Frontend: SearchableSelect with all 53 ATK codes + "Other (custom)" with warning</li>
+      <li class="check-pass">EF migration <code>AddItemAtkCategoryCode</code> with default "TT"</li>
+    </ul>
+  </div>
+
+  <h3>Data Flow</h3>
+  <div class="flow">
+    <div class="flow-step">Item.AtkCategoryCode</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">PosService loads dict</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">FiscalCouponLine.Category</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">CouponBuilder: Type = l.Category</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">protobuf CouponItem.Type (field 7)</div>
+  </div>
+
+  <details>
+    <summary>All 53 ATK Category Codes (from Annex 5)</summary>
+    <div class="detail-body">
+      <table>
+        <tr><th>#</th><th>Code</th><th>Name</th><th>Description</th></tr>
+        <tr><td>1</td><td><code>TT</code></td><td>Te Tjera</td><td>Generic/Other</td></tr>
+        <tr><td>2</td><td><code>UR</code></td><td>Ushqim Restorani</td><td>Restaurant food</td></tr>
+        <tr><td>3</td><td><code>AU</code></td><td>Artikuj Ushqimore</td><td>Food retail</td></tr>
+        <tr><td>4</td><td><code>VM</code></td><td>Vashmbathje</td><td>Clothing, shoes</td></tr>
+        <tr><td>5</td><td><code>KO</code></td><td>Kozmetike</td><td>Cosmetics</td></tr>
+        <tr><td>6</td><td><code>AP</code></td><td>Auto Pjese</td><td>Auto parts</td></tr>
+        <tr><td>7</td><td><code>BM</code></td><td>Barna Mjeksore</td><td>Pharmaceuticals</td></tr>
+        <tr><td>8</td><td><code>PM</code></td><td>Paisje Medicionale</td><td>Medical devices</td></tr>
+        <tr><td>9</td><td><code>PP</code></td><td>Peme dhe Perime</td><td>Fruits and vegetables</td></tr>
+        <tr><td>10</td><td><code>PE</code></td><td>Paisje Elektronike</td><td>Electronics</td></tr>
+        <tr><td>11</td><td><code>PS</code></td><td>Paisje Shtepiake</td><td>Household appliances</td></tr>
+        <tr><td>12</td><td><code>PB</code></td><td>Paisje Bujqesore</td><td>Agricultural equipment</td></tr>
+        <tr><td>13</td><td><code>BB</code></td><td>Barna Bujqesore</td><td>Agricultural products</td></tr>
+        <tr><td>14</td><td><code>KB</code></td><td>Karburante</td><td>Fuel</td></tr>
+        <tr><td>15</td><td><code>EE</code></td><td>Energji Elektrike</td><td>Electricity</td></tr>
+        <tr><td>16</td><td><code>PSE</code></td><td>Paisje Speciale Elektrike</td><td>Special electrical</td></tr>
+        <tr><td>17</td><td><code>SM</code></td><td>Sherbime Medicionale</td><td>Medical services</td></tr>
+        <tr><td>18</td><td><code>SJ</code></td><td>Sherbime Juridike</td><td>Legal services</td></tr>
+        <tr><td>19</td><td><code>ST</code></td><td>Sherbime Tjera</td><td>Other services</td></tr>
+        <tr><td>20</td><td><code>SK</code></td><td>Sherbime Kontabiliteti</td><td>Accounting services</td></tr>
+        <tr><td>21</td><td><code>SMK</code></td><td>Sherbime Mekanike</td><td>Mechanical services</td></tr>
+        <tr><td>22</td><td><code>STR</code></td><td>Sherbime Transporti</td><td>Transport services</td></tr>
+        <tr><td>23</td><td><code>PI</code></td><td>Paisje Industriale</td><td>Industrial equipment</td></tr>
+        <tr><td>24</td><td><code>PT</code></td><td>Paisje Transporti</td><td>Transport vehicles</td></tr>
+        <tr><td>25</td><td><code>SEA</code></td><td>Sherbime edukative arsimore</td><td>Education</td></tr>
+        <tr><td>26</td><td><code>KS</code></td><td>Klubet sportive</td><td>Sports clubs</td></tr>
+        <tr><td>27</td><td><code>MN</code></td><td>Material ndertimor</td><td>Construction materials</td></tr>
+        <tr><td>28</td><td><code>SHN</code></td><td>Sherbimet ndertimore</td><td>Construction services</td></tr>
+        <tr><td>29</td><td><code>SDG</code></td><td>Shtypi dhe dizajni grafik</td><td>Print and graphic design</td></tr>
+        <tr><td>30</td><td><code>HT</code></td><td>Hoteleria dhe Turizmi</td><td>Hospitality and tourism</td></tr>
+        <tr><td>31</td><td><code>SHB</code></td><td>Sherbimet Bankare</td><td>Banking services</td></tr>
+        <tr><td>32</td><td><code>STI</code></td><td>Sherbimet e TI</td><td>IT services</td></tr>
+        <tr><td>33</td><td><code>SHT</code></td><td>Sherbime te Telekomunikimit</td><td>Telecommunications</td></tr>
+        <tr><td>34</td><td><code>PBS</code></td><td>Prodhimi Bimor dhe Shtazor</td><td>Plants, seeds, pets</td></tr>
+        <tr><td>35</td><td><code>MPM</code></td><td>Mishi dhe produkt i mishit</td><td>Meat products</td></tr>
+        <tr><td>36</td><td><code>PM</code></td><td>Produkte te miellit</td><td>Flour, bread, pastries</td></tr>
+        <tr><td>37</td><td><code>PPD</code></td><td>Produkte te Drurit</td><td>Wood products</td></tr>
+        <tr><td>38</td><td><code>PPH</code></td><td>Produkte te Hekurit</td><td>Iron products</td></tr>
+        <tr><td>39</td><td><code>PPP</code></td><td>Produkte te Plastikes</td><td>Plastic products</td></tr>
+        <tr><td>40</td><td><code>PPA</code></td><td>Produkte te Aluminit</td><td>Aluminum products</td></tr>
+        <tr><td>41</td><td><code>PHN</code></td><td>Pajisje hidraulike dhe te ngrohjes</td><td>Hydraulic and heating</td></tr>
+        <tr><td>42</td><td><code>SHH</code></td><td>Sherbimet hidraulike</td><td>Hydraulic services</td></tr>
+        <tr><td>43</td><td><code>SUA</code></td><td>Sherbime udhetimi, akomodimi</td><td>Travel agencies</td></tr>
+        <tr><td>44</td><td><code>SHZ</code></td><td>Sherbime te zbukurimit</td><td>Beauty salons</td></tr>
+        <tr><td>45</td><td><code>PJA</code></td><td>Pijet jo alkoolike</td><td>Non-alcoholic drinks</td></tr>
+        <tr><td>46</td><td><code>PAL</code></td><td>Pijet alkoolike</td><td>Alcoholic drinks</td></tr>
+        <tr><td>47</td><td><code>DUH</code></td><td>Duhani</td><td>Tobacco</td></tr>
+        <tr><td>48</td><td><code>SHM</code></td><td>Sherbime Marketingu</td><td>Marketing services</td></tr>
+        <tr><td>49</td><td><code>PRO</code></td><td>Prodhimtaria</td><td>Manufacturing</td></tr>
+        <tr><td>50</td><td><code>SFV</code></td><td>Shperndarja e filmave, videove</td><td>Film/video distribution</td></tr>
+        <tr><td>51</td><td><code>BSH</code></td><td>Blegtoria dhe Shpezetaria</td><td>Livestock and poultry</td></tr>
+        <tr><td>52</td><td><code>RPK</code></td><td>Riparimi i pajisjeve te komunikimit</td><td>Communication device repair</td></tr>
+        <tr><td>53</td><td><code>PTI</code></td><td>Paisje Teknologjis Informative</td><td>IT equipment (PC, laptop)</td></tr>
+      </table>
+    </div>
+  </details>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- TAB: Unit Codes                                                 -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<div class="section" id="tab-units">
+  <h2>Measurement Unit Codes <span class="status status-fixed">FIXED</span></h2>
+
+  <div class="card">
+    <div class="card-title">The Problem (before)</div>
+    <p>PAKO sent free-text units from <code>Item.Unit</code> (e.g. "kg", "pcs", "L"). ATK publishes 31 official unit codes. The original review flagged this as low risk since ATK's own samples also use free text, but competitors map to official codes.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">The Fix (commit <code>7a87584</code>)</div>
+    <ul class="checklist">
+      <li class="check-pass">All 31 ATK unit codes added as a SearchableSelect in the item form</li>
+      <li class="check-pass">"Other (custom)" option with fiscal fallback warning</li>
+      <li class="check-pass">Alias mapping for common terms (cope&rarr;CP, kg&rarr;KGN, etc.)</li>
+      <li class="check-pass">ATK's own <em>Sqarim</em> note permits custom values: "there may be other units not in the table"</li>
+    </ul>
+  </div>
+
+  <details>
+    <summary>All 31 ATK Unit Codes (from Annex 5, page 86)</summary>
+    <div class="detail-body">
+      <table>
+        <tr><th>#</th><th>Code</th><th>Name</th><th>Description</th></tr>
+        <tr><td>1</td><td><code>EA</code></td><td>Nje (njesi)</td><td>Individual piece</td></tr>
+        <tr><td>2</td><td><code>CP</code></td><td>Cope</td><td>Identical pieces</td></tr>
+        <tr><td>3</td><td><code>LTR</code></td><td>Liter</td><td>Liquid measure</td></tr>
+        <tr><td>4</td><td><code>SEC</code></td><td>Sekonde</td><td>Time</td></tr>
+        <tr><td>5</td><td><code>MIN</code></td><td>Minute</td><td>Time</td></tr>
+        <tr><td>6</td><td><code>HUR</code></td><td>Ore</td><td>Time</td></tr>
+        <tr><td>7</td><td><code>DAY</code></td><td>Dite</td><td>Time</td></tr>
+        <tr><td>8</td><td><code>MON</code></td><td>Muaj</td><td>Time</td></tr>
+        <tr><td>9</td><td><code>ANN</code></td><td>Vite</td><td>Time</td></tr>
+        <tr><td>10</td><td><code>KGB</code></td><td>Kilogram bruto</td><td>Gross weight</td></tr>
+        <tr><td>11</td><td><code>KGN</code></td><td>Kilogram neto</td><td>Net weight</td></tr>
+        <tr><td>12</td><td><code>TN</code></td><td>Ton</td><td>Weight</td></tr>
+        <tr><td>13</td><td><code>GRM</code></td><td>Gram</td><td>Weight</td></tr>
+        <tr><td>14</td><td><code>M4</code></td><td>Vlere monetare</td><td>Monetary value</td></tr>
+        <tr><td>15</td><td><code>UDH</code></td><td>Udhetim</td><td>Trip/journey</td></tr>
+        <tr><td>16</td><td><code>KMT</code></td><td>km</td><td>Distance</td></tr>
+        <tr><td>17</td><td><code>LM</code></td><td>Meter linear</td><td>Length</td></tr>
+        <tr><td>18</td><td><code>MTS</code></td><td>m2</td><td>Area</td></tr>
+        <tr><td>19</td><td><code>MTV</code></td><td>m3</td><td>Volume</td></tr>
+        <tr><td>20</td><td><code>MSK</code></td><td>m/s2</td><td>Distance</td></tr>
+        <tr><td>21</td><td><code>KWH</code></td><td>kWh</td><td>Power</td></tr>
+        <tr><td>22</td><td><code>NFJ</code></td><td>Numri i fjaleve</td><td>Word count</td></tr>
+        <tr><td>23</td><td><code>NFQ</code></td><td>Numri i faqeve</td><td>Page count</td></tr>
+        <tr><td>24</td><td><code>PRQ</code></td><td>Perqindje per njeqind</td><td>Percentage</td></tr>
+        <tr><td>25</td><td><code>DP</code></td><td>Dite pune</td><td>Work day</td></tr>
+        <tr><td>26</td><td><code>OP</code></td><td>Ore pune</td><td>Work hour</td></tr>
+        <tr><td>27</td><td><code>PRD</code></td><td>Perdorim</td><td>Usage count</td></tr>
+        <tr><td>28</td><td><code>PAL</code></td><td>Pale</td><td>Pallet</td></tr>
+        <tr><td>29</td><td><code>XBX</code></td><td>Kuti</td><td>Box</td></tr>
+        <tr><td>30</td><td><code>PK</code></td><td>Pako</td><td>Pack</td></tr>
+        <tr><td>31</td><td><code>SET</code></td><td>Set</td><td>Set</td></tr>
+      </table>
+    </div>
+  </details>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- TAB: Z-Report                                                   -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<div class="section" id="tab-zreport">
+  <h2>Z-Report: Session-Based vs Calendar-Day <span class="status status-pass">PASS</span></h2>
+
+  <div class="card">
+    <div class="card-title">The Concern</div>
+    <p>ATK Art. 28 (Neni 10) says "each electronic fiscal device must generate a daily fiscal report, even if no daily transaction has taken place." PAKO generates reports per till session, not per calendar day.</p>
+  </div>
+
+  <div class="highlight highlight-green">
+    <strong>Verdict: PASS.</strong> Neni 10 (the daily RFD requirement) is in <strong>PJESA I</strong> (PEF/SF hardware devices). PAKO is a <strong>SEF</strong>, governed by <strong>PJESA II</strong> (Neni 22-31), which only requires "reports for control and verification" (Neni 25). Session-based reporting is architecturally correct for SEF.
+  </div>
+
+  <h3>Key Evidence</h3>
+  <table>
+    <tr><th>Document Section</th><th>Scope</th><th>Pages</th></tr>
+    <tr><td><strong>PJESA I</strong> (Chapters I-III) &mdash; includes Neni 10 (RFD)</td><td>PEF/SF hardware fiscal devices</td><td>9-42</td></tr>
+    <tr><td><strong>PJESA II</strong> (Chapter IV) &mdash; includes Neni 25 (SEF functional requirements)</td><td>SEF software fiscal solutions</td><td>43-55</td></tr>
+  </table>
+
+  <h3>Why Session-Based is Correct for SEF</h3>
+  <ol>
+    <li><strong>Different section of the law.</strong> Neni 10 (daily RFD) is PEF/SF. Neni 25 (SEF) says "enable creating reports for control and verification" &mdash; deliberately vaguer.</li>
+    <li><strong>No fiscal memory.</strong> The Z-report-to-fiscal-memory concept is PEF hardware. SEF stores everything in a database.</li>
+    <li><strong>Sessions are the natural unit.</strong> Cashier opens &rarr; sells &rarr; counts drawer &rarr; closes. That's the accountability boundary.</li>
+    <li><strong>SIATK doesn't receive Z-reports.</strong> ATK's system receives <em>coupons</em>, not reports. Z-reports are local operational documents.</li>
+    <li><strong>50+ certified SEF vendors</strong> likely use session-based reports.</li>
+  </ol>
+
+  <h3>What PAKO's Session Report Contains</h3>
+  <table>
+    <tr><th>Field</th><th>Source</th></tr>
+    <tr><td>Register code + session number + date</td><td><code>SessionReportResponse</code></td></tr>
+    <tr><td>Sales / Returns / Cancellations count</td><td>Order counts by kind</td></tr>
+    <tr><td>Gross Sales / Refunds / Net Sales</td><td>Money totals</td></tr>
+    <tr><td>Tax breakdown per letter (A/C/D/E)</td><td>net + tax = gross per letter</td></tr>
+    <tr><td>Tender breakdown (expected/counted/difference)</td><td>Per payment method</td></tr>
+    <tr><td>Cash expected in drawer</td><td>Float + sales - paid-outs</td></tr>
+    <tr><td>Coupon ID range (first/last)</td><td>From fiscal documents</td></tr>
+    <tr><td>Pending fiscal count</td><td>Coupons not yet sent to ATK</td></tr>
+  </table>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- TAB: ATK Onboarding                                             -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<div class="section" id="tab-onboarding">
+  <h2>ATK Onboarding Flow</h2>
+
+  <h3>Step-by-step: Connecting a Register to ATK</h3>
+  <div class="flow">
+    <div class="flow-step">1. Set company NUI</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">2. Create register in /pos/setup</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">3. Set Fiscal Mode = SEF</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">4. Enter Fiscalization No</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">5. Click Verify</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">6. Generate Certificate</div>
+  </div>
+
+  <h3>What Happens Under the Hood</h3>
+
+  <details>
+    <summary>Step 5: Verify (<code>POST /ca/verify/{nui}</code>)</summary>
+    <div class="detail-body">
+      <p>PAKO sends:</p>
+      <pre>{
+  "fiscalization_no": "694539400125",
+  "pos_id": 1,
+  "branch_id": 1,
+  "application_id": 895741008848
+}</pre>
+      <p>ATK responds with:</p>
+      <pre>{
+  "business_name": "SOLOOP SOLUTIONS SH.P.K.",
+  "verification_code": "VC-xxxxx"
+}</pre>
+      <p class="muted">If you get a 404, the NUI is wrong &mdash; check the company's fiscal number.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>Step 6: Generate Certificate (<code>POST /ca/signcsr</code>)</summary>
+    <div class="detail-body">
+      <p>PAKO generates an ECDSA P-256 key pair, creates a CSR with this subject:</p>
+      <pre>C=RKS, O=812290427, OU=1, L=1, CN=SOLOOP SOLUTIONS SH.P.K.</pre>
+      <p>Sends the CSR to ATK. ATK's CA signs it and returns a PEM certificate. PAKO stores:</p>
+      <ul>
+        <li><strong>Certificate (public):</strong> on <code>Register.CertificatePem</code></li>
+        <li><strong>Private key (encrypted):</strong> on <code>Register.EncryptedPrivateKeyPem</code></li>
+      </ul>
+      <p>From now on, every coupon from this register is signed with this key and ATK can verify it.</p>
+    </div>
+  </details>
+
+  <h3>Fiscal Modes</h3>
+  <table>
+    <tr><th>Mode</th><th>Behavior</th><th>Receipt</th></tr>
+    <tr><td><span class="status status-na">Training</span></td><td>Coupons built and signed with a throwaway key. Never sent to ATK.</td><td>Prints "TRAINING"</td></tr>
+    <tr><td><span class="status status-pass">SEF</span></td><td>Coupons signed with ATK certificate. Sent to SIATK in real-time.</td><td>Real fiscal coupon</td></tr>
+    <tr><td><span class="status status-review">PEF</span></td><td>For hardware fiscal printers (fiscal-bridge). Legacy.</td><td>Printer handles it</td></tr>
+  </table>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- TAB: Coupon Data Flow                                           -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<div class="section" id="tab-dataflow">
+  <h2>Coupon Data Flow</h2>
+
+  <h3>From Sale to ATK</h3>
+  <div class="flow">
+    <div class="flow-step">POS: Submit Order</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">PosService.SubmitOrderAsync</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">FiscalizeAsync</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">CouponBuilder.Build</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">CouponSigner.Sign</div>
+    <div class="flow-arrow">&rarr;</div>
+    <div class="flow-step">AtkFiscalClient.Send</div>
+  </div>
+
+  <h3>Protobuf CouponItem Fields</h3>
+  <table>
+    <tr><th>Field #</th><th>Name</th><th>Type</th><th>PAKO Source</th></tr>
+    <tr><td>1</td><td>Name</td><td>string</td><td><code>PosOrderLine.Description</code></td></tr>
+    <tr><td>2</td><td>Price</td><td>int64 (x10000)</td><td><code>PosOrderLine.UnitPrice</code></td></tr>
+    <tr><td>3</td><td>Unit</td><td>string</td><td><code>PosOrderLine.Unit</code> &larr; <code>Item.Unit</code></td></tr>
+    <tr><td>4</td><td>Quantity</td><td>float</td><td><code>PosOrderLine.Quantity</code></td></tr>
+    <tr><td>5</td><td>Total</td><td>int64 (x10000)</td><td><code>PosOrderLine.Gross</code></td></tr>
+    <tr><td>6</td><td>TaxRate</td><td>string</td><td>Tax letter (A/C/D/E)</td></tr>
+    <tr><td>7</td><td>Type</td><td>string</td><td><code>Item.AtkCategoryCode</code> (default "TT")</td></tr>
+  </table>
+
+  <h3>Key Files</h3>
+  <table>
+    <tr><th>File</th><th>Responsibility</th></tr>
+    <tr><td><code>Pako.Fiscal.Xk/Protos/atk_models.proto</code></td><td>ATK's protobuf schema (PosCoupon, CitizenCoupon)</td></tr>
+    <tr><td><code>Pako.Fiscal.Xk/FiscalCoupon.cs</code></td><td>Domain records (FiscalCouponLine, FiscalCouponRequest)</td></tr>
+    <tr><td><code>Pako.Fiscal.Xk/CouponBuilder.cs</code></td><td>Builds PosCoupon + CitizenCoupon from same figures</td></tr>
+    <tr><td><code>Pako.Fiscal.Xk/CouponSigner.cs</code></td><td>ECDSA P-256 signing + QR code generation</td></tr>
+    <tr><td><code>Pako.Fiscal.Xk/AtkFiscalClient.cs</code></td><td>HTTP client for ATK's REST API</td></tr>
+    <tr><td><code>Pako.Api/Services/PosService.cs</code></td><td>FiscalizeAsync: orchestrates the whole flow</td></tr>
+    <tr><td><code>apps/web/src/lib/atk-codes.ts</code></td><td>31 unit codes + 53 category codes (frontend)</td></tr>
+  </table>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<!-- TAB: Full Checklist                                             -->
+<!-- ═══════════════════════════════════════════════════════════════ -->
+<div class="section" id="tab-checklist">
+  <h2>Full ATK Compliance Checklist</h2>
+
+  <h3>Coupon Content (Neni 25, Art. 7-9)</h3>
+  <ul class="checklist">
+    <li class="check-pass">NUI / Fiscal number on every coupon</li>
+    <li class="check-pass">VAT number (if VAT registered)</li>
+    <li class="check-pass">Business name and address</li>
+    <li class="check-pass">Branch and POS identification</li>
+    <li class="check-pass">Operator name and personal number (Neni 7.2.5)</li>
+    <li class="check-pass">Item lines: name, quantity, unit price, total</li>
+    <li class="check-pass">Tax letter per line (A/C/D/E)</li>
+    <li class="check-pass">Unit codes from ATK's official list</li>
+    <li class="check-pass">Category codes from ATK's official list (CouponItem.Type)</li>
+    <li class="check-pass">Discount amounts (line and total)</li>
+    <li class="check-pass">Payment method breakdown</li>
+    <li class="check-pass">Tax summary by letter</li>
+    <li class="check-pass">Total (VAT inclusive)</li>
+    <li class="check-pass">Date, time</li>
+    <li class="check-pass">SEF identification number</li>
+    <li class="check-pass">Coupon sequential number (daily)</li>
+    <li class="check-pass">NUIKF (unique coupon ID, max 16 chars)</li>
+    <li class="check-pass">QR code</li>
+    <li class="check-pass">"RKS" logo text</li>
+    <li class="check-pass">"e-kupon" text for SEF coupons</li>
+    <li class="check-pass">"KOPJE E KUPONIT" on reprints</li>
+    <li class="check-pass">Coupon type (sale, return, cancellation)</li>
+  </ul>
+
+  <h3>Fiscal Operations</h3>
+  <ul class="checklist">
+    <li class="check-pass">Sale coupon (CouponType.Sale)</li>
+    <li class="check-pass">Return coupon with original reference (CouponType.Return)</li>
+    <li class="check-pass">Cancel coupon with original reference (CouponType.Cancel)</li>
+    <li class="check-pass">EUR 1,000 transaction confirmation (Neni 25.25)</li>
+    <li class="check-pass">Offline mode with "OFFLINE" label</li>
+    <li class="check-pass">48-hour offline deadline tracking</li>
+    <li class="check-pass">Background retry for pending coupons</li>
+  </ul>
+
+  <h3>Security &amp; Signing</h3>
+  <ul class="checklist">
+    <li class="check-pass">ECDSA P-256 digital signature</li>
+    <li class="check-pass">CSR format: C=RKS, O={NUI}, OU={PosId}, L={BranchId}, CN={Name}</li>
+    <li class="check-pass">Certificate from ATK's CA</li>
+    <li class="check-pass">Private key encrypted at rest</li>
+    <li class="check-pass">PosCoupon and CitizenCoupon built together (can never disagree)</li>
+    <li class="check-pass">Coupon verification against signed payload</li>
+  </ul>
+
+  <h3>Tax Letters (Neni 29)</h3>
+  <ul class="checklist">
+    <li class="check-pass">A = Exempt (rate 0, exempt=true)</li>
+    <li class="check-pass">B = Reserved (throws if encountered)</li>
+    <li class="check-pass">C = 0% (rate 0, exempt=false)</li>
+    <li class="check-pass">D = 8% reduced</li>
+    <li class="check-pass">E = 18% standard</li>
+    <li class="check-pass">VAT computation: net = round(gross / (1+rate), 2, AwayFromZero)</li>
+  </ul>
+
+  <h3>Reporting (Neni 25)</h3>
+  <ul class="checklist">
+    <li class="check-pass">X-Report (running session totals)</li>
+    <li class="check-pass">Z-Report (session close with cash count)</li>
+    <li class="check-pass">Report content: sales/returns/cancellations, tax breakdown, tender breakdown</li>
+    <li class="check-pass">Coupon ID range tracking</li>
+    <li class="check-pass">Pending fiscal count</li>
+    <li class="check-info">Z-Report is session-based (correct for SEF; Neni 10 daily RFD is PEF only)</li>
+  </ul>
+
+  <h3>Audit Trail (Art. 35)</h3>
+  <ul class="checklist">
+    <li class="check-pass">Hash-chained audit_entries table</li>
+    <li class="check-pass">SHA-256 chain integrity</li>
+    <li class="check-pass">Append-only DB trigger</li>
+    <li class="check-pass">Admin-only access</li>
+    <li class="check-pass">Verification and export endpoints</li>
+  </ul>
+
+  <h3>Multi-language Support (Neni 25.14)</h3>
+  <ul class="checklist">
+    <li class="check-pass">Albanian (SQ) full translation</li>
+    <li class="check-pass">English (EN) full translation</li>
+    <li class="check-pass">Serbian (SR) POS/receipt translation</li>
+    <li class="check-pass">Accept-Language header on every API call</li>
+  </ul>
+</div>
+
+</div><!-- /container -->
+
+<script>
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+});
+
+// Click-to-copy feedback on credential values
+document.querySelectorAll('.cred-value').forEach(el => {
+  el.addEventListener('click', () => {
+    const original = el.textContent;
+    el.textContent = 'Copied!';
+    el.style.color = 'var(--green)';
+    setTimeout(() => { el.textContent = original; el.style.color = ''; }, 1200);
+  });
+});
+</script>
+
+</body>
+</html>

@@ -22,7 +22,8 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
   store: StoreResponse;
   register: RegisterResponse;
   issuer: CouponIssuer;
-}>(function CouponReceipt({ order, store, register, issuer }, ref) {
+  isCopy?: boolean;
+}>(function CouponReceipt({ order, store, register, issuer, isCopy }, ref) {
   const intl = useIntl();
   const t = (id: string, values?: Record<string, string | number>) => intl.formatMessage({ id }, values);
   const fiscal = order.fiscal;
@@ -49,6 +50,7 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
       data-testid="coupon"
     >
       {training && <p className="mb-1 border border-black p-1 text-center font-bold">{t("coupon.training")}</p>}
+      {isCopy && <p className="mb-1 border border-black p-1 text-center font-bold">KOPJE E KUPONIT</p>}
       {store.receiptHeader && <p className="whitespace-pre-line text-center">{store.receiptHeader}</p>}
       <p className="text-center font-bold">{issuer.companyName}</p>
       {issuer.fiscalNumber && <p className="text-center">{t("coupon.nui")}: {issuer.fiscalNumber}</p>}
@@ -57,13 +59,14 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
       <p className="text-center">{store.location}</p>
       <hr className="my-1 border-dashed border-black" />
       <p className="text-center font-bold">{t(title)}</p>
+      {fiscal && <p className="text-center text-[10px]">e-kupon</p>}
       <div className="flex justify-between">
         <span>{order.number}</span>
         <span>{intl.formatDate(order.orderedAt)} {intl.formatTime(order.orderedAt)}</span>
       </div>
       <div className="flex justify-between">
         <span>{register.code}</span>
-        <span>{t("coupon.operator")}: {order.operatorName}</span>
+        <span>{t("coupon.operator")}: {order.operatorName}{order.operatorCode ? ` (${order.operatorCode})` : ""}</span>
       </div>
       {fiscal?.referenceCouponId != null && <p>{t("coupon.reference", { id: fiscal.referenceCouponId })}</p>}
       <hr className="my-1 border-dashed border-black" />
@@ -182,9 +185,13 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
           <p>{t("coupon.daily")}: {fiscal.dailyNumber}</p>
           <p>{t("coupon.verification")}: {fiscal.verificationNo}</p>
           {register.fiscalizationNumber && <p>EDI: {register.fiscalizationNumber}</p>}
+          {store.fiscalBranchNumber && issuer.fiscalNumber && register.fiscalPosNumber && (
+            <p>SEF: {store.fiscalBranchNumber}–{issuer.fiscalNumber}–{register.fiscalPosNumber}</p>
+          )}
           {qr && <img src={qr} alt="QR" className="mx-auto my-1 size-[42mm]" />}
           {!training && <p className="text-center">{t("coupon.verify")}</p>}
           {fiscal.atkStatus === AtkStatus.Pending && <p className="text-center font-bold">{t("coupon.offline")}</p>}
+          <p className="mt-1 text-center font-bold">RKS</p>
         </>
       )}
       {store.receiptFooter && <p className="mt-1 whitespace-pre-line text-center">{store.receiptFooter}</p>}
