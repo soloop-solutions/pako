@@ -170,6 +170,7 @@ public class ItemsController : ControllerBase
             DepositItemId = request.DepositItemId,
             TrackSerials = request.TrackSerials && request.Type == ItemType.Goods,
             WarrantyMonths = request.WarrantyMonths is > 0 ? request.WarrantyMonths : null,
+            AtkCategoryCode = request.AtkCategoryCode?.Trim() ?? "TT",
         };
         ApplyServiceFields(item, request.IsBookable, request.DurationMinutes, request.BufferMinutes, request.PackageServiceItemId,
             request.PackageSessions, request.PackageValidDays, request.MembershipDays);
@@ -254,6 +255,7 @@ public class ItemsController : ControllerBase
         item.DepositItemId = request.DepositItemId;
         item.TrackSerials = request.TrackSerials && request.Type == ItemType.Goods;
         item.WarrantyMonths = request.WarrantyMonths is > 0 ? request.WarrantyMonths : null;
+        item.AtkCategoryCode = request.AtkCategoryCode?.Trim() ?? "TT";
         ApplyServiceFields(item, request.IsBookable, request.DurationMinutes, request.BufferMinutes, request.PackageServiceItemId,
             request.PackageSessions, request.PackageValidDays, request.MembershipDays);
         ApplySpecialistFields(item, request.AtcCode, request.ActiveIngredient, request.IsPrescriptionOnly, request.IsControlled, request.MaxRetailPrice,
@@ -506,7 +508,7 @@ public class ItemsController : ControllerBase
         i.TrackSerials, i.WarrantyMonths, i.IsVariantTemplate, i.VariantOfItemId, null, i.IsBookable, i.DurationMinutes, i.BufferMinutes,
         i.PackageServiceItemId, i.PackageSessions, i.PackageValidDays, i.MembershipDays, i.ProductionCenterId,
         i.AtcCode, i.ActiveIngredient, i.IsPrescriptionOnly, i.IsControlled, i.MaxRetailPrice, i.AgencyPartnerId, i.AgencyCommissionPercent,
-        averageCost, i.IsActive, isInUse, i.WholesalePrice);
+        averageCost, i.IsActive, isInUse, i.WholesalePrice, i.AtkCategoryCode);
 
     // P7: pharmacy and agency fields.
     private static void ApplySpecialistFields(Item item, string? atc, string? ingredient, bool rxOnly, bool controlled, decimal? cap,

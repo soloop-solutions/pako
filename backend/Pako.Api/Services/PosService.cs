@@ -1089,13 +1089,20 @@ public class PosService
         };
         var businessId = BusinessIdOf(company);
 
+        // Load ATK category codes for each item in the order.
+        var orderItemIds = order.Lines.Where(l => l.ItemId != null).Select(l => l.ItemId!.Value).Distinct().ToList();
+        var itemCategories = orderItemIds.Count == 0 ? null
+            : (IReadOnlyDictionary<Guid, string>)await _db.Items.AsNoTracking()
+                .Where(i => orderItemIds.Contains(i.Id) && i.AtkCategoryCode != null && i.AtkCategoryCode != "TT")
+                .ToDictionaryAsync(i => i.Id, i => i.AtkCategoryCode);
+
         if (register.FiscalMode == FiscalMode.Training)
         {
             // Training (D4): built and signed like a real coupon so the till and the printout behave
             // the same, but with a throw-away key and never sent to ATK.
             var couponId = await NextCouponIdAsync(company.Id, store.FiscalBranchNumber, register.FiscalPosNumber);
             var request = CouponRequest(order, register, store, businessId, (ulong)couponId, RandomVerificationNo(), order.OrderedAt,
-                originalDoc?.CouponId, type, methods);
+                originalDoc?.CouponId, type, methods, itemCategories: itemCategories);
             var built = CouponBuilder.Build(request);
             using var key = FiscalPki.GenerateKey();
             using var signer = new CouponSigner(key, _signatureEncoding);
@@ -1119,7 +1126,7 @@ public class PosService
             if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) throw Fail("PosFiscalRequired");
             var couponId = await NextCouponIdAsync(company.Id, store.FiscalBranchNumber, register.FiscalPosNumber);
             var request = CouponRequest(order, register, store, businessId, (ulong)couponId, RandomVerificationNo(), order.OrderedAt,
-                originalDoc?.CouponId, type, methods, null, _atkApplicationId);
+                originalDoc?.CouponId, type, methods, null, _atkApplicationId, itemCategories);
             var built = CouponBuilder.Build(request);
             using var key = ECDsa.Create();
             key.ImportFromPem(register.EncryptedPrivateKeyPem);
@@ -1151,7 +1158,7 @@ public class PosService
                 if (CouponVerifier.ReadQrCode(publicKey, fiscal.QrCode, _signatureEncoding) is not { } citizen) throw Fail("PosFiscalSignatureInvalid");
                 var sent = PosCoupon.Parser.ParseFrom(Convert.FromBase64String(fiscal.Details));
                 var expected = CouponBuilder.Build(CouponRequest(order, register, store, businessId, (ulong)fiscal.CouponId, fiscal.VerificationNo,
-                    issuedAt, originalDoc?.CouponId, type, methods, sent.OperatorId, sent.ApplicationId));
+                    issuedAt, originalDoc?.CouponId, type, methods, sent.OperatorId, sent.ApplicationId, itemCategories));
                 // The signed coupon is the legal record of this order: every field must be what the
                 // server computes (items, payments, time, discount), except what only ATK assigns.
                 var pos = expected.Pos.Clone();
@@ -1225,9 +1232,6 @@ public class PosService
         return ulong.TryParse(nui, out var id) ? id : 0;
     }
 
-    // TODO: When Item.AtkCategoryCode is added (requires a migration), load item category codes
-    // in FiscalizeAsync and pass them here via itemCategories so each coupon line carries the
-    // correct ATK article category instead of the default "TT".
     private static FiscalCouponRequest CouponRequest(PosOrder order, PosRegister register, Store store, ulong businessId, ulong couponId,
         string verificationNo, DateTime issuedAt, long? reference, FiscalCouponType type, Dictionary<Guid, PaymentMethod> methods,
         string? operatorId = null, ulong applicationId = 0, IReadOnlyDictionary<Guid, string>? itemCategories = null) =>

@@ -1294,6 +1294,10 @@ namespace Pako.Infrastructure.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<string>("AtkCategoryCode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<int?>("BufferMinutes")
                         .HasColumnType("integer");
 

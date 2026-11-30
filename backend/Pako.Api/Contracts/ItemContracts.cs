@@ -50,7 +50,9 @@ public record CreateItemRequest(
     Guid? AgencyPartnerId = null,
     decimal? AgencyCommissionPercent = null,
     // Client feedback 2026-11: wholesale sale price (DefaultUnitPrice is the retail one).
-    decimal? WholesalePrice = null);
+    decimal? WholesalePrice = null,
+    // ATK fiscal article category code (AI MF 01/2026). Defaults to "TT" (Other).
+    string? AtkCategoryCode = null);
 
 public record UpdateItemRequest(
     string Name,
@@ -99,7 +101,9 @@ public record UpdateItemRequest(
     Guid? AgencyPartnerId = null,
     decimal? AgencyCommissionPercent = null,
     // Client feedback 2026-11: wholesale sale price (DefaultUnitPrice is the retail one).
-    decimal? WholesalePrice = null);
+    decimal? WholesalePrice = null,
+    // ATK fiscal article category code (AI MF 01/2026). Defaults to "TT" (Other).
+    string? AtkCategoryCode = null);
 
 public record AddBarcodeRequest(string Barcode);
 
@@ -158,7 +162,9 @@ public record ItemResponse(
     decimal? AverageCost = null,
     bool IsActive = true,
     bool IsInUse = false,
-    decimal? WholesalePrice = null);
+    decimal? WholesalePrice = null,
+    // ATK fiscal article category code (AI MF 01/2026). Defaults to "TT" (Other).
+    string? AtkCategoryCode = null);
 
 // B7: the one paginated-list shape — ?page=&pageSize=&search=&sort= in, { items, total, page,
 // pageSize } out. Proved here on Items (including the 35,000-row/index-backed verify criterion);
