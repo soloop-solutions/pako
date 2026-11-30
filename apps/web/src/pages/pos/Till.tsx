@@ -46,6 +46,7 @@ import { Select } from "@/components/ui/select";
 import { useCompany } from "@/context/CompanyContext";
 import { useFeatures } from "@/hooks/useFeatures";
 import { useMyAccess } from "@/hooks/useMyAccess";
+import { useConfirm } from "@/components/ui/confirm-context";
 import { cn } from "@/lib/utils";
 import { CASH_MOVEMENT_KINDS, FiscalMode, GiftCardKind, PaymentMethodKind, PosOrderKind, RegisterProfile, cashMovementKindKey, giftCardKindKey } from "@/lib/pos-enums";
 import { printCoupon } from "@/lib/pos-print";
@@ -1941,6 +1942,7 @@ export function PaymentDialog({
 }) {
   const intl = useIntl();
   const t = (id: string, values?: Record<string, string | number>) => intl.formatMessage({ id }, values);
+  const confirmDialog = useConfirm();
   const { activeCompanyId } = useCompany();
   const companyId = activeCompanyId as string;
   const tenders = counterTenders(boot.tenders);
@@ -2245,7 +2247,8 @@ export function PaymentDialog({
             onClick={() => {
               setError(null);
               if (due >= 1000) {
-                if (!window.confirm(t("till.pay.largeAmount", { amount: money(due) }))) return;
+                confirmDialog(t("till.pay.largeAmount", { amount: money(due) }), () => submit.mutate());
+                return;
               }
               submit.mutate();
             }}
