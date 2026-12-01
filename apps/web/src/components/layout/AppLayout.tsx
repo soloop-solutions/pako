@@ -149,6 +149,7 @@ function AppShell() {
             </button>
             <BrandMark className="size-5 text-primary" />
             <span className="truncate text-sm font-semibold">{activeCompany?.name ?? "PAKO"}</span>
+            <span className="ml-auto text-xs text-muted-foreground">deployed</span>
           </div>
           <div className="flex shrink-0">
             {sidebarHidden && (
