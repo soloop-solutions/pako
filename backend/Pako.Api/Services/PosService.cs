@@ -1228,7 +1228,9 @@ public class PosService
 
     public static ulong BusinessIdOf(Company company)
     {
-        var nui = new string((company.FiscalNumber ?? company.BusinessNumber ?? "").Where(char.IsDigit).ToArray());
+        // NUI (Numri Unik Identifikues) is the BusinessNumber from ARBK, not the FiscalNumber
+        // (which is the VAT/tax number from ATK). ATK's API expects the NUI.
+        var nui = new string((company.BusinessNumber ?? company.FiscalNumber ?? "").Where(char.IsDigit).ToArray());
         return ulong.TryParse(nui, out var id) ? id : 0;
     }
 

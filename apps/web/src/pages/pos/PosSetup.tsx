@@ -488,10 +488,7 @@ function RegisterDialog({ register, stores, onClose, onSaved }: {
   const [fiscalizationNo, setFiscalizationNo] = useState(register?.fiscalizationNumber ?? "");
   const [cashAccountId, setCashAccountId] = useState(register?.cashAccountId ?? "");
   const [isActive, setIsActive] = useState(register?.isActive ?? true);
-  const [certificate, setCertificate] = useState("");
   const [error, setError] = useState<string | null>(null);
-  // A new register that was created but whose certificate failed to save: a retry updates it
-  // instead of creating it a second time (which the unique code would refuse).
   const [createdId, setCreatedId] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: async () => {
@@ -504,8 +501,6 @@ function RegisterDialog({ register, stores, onClose, onSaved }: {
         ? await apiClient.updatePosRegister(activeCompanyId as string, existingId, body)
         : await apiClient.createPosRegister(activeCompanyId as string, body);
       if (!existingId) setCreatedId(saved.id);
-      if (certificate.trim())
-        await apiClient.savePosRegisterCertificate(activeCompanyId as string, saved.id, { certificatePem: certificate.trim() });
       return saved;
     },
     onSuccess: onSaved,
@@ -570,20 +565,8 @@ function RegisterDialog({ register, stores, onClose, onSaved }: {
             options={accounts.map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` }))}
           />
         </Field>
-        {Number(mode) === FiscalMode.Sef && (
-          <Field id="rg-cert" label={t("pos.register.certificate")} hint={t("pos.register.certificate.hint")}>
-            {register?.certificateNotAfter && (
-              <p className="text-sm">{intl.formatMessage({ id: "pos.register.certificate.until" }, { date: intl.formatDate(register.certificateNotAfter) })}</p>
-            )}
-            <Textarea
-              id="rg-cert"
-              rows={4}
-              className="font-mono text-xs"
-              placeholder="-----BEGIN CERTIFICATE-----"
-              value={certificate}
-              onChange={(e) => setCertificate(e.target.value)}
-            />
-          </Field>
+        {Number(mode) === FiscalMode.Sef && register?.certificateNotAfter && (
+          <p className="text-sm text-muted-foreground">{intl.formatMessage({ id: "pos.register.certificate.until" }, { date: intl.formatDate(register.certificateNotAfter) })}</p>
         )}
         {register && (
           <label className="flex items-center gap-2 text-sm">
