@@ -338,6 +338,42 @@ public class PosTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Order_NetTotal_EqualsTheTaxTableAndTheCouponsTotalNoTax_ForSaleReturnAndCancel()
+    {
+        var c = await SeedAsync();
+        var (_, register) = await SetupAsync(c);
+        var session = await OpenAsync(c, register.Id);
+
+        var s08 = (await c.Db.TaxDefinitions.AsNoTracking().SingleAsync(t => t.CompanyId == c.Id && t.Code == "S08")).Id;
+        async Task AssertAgrees(PosOrderResponse order)
+        {
+            var details = (await c.Db.FiscalDocuments.AsNoTracking().SingleAsync(f => f.CouponId == order.Fiscal!.CouponId)).PosCouponDetails;
+            var coupon = Pako.Fiscal.Xk.Atk.PosCoupon.Parser.ParseFrom(Convert.FromBase64String(details));
+            Assert.Equal(order.Taxes.Sum(t => t.Net), order.NetTotal);
+            Assert.Equal(order.NetTotal, coupon.TotalNoTax / 100m);
+        }
+
+        var sale = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale,
+            DateTime.UtcNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 3m, 236m, null, DiscountAmount: 10m), new(null, "Shërbim", 1m, 33.33m, s08) },
+            new List<PosPaymentRequest> { new(c.Cash, 731.33m) }))!).Value!;
+        Assert.True(sale.Taxes.Count >= 2);
+        Assert.Equal(591.53m + 30.86m, sale.NetTotal);
+        await AssertAgrees(sale);
+
+        var ret = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return,
+            DateTime.UtcNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 1m, 0m, null, OriginalLineId: sale.Lines[0].Id) },
+            new List<PosPaymentRequest> { new(c.Cash, 232.67m) }, OriginalOrderId: sale.Id, Reason: "Defekt"))!).Value!;
+        await AssertAgrees(ret);
+
+        var second = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale,
+            DateTime.UtcNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 2m, 236m, null), new(null, "Shërbim", 1m, 33.33m, s08) },
+            new List<PosPaymentRequest> { new(c.Cash, 505.33m) }))!).Value!;
+        var cancel = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Cancel,
+            DateTime.UtcNow, new List<PosOrderLineRequest>(), new List<PosPaymentRequest> { new(c.Cash, 505.33m) }, OriginalOrderId: second.Id, Reason: "Gabim"))!).Value!;
+        await AssertAgrees(cancel);
+    }
+
+    [Fact]
     public async Task Order_RefusesDoubleReturnLines_PurchaseVat_OversizedDiscounts_AndDuplicateCounts()
     {
         var c = await SeedAsync();

@@ -37955,6 +37955,7 @@ export interface PosOrderResponse {
     pointsBalance?: number | undefined;
     tickets?: TicketResponse[] | undefined;
     operatorCode?: string | undefined;
+    netTotal?: number;
 
     [key: string]: any;
 }

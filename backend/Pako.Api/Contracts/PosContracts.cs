@@ -124,7 +124,9 @@ public record PosOrderResponse(Guid Id, Guid ClientUuid, string Number, PosOrder
     // P5: event tickets this sale issued (their codes go on the QR).
     List<TicketResponse>? Tickets = null,
     // ATK Neni 7.2.5: the operator's personal number.
-    string? OperatorCode = null);
+    string? OperatorCode = null,
+    // Neni 7.2.12: the total without VAT; the sum of Taxes[].Net and the coupon's TotalNoTax.
+    decimal NetTotal = 0m);
 public record PosCardResponse(string Number, GiftCardKind Kind, decimal Change, decimal Balance);
 public record PosOrderLineResponse(Guid Id, int LineNo, Guid? ItemId, string Description, string Unit, decimal Quantity,
     decimal UnitPrice, decimal DiscountAmount, string TaxLetter, decimal Gross, decimal Net, decimal Tax, decimal? Returnable,
