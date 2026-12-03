@@ -390,7 +390,7 @@ implementation's own and needs checking against the regulation before it goes in
 | 24, 25.17 | to confirm | Not mapped in this change | To confirm |
 | 26.2 | HTTPS/TLS | ATK client uses `SocketsHttpHandler` with TLS 1.2 and 1.3 only, no automatic redirects, certificate validation untouched. Hosted Production refuses to start with an `ATK_BASE_URL` that is not https or is ATK's test host. Inbound TLS is terminated by the reverse proxy; `UseHttpsRedirection` is on | Met for the ATK channel; inbound is deployment |
 | 26.3 - 26.4, 26.6 - 26.7 | to confirm | Not mapped in this change | To confirm |
-| 26.5 | Real, synchronized time | Server-signed coupons take `IssuedAt` and `SendBy` from the server clock, never the till. A till-signed coupon's `IssuedAt` and an order's `OrderedAt` may be at most 5 minutes ahead of server UTC. Orders without a till-signed coupon may be at most 48 h 5 min old (`PosService.SaleTimeFutureSkew`, `SaleTimeMaxAge`). A till-signed offline coupon older than that is accepted (the cash was taken), stored with `SendBy` already passed, logged as a warning and audited as `LateOfflineCoupon`. The clock itself is not verified against NTP | Partly met (NTP verification OPEN) |
+| 26.5 | Real, synchronized time | Server-signed coupons take `IssuedAt` and `SendBy` from the server clock, never the till. A till-signed coupon's `IssuedAt` and an order's `OrderedAt` may be at most 5 minutes ahead of server UTC. Orders without a till-signed coupon may be at most 48 h 5 min old (`PosService.SaleTimeFutureSkew`, `SaleTimeMaxAge`). A till-signed offline coupon older than that is accepted (the cash was taken), stored with `SendBy` already passed, logged as a warning and audited as `LateOfflineCoupon`. Every ATK response's `Date` header is compared with the server clock and a drift over 5 s is logged (`AtkClockDriftHandler`). The host's own time synchronization is not verifiable from code | Partly met (host time sync to be confirmed by ops) |
 | 26.8, 26.9 | Fiscal data and code protected from unauthorized change | Data: triggers above, audit trail, no key or signed payload in any API response. Private keys: AES-256-GCM at rest (`FiscalKeyProtector`, `fk1.<keyId>.<nonce>.<ciphertext>.<tag>`, register id as AAD), master key from `PAKO_FISCAL_KEY`. A till-signed coupon id must lie in the register's own range (`CouponIdFor(branch, pos)`). Manual certificate upload is validated: subject O/OU/L must equal the company NUI, the register's POS number and its branch; if the server holds the register's key the certificate's public key must equal it; if `ATK_CA_ROOT_PEM` is set the chain is built against that root only (custom trust store, revocation mode `NoCheck`: no CRL/OCSP endpoint is known) and anything else is refused; in hosted Production with no `ATK_CA_ROOT_PEM` and no server-held key manual upload is refused; a still-valid certificate is only replaced by one matching the held key or chaining to the root. Code integrity (signed builds, protected branches, deploy access) is a process control, not implemented here | Data met; code protection not met (OPEN) |
 | 31.5 | Private key per instance | One ECDSA P-256 key per register, generated server-side at onboarding, encrypted before ATK is asked to sign the CSR (so ATK never issues a certificate we cannot store). Re-onboarding archives the previous certificate in `pos_register_certificate_history` and discards the old key; it is refused while the register has Pending coupons. The server holds every register's key, which is in tension with "per instance" (OPEN, same question as section 4) | Met, with the open question |
 
@@ -409,8 +409,20 @@ needed for the ATK status fields; the triggers still stop the signed fields), `D
 it, and `REVOKE TRUNCATE` on `fiscal_documents`, `audit_entries` and `pos_register_certificate_history`.
 The runtime role must never run `ALTER TABLE ... DISABLE TRIGGER`.
 
+`backend/db-roles.sql` creates that runtime role. Run it once as a superuser after the owner role has migrated:
+`psql -d <db> -v dbname=<db> -v owner=<owner role> -v runtime=<runtime role> -v runtime_password=<password> -f backend/db-roles.sql`.
+Point `ConnectionStrings__Default` at the runtime role and `ConnectionStrings__Migrations` at the owner role: when
+`ConnectionStrings:Migrations` is set the API applies pending migrations with it at startup, otherwise with `Default`
+(a non-owner `Default` cannot migrate). Checked on a scratch database: the runtime role can read and write, and is refused
+`DELETE` and `TRUNCATE` on the three protected tables, `ALTER TABLE ... DISABLE TRIGGER`, `DROP TRIGGER` and `CREATE TABLE`; the
+API starts with it.
+
+Clock drift: `AtkClockDriftHandler` compares the `Date` header of every ATK response with the server clock and logs a warning
+when they differ by more than 5 s (`AtkClockDriftMonitor`). It detects drift; the host's time synchronization (chrony,
+systemd-timesyncd or the provider's) still has to be configured and confirmed by whoever runs the server.
+
 Not done, stated honestly as open: HSM/KMS custody of the master key; automatic re-encryption of stored keys
-under a new active key (old blobs stay readable, but moving them is manual); NTP/time-sync verification;
+under a new active key (old blobs stay readable, but moving them is manual); confirming the host's time synchronization (drift is only logged);
 encryption of the audit log; an automated job that runs `audit/verify`; an off-box WORM copy of audit data;
 code signing and deploy controls; the server-holds-all-keys versus Neni 31.5 "per instance" tension. Losing
 `PAKO_FISCAL_KEY` loses every stored fiscal key (each register must be re-onboarded). The manual

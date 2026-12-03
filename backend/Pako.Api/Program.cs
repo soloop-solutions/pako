@@ -167,11 +167,13 @@ if (strictFiscalConfig && !fiscalKeyProtector.HasKey)
 }
 builder.Services.AddSingleton(atkOptions);
 builder.Services.AddSingleton<Pako.Api.Services.Fiscal.IFiscalKeyProtector>(fiscalKeyProtector);
+builder.Services.AddSingleton<Pako.Api.Services.Fiscal.AtkClockDriftMonitor>();
+builder.Services.AddTransient<Pako.Api.Services.Fiscal.AtkClockDriftHandler>();
 builder.Services.AddHttpClient<Pako.Fiscal.Xk.AtkFiscalClient>(client =>
 {
     client.BaseAddress = atkOptions.BaseUrl;
     client.Timeout = TimeSpan.FromSeconds(10);
-}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+}).AddHttpMessageHandler<Pako.Api.Services.Fiscal.AtkClockDriftHandler>().ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
 {
     PooledConnectionLifetime = TimeSpan.FromMinutes(5),
     AllowAutoRedirect = false,
@@ -279,7 +281,20 @@ using (var scope = app.Services.CreateScope())
             return;
         }
     }
-    db.Database.Migrate();
+    var migrationConnection = app.Configuration.GetConnectionString("Migrations");
+    if (string.IsNullOrWhiteSpace(migrationConnection))
+    {
+        db.Database.Migrate();
+    }
+    else
+    {
+        var migrationOptions = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<PakoDbContext>()
+            .UseNpgsql(migrationConnection)
+            .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning))
+            .Options;
+        using var migrator = new PakoDbContext(migrationOptions);
+        migrator.Database.Migrate();
+    }
     if (!fiscalKeyProtector.HasKey)
     {
         app.Logger.LogWarning("PAKO_FISCAL_KEY is not set: fiscal onboarding and server-side coupon signing are unavailable until it is configured.");
