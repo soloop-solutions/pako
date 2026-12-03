@@ -2102,4 +2102,16 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="ItemAccountTypeExpense" xml:space="preserve"><value>expense</value></data>
   <data name="ItemAccountTypeAsset" xml:space="preserve"><value>asset</value></data>
   <data name="AccountParentNotFound" xml:space="preserve"><value>The parent account was not found in this company.</value></data>
+  <data name="PosFiscalKeyUnavailable" xml:space="preserve">
+    <value>The fiscal signing key for this register is not available. Contact support.</value>
+  </data>
+  <data name="PosReonboardPendingCoupons" xml:space="preserve">
+    <value>This register has coupons that ATK has not accepted yet. Resolve them before issuing a new certificate.</value>
+  </data>
+  <data name="PosOrderTimeInvalid" xml:space="preserve">
+    <value>The sale time is outside the allowed window: it must be within the last 48 hours and not in the future.</value>
+  </data>
+  <data name="PosFiscalIssuedAtInvalid" xml:space="preserve">
+    <value>The coupon's issue time is outside the allowed window: it must be within the last 48 hours and not in the future.</value>
+  </data>
 </root>

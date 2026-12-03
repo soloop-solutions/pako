@@ -52,6 +52,7 @@ public enum FiscalMode
 
 // A point of sale (till). ATK's PosId and the certificate belong to it (Art. 34: one certificate per
 // SEF installation at each point of sale).
+[Pako.Domain.Shared.Audited]
 public class PosRegister
 {
     public Guid Id { get; set; }
@@ -71,6 +72,7 @@ public class PosRegister
     public DateTime? CertificateNotAfter { get; set; }
     // The private key for this register, stored server-side for cloud-hosted tills.
     // In a hardware-till setup this would stay on the machine; here the server signs on its behalf.
+    [Pako.Domain.Shared.AuditIgnore]
     public string? EncryptedPrivateKeyPem { get; set; }
     // The cash account this till's drawer posts to (a Cash sub-type account).
     public Guid CashAccountId { get; set; }

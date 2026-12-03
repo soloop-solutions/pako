@@ -2102,4 +2102,16 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="ItemAccountTypeExpense" xml:space="preserve"><value>shpenzime</value></data>
   <data name="ItemAccountTypeAsset" xml:space="preserve"><value>aktiv</value></data>
   <data name="AccountParentNotFound" xml:space="preserve"><value>Llogaria mëmë nuk u gjet në këtë kompani.</value></data>
+  <data name="PosFiscalKeyUnavailable" xml:space="preserve">
+    <value>Çelësi fiskal i nënshkrimit për këtë arkë nuk është i disponueshëm. Kontaktoni mbështetjen.</value>
+  </data>
+  <data name="PosReonboardPendingCoupons" xml:space="preserve">
+    <value>Kjo arkë ka kupona që ATK ende nuk i ka pranuar. Zgjidhini para se të lëshoni një certifikatë të re.</value>
+  </data>
+  <data name="PosOrderTimeInvalid" xml:space="preserve">
+    <value>Koha e shitjes është jashtë afatit të lejuar: duhet të jetë brenda 48 orëve të fundit dhe jo në të ardhmen.</value>
+  </data>
+  <data name="PosFiscalIssuedAtInvalid" xml:space="preserve">
+    <value>Koha e lëshimit të kuponit është jashtë afatit të lejuar: duhet të jetë brenda 48 orëve të fundit dhe jo në të ardhmen.</value>
+  </data>
 </root>

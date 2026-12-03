@@ -156,13 +156,28 @@ builder.Services.AddScoped<Pako.Api.Services.StockDocumentService>();
 builder.Services.AddScoped<Pako.Api.Services.PriceListService>();
 builder.Services.AddScoped<Pako.Api.Services.PosService>();
 builder.Services.AddScoped<Pako.Api.Services.InvoiceDocumentService>();
-// ATK SEF fiscalization client (AI 01/2026).
+// ATK SEF fiscalization client (AI 01/2026). Production (hosted) refuses to start without a real
+// ATK endpoint, application id and fiscal key; docs/ATK_CERTIFICATION_AUDIT.md "Security".
+var strictFiscalConfig = builder.Environment.IsProduction() && !desktop.Enabled;
+var atkOptions = Pako.Api.Services.Fiscal.AtkOptions.From(builder.Configuration, strictFiscalConfig);
+var fiscalKeyProtector = Pako.Api.Services.Fiscal.FiscalKeyProtector.From(builder.Configuration, allowDevFallback: !builder.Environment.IsProduction());
+if (strictFiscalConfig && !fiscalKeyProtector.HasKey)
+{
+    throw new InvalidOperationException("PAKO_FISCAL_KEY is required in Production: a base64-encoded 32-byte key that encrypts the fiscal private keys at rest.");
+}
+builder.Services.AddSingleton(atkOptions);
+builder.Services.AddSingleton<Pako.Api.Services.Fiscal.IFiscalKeyProtector>(fiscalKeyProtector);
 builder.Services.AddHttpClient<Pako.Fiscal.Xk.AtkFiscalClient>(client =>
 {
-    var url = builder.Configuration["ATK_BASE_URL"] ?? "https://fiskalizimi-test.atk-ks.org";
-    if (!url.EndsWith('/')) url += "/";
-    client.BaseAddress = new Uri(url);
+    client.BaseAddress = atkOptions.BaseUrl;
     client.Timeout = TimeSpan.FromSeconds(10);
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    SslOptions = new System.Net.Security.SslClientAuthenticationOptions
+    {
+        EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13,
+    },
 });
 builder.Services.AddScoped<Pako.Api.Services.PosReportService>();
 builder.Services.AddScoped<Pako.Api.Services.TabService>();
@@ -264,6 +279,10 @@ using (var scope = app.Services.CreateScope())
         }
     }
     db.Database.Migrate();
+    if (fiscalKeyProtector.HasKey)
+    {
+        await Pako.Api.Services.Fiscal.FiscalKeyMigration.RunAsync(db, fiscalKeyProtector, app.Logger);
+    }
     // The first administrator, once per database (docs/PLATFORM_ADMIN.md "First run").
     await scope.ServiceProvider.GetRequiredService<PlatformBootstrap>().RunAsync();
 }

@@ -8,6 +8,7 @@ using Microsoft.Extensions.Localization;
 using Pako.Api.Authorization;
 using Pako.Api.Contracts;
 using Pako.Api.Services;
+using Pako.Api.Services.Fiscal;
 using Pako.Domain.Companies;
 using Pako.Domain.Hr;
 using Pako.Domain.Pos;
@@ -179,9 +180,11 @@ public class PosController : ControllerBase
         {
             var (key, _, notAfter, thumbprint) = FiscalPki.ReadCertificate(request.CertificatePem);
             key.Dispose();
+            if (register.CertificatePem is not null && register.CertificateThumbprint != thumbprint) ArchiveCertificate(register);
             register.CertificatePem = request.CertificatePem.Trim();
             register.CertificateThumbprint = thumbprint;
             register.CertificateNotAfter = notAfter;
+            StageFiscalEvent(register, "CertificateSaved", $"thumbprint={thumbprint}; notAfter={notAfter:O}");
         }
         catch (Exception ex) when (ex is FiscalCouponException or System.Security.Cryptography.CryptographicException or ArgumentException)
         {
@@ -194,7 +197,7 @@ public class PosController : ControllerBase
     // ATK onboarding step 1: verify the business and get a verification code.
     [HttpPost("registers/{registerId:guid}/atk-verify", Name = "AtkVerifyRegister")]
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
-    public async Task<ActionResult<Contracts.AtkVerifyResponse>> AtkVerify(Guid companyId, Guid registerId, [FromServices] AtkFiscalClient atk, [FromServices] IConfiguration config)
+    public async Task<ActionResult<Contracts.AtkVerifyResponse>> AtkVerify(Guid companyId, Guid registerId, [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions)
     {
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
@@ -208,25 +211,18 @@ public class PosController : ControllerBase
         if (string.IsNullOrWhiteSpace(register.FiscalizationNumber)) return BadRequest(_localizer["PosFiscalizationNumberMissing"].Value);
         if (store.FiscalBranchNumber <= 0) return BadRequest(_localizer["PosBranchNumberInvalid"].Value);
 
-        var applicationId = ulong.TryParse(config["ATK_APPLICATION_ID"], out var appId) ? appId : 1UL;
-        var debug = new
-        {
-            url = $"ca/verify/{nui}",
-            body = new { fiscalization_no = register.FiscalizationNumber, pos_id = (ulong)register.FiscalPosNumber, branch_id = (ulong)store.FiscalBranchNumber, application_id = applicationId },
-            nui, applicationId,
-        };
         try
         {
-            var result = await atk.VerifyAsync(nui, register.FiscalizationNumber, (ulong)register.FiscalPosNumber, (ulong)store.FiscalBranchNumber, applicationId);
+            var result = await atk.VerifyAsync(nui, register.FiscalizationNumber, (ulong)register.FiscalPosNumber, (ulong)store.FiscalBranchNumber, atkOptions.ApplicationId);
             return Ok(new Contracts.AtkVerifyResponse(result.BusinessName, result.VerificationCode));
         }
         catch (AtkRejectedException ex)
         {
-            return BadRequest(new { error = ex.Error, debug });
+            return BadRequest(new { error = ex.Error });
         }
         catch (AtkUnavailableException ex)
         {
-            return StatusCode(502, new { error = ex.Message, debug });
+            return StatusCode(502, new { error = ex.Message });
         }
     }
 
@@ -234,7 +230,7 @@ public class PosController : ControllerBase
     [HttpPost("registers/{registerId:guid}/atk-onboard", Name = "AtkOnboardRegister")]
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<AtkOnboardResponse>> AtkOnboard(Guid companyId, Guid registerId, [FromBody] AtkOnboardRequest request,
-        [FromServices] AtkFiscalClient atk, [FromServices] IConfiguration config)
+        [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector)
     {
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
@@ -246,7 +242,13 @@ public class PosController : ControllerBase
         var nui = PosService.BusinessIdOf(company);
         if (nui == 0) return BadRequest(_localizer["PosNuiMissing"].Value);
 
-        var applicationId = ulong.TryParse(config["ATK_APPLICATION_ID"], out var appId) ? appId : 1UL;
+        var applicationId = atkOptions.ApplicationId;
+
+        if (register.CertificatePem is not null
+            && await _db.FiscalDocuments.AnyAsync(d => d.RegisterId == registerId && (d.AtkStatus == AtkStatus.Pending || d.AtkStatus == AtkStatus.Rejected)))
+        {
+            return BadRequest(_localizer["PosReonboardPendingCoupons"].Value);
+        }
 
         // Generate ECDSA P-256 key and CSR.
         using var key = FiscalPki.GenerateKey();
@@ -261,12 +263,22 @@ public class PosController : ControllerBase
             // Store the certificate (public part).
             var (pubKey, _, notAfter, thumbprint) = FiscalPki.ReadCertificate(signedCert.SignedCertificate);
             pubKey.Dispose();
+            string protectedKey;
+            try
+            {
+                protectedKey = keyProtector.Protect(key.ExportECPrivateKeyPem(), register.Id);
+            }
+            catch (FiscalKeyNotConfiguredException)
+            {
+                return StatusCode(503, _localizer["PosFiscalKeyUnavailable"].Value);
+            }
+
+            if (register.CertificatePem is not null) ArchiveCertificate(register);
             register.CertificatePem = signedCert.SignedCertificate.Trim();
             register.CertificateThumbprint = thumbprint;
             register.CertificateNotAfter = notAfter;
-
-            // Store the private key (encrypted). In a cloud setup, the key lives server-side.
-            register.EncryptedPrivateKeyPem = key.ExportECPrivateKeyPem();
+            register.EncryptedPrivateKeyPem = protectedKey;
+            StageFiscalEvent(register, "AtkOnboarded", $"thumbprint={thumbprint}; notAfter={notAfter:O}");
 
             await _db.SaveChangesAsync();
             return Ok(new AtkOnboardResponse(notAfter, thumbprint));
@@ -289,11 +301,27 @@ public class PosController : ControllerBase
         var doc = await _db.FiscalDocuments.FirstOrDefaultAsync(d => d.OrderId == orderId && d.CompanyId == companyId);
         if (doc is null) return NotFound();
         if (doc.AtkStatus is AtkStatus.Accepted or AtkStatus.NotSent) return BadRequest("Coupon already accepted or not applicable.");
+        var previous = doc.AtkStatus;
         doc.AtkStatus = AtkStatus.Pending;
         await _pos.TrySendToAtkAsync(doc);
+        AuditController.Stage(_db, companyId, "FiscalDocument", doc.Id.ToString(), "AtkRetry", CurrentUserId.ToString(),
+            $"couponId={doc.CouponId}; from={previous}; to={doc.AtkStatus}");
         await _db.SaveChangesAsync();
         return Ok(new AtkRetryResponse((int)doc.AtkStatus, doc.AtkTransactionNo, doc.AtkError));
     }
+
+    private void ArchiveCertificate(PosRegister register)
+    {
+        _db.PosRegisterCertificateHistory.Add(new PosRegisterCertificateHistory
+        {
+            Id = Guid.NewGuid(), CompanyId = register.CompanyId, RegisterId = register.Id, CertificatePem = register.CertificatePem!,
+            CertificateThumbprint = register.CertificateThumbprint, CertificateNotAfter = register.CertificateNotAfter,
+            ReplacedAt = DateTime.UtcNow, ReplacedByUserId = CurrentUserId,
+        });
+    }
+
+    private void StageFiscalEvent(PosRegister register, string action, string changes) =>
+        AuditController.Stage(_db, register.CompanyId, "PosRegister", register.Id.ToString(), action, CurrentUserId.ToString(), changes);
 
     private async Task<string?> ValidateRegisterAsync(Guid companyId, Guid? id, SaveRegisterRequest r)
     {

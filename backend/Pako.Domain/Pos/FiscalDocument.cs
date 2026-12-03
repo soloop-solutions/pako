@@ -22,6 +22,7 @@ public enum AtkStatus
     Rejected,
 }
 
+[Pako.Domain.Shared.Audited]
 public class FiscalDocument
 {
     public Guid Id { get; set; }
@@ -38,8 +39,11 @@ public class FiscalDocument
     public string VerificationNo { get; set; } = string.Empty;
     public DateTime IssuedAt { get; set; }
     // Base64 Protobuf PosCoupon and its signature, and the QR string (citizen coupon | signature).
+    [Pako.Domain.Shared.AuditIgnore]
     public string PosCouponDetails { get; set; } = string.Empty;
+    [Pako.Domain.Shared.AuditIgnore]
     public string Signature { get; set; } = string.Empty;
+    [Pako.Domain.Shared.AuditIgnore]
     public string QrCode { get; set; } = string.Empty;
     public AtkStatus AtkStatus { get; set; }
     public ulong? AtkTransactionNo { get; set; }

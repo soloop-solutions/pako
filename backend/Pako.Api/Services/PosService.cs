@@ -9,6 +9,7 @@ using Pako.Domain.Ledger;
 using Pako.Domain.Pos;
 using Pako.Domain.Tax;
 using Pako.Fiscal.Xk;
+using Pako.Api.Services.Fiscal;
 using Pako.Fiscal.Xk.Atk;
 using Pako.Infrastructure;
 
@@ -24,6 +25,9 @@ public class PosService
     public const decimal CashLimitB2C = 2000m;
     // AI 01/2026 Art. 44: an offline coupon must reach ATK within 48 hours.
     public static readonly TimeSpan OfflineDeadline = TimeSpan.FromHours(48);
+    // AI 01/2026 Art. 26(5): sale time comes from the server's clock, not the till's.
+    public static readonly TimeSpan SaleTimeFutureSkew = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan SaleTimeMaxAge = OfflineDeadline + TimeSpan.FromMinutes(5);
 
     private readonly PakoDbContext _db;
     private readonly StockService _stock;
@@ -32,17 +36,28 @@ public class PosService
     private readonly ILogger<PosService> _logger;
     private readonly ulong _atkApplicationId;
     private readonly SignatureEncoding _signatureEncoding;
+    private readonly IFiscalKeyProtector _keys;
+    private readonly TimeProvider _clock;
 
-    public PosService(PakoDbContext db, StockService stock, IStringLocalizer<ErrorMessages> localizer, AtkFiscalClient atk, ILogger<PosService> logger, IConfiguration config)
+    public PosService(PakoDbContext db, StockService stock, IStringLocalizer<ErrorMessages> localizer, AtkFiscalClient atk, ILogger<PosService> logger, AtkOptions atkOptions,
+        IFiscalKeyProtector keys, TimeProvider? clock = null)
     {
         _db = db;
         _stock = stock;
         _localizer = localizer;
         _atk = atk;
         _logger = logger;
-        _atkApplicationId = ulong.TryParse(config["ATK_APPLICATION_ID"], out var id) ? id : 1UL;
-        _signatureEncoding = string.Equals(config["ATK_SIGNATURE_ENCODING"], "P1363", StringComparison.OrdinalIgnoreCase)
-            ? SignatureEncoding.IeeeP1363 : SignatureEncoding.Der;
+        _atkApplicationId = atkOptions.ApplicationId;
+        _signatureEncoding = atkOptions.SignatureEncoding;
+        _keys = keys;
+        _clock = clock ?? TimeProvider.System;
+    }
+
+    private void EnsureSaleTimeWithinBounds(DateTime at, string errorKey)
+    {
+        var now = _clock.GetUtcNow().UtcDateTime;
+        var utc = DateTime.SpecifyKind(at, DateTimeKind.Utc);
+        if (utc > now + SaleTimeFutureSkew || utc < now - SaleTimeMaxAge) throw Fail(errorKey);
     }
 
     // Kosovo's clock (CET/CEST): the business day and the coupon's daily number follow it, not UTC.
@@ -178,6 +193,7 @@ public class PosService
             return new SubmitResult(existing, doc, true);
         }
 
+        EnsureSaleTimeWithinBounds(request.OrderedAt, "PosOrderTimeInvalid");
         if (session.RegisterId != register.Id) throw Fail("PosSessionNotOpen");
         // An order rung up offline before the till was retired still has to be recorded.
         if ((!register.IsActive || !store.IsActive) && !request.CreatedOffline) throw Fail("PosRegisterInactive");
@@ -1129,7 +1145,20 @@ public class PosService
                 originalDoc?.CouponId, type, methods, null, _atkApplicationId, itemCategories);
             var built = CouponBuilder.Build(request);
             using var key = ECDsa.Create();
-            key.ImportFromPem(register.EncryptedPrivateKeyPem);
+            string pem;
+            try
+            {
+                pem = _keys.Unprotect(register.EncryptedPrivateKeyPem, register.Id);
+            }
+            catch (FiscalKeyNotConfiguredException)
+            {
+                throw Fail("PosFiscalKeyUnavailable");
+            }
+            catch (FiscalKeyUnreadableException)
+            {
+                throw Fail("PosFiscalKeyUnavailable");
+            }
+            key.ImportFromPem(pem);
             using var signer = new CouponSigner(key, _signatureEncoding);
             var signed = signer.SignPosCoupon(built.Pos);
             var serverDoc = new FiscalDocument
@@ -1148,6 +1177,7 @@ public class PosService
         // The till signed the coupon; check the signature with the certificate ATK issued for it, and
         // that the coupon says exactly what the server computes for this order.
         var issuedAt = DateTime.SpecifyKind(fiscal.IssuedAt, DateTimeKind.Utc);
+        EnsureSaleTimeWithinBounds(issuedAt, "PosFiscalIssuedAtInvalid");
         var (publicKey, notBefore, notAfter, _) = FiscalPki.ReadCertificate(register.CertificatePem);
         using (publicKey)
         {

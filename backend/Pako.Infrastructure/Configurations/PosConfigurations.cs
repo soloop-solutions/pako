@@ -51,6 +51,20 @@ public class PosRegisterConfiguration : IEntityTypeConfiguration<PosRegister>
     }
 }
 
+public class PosRegisterCertificateHistoryConfiguration : IEntityTypeConfiguration<PosRegisterCertificateHistory>
+{
+    public void Configure(EntityTypeBuilder<PosRegisterCertificateHistory> builder)
+    {
+        builder.ToTable("pos_register_certificate_history");
+        builder.HasKey(h => h.Id);
+        builder.Property(h => h.CertificatePem).IsRequired();
+        builder.Property(h => h.CertificateThumbprint).HasMaxLength(64);
+        builder.HasIndex(h => new { h.CompanyId, h.RegisterId, h.ReplacedAt });
+        builder.HasOne<PosRegister>().WithMany().HasForeignKey(h => h.RegisterId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Company>().WithMany().HasForeignKey(h => h.CompanyId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public class PosSessionConfiguration : IEntityTypeConfiguration<PosSession>
 {
     public void Configure(EntityTypeBuilder<PosSession> builder)
