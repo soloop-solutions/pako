@@ -23,7 +23,7 @@ namespace Pako.Tests;
 
 // docs/POS_PLAN.md P1 on real Postgres through the real controller: a till sells, returns and
 // closes its session into one journal entry, with fiscal coupons in training and SEF modes.
-public class PosTests : IAsyncLifetime
+public partial class PosTests : IAsyncLifetime
 {
     private static readonly TaxComputationService Tax = new();
     private readonly List<PakoDbContext> _contexts = new();
@@ -46,6 +46,7 @@ public class PosTests : IAsyncLifetime
         public required Guid Cash { get; init; }
         public required Guid Card { get; init; }
         public required Guid Warehouse { get; init; }
+        public TimeProvider? Clock { get; set; }
         public Guid Account(string code) => Db.Accounts.AsNoTracking().Single(a => a.CompanyId == Id && a.Code == code).Id;
     }
 
@@ -112,9 +113,19 @@ public class PosTests : IAsyncLifetime
             throw new HttpRequestException("ATK is offline in tests");
     }
 
+    private static readonly Pako.Api.Services.Fiscal.FiscalKeyProtector Keys = Pako.Api.Services.Fiscal.FiscalKeyProtector.From(
+        new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), allowDevFallback: true);
+
+    private static readonly DateTime TillNow = new(2026, 10, 31, 12, 0, 0, DateTimeKind.Utc);
+
+    private sealed class FixedClock(DateTime utc) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(utc, TimeSpan.Zero);
+    }
+
     private static PosController Pos(Co c) =>
         As(new PosController(c.Db, new PosService(c.Db, new StockService(c.Db, new NullStringLocalizer<ErrorMessages>()), new NullStringLocalizer<ErrorMessages>(),
-            new AtkFiscalClient(new HttpClient(new OfflineAtk()) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }), NullLogger<PosService>.Instance, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
+            new AtkFiscalClient(new HttpClient(new OfflineAtk()) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }), NullLogger<PosService>.Instance, new Pako.Api.Services.Fiscal.AtkOptions(), Keys, c.Clock ?? new FixedClock(TillNow)),
             new PriceListService(c.Db, new StockService(c.Db, new NullStringLocalizer<ErrorMessages>()), new NumberSeriesService(c.Db), new NullStringLocalizer<ErrorMessages>()),
             new NullStringLocalizer<ErrorMessages>(), CompanyAccessContext.Unrestricted(), Operators(c)), c.UserId);
 
@@ -206,7 +217,7 @@ public class PosTests : IAsyncLifetime
         Assert.Equal((236m, FiscalDocumentType.Training), (ret.Total, ret.Fiscal!.Type));
         Assert.Equal(sale.Fiscal.CouponId, ret.Fiscal.ReferenceCouponId);
         // More than what's left can't be returned.
-        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return, DateTime.UtcNow,
+        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return, TillNow,
             new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 2m, 236m, null, OriginalLineId: original.Lines[0].Id) },
             new List<PosPaymentRequest> { new(c.Cash, 472m) }, OriginalOrderId: original.Id, Reason: "x")));
 
@@ -319,7 +330,7 @@ public class PosTests : IAsyncLifetime
         Assert.Equal("E", Assert.Single(quote.Taxes).TaxLetter);
 
         var sale = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id,
-            PosOrderKind.Sale, DateTime.UtcNow, basket, new List<PosPaymentRequest> { new(c.Cash, 698m, 700m) }))!).Value!;
+            PosOrderKind.Sale, TillNow, basket, new List<PosPaymentRequest> { new(c.Cash, 698m, 700m) }))!).Value!;
         Assert.Equal((698m, 2m), (sale.Total, sale.Change));
         var tax = Assert.Single(sale.Taxes);
         Assert.Equal(("E", 698m, 591.53m, 106.47m), (tax.TaxLetter, tax.Gross, tax.Net, tax.Tax));
@@ -331,7 +342,7 @@ public class PosTests : IAsyncLifetime
 
         // Cancelling the whole coupon: no lines sent, the server takes them all back.
         var cancel = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id,
-            PosOrderKind.Cancel, DateTime.UtcNow, new List<PosOrderLineRequest>(), new List<PosPaymentRequest> { new(c.Cash, 698m) },
+            PosOrderKind.Cancel, TillNow, new List<PosOrderLineRequest>(), new List<PosPaymentRequest> { new(c.Cash, 698m) },
             OriginalOrderId: sale.Id, Reason: "Gabim"))!).Value!;
         Assert.Equal((698m, PosOrderKind.Cancel, sale.Fiscal!.CouponId), (cancel.Total, cancel.Kind, cancel.Fiscal!.ReferenceCouponId!.Value));
         Assert.Equal(PosOrderState.Cancelled, (await c.Db.PosOrders.AsNoTracking().SingleAsync(o => o.Id == sale.Id)).State);
@@ -352,18 +363,18 @@ public class PosTests : IAsyncLifetime
             new(c.Laptop, "Laptop", 1m, 236m, null, OriginalLineId: sale.Lines[0].Id),
             new(c.Laptop, "Laptop", 1m, 236m, null, OriginalLineId: sale.Lines[0].Id),
         };
-        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return, DateTime.UtcNow,
+        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return, TillNow,
             twice, new List<PosPaymentRequest> { new(c.Cash, 472m) }, OriginalOrderId: sale.Id, Reason: "x")));
 
         // A purchase VAT code (B18) would post sales VAT as deductible input VAT.
         var b18 = (await c.Db.TaxDefinitions.AsNoTracking().SingleAsync(t => t.CompanyId == c.Id && t.Code == "B18")).Id;
-        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 1m, 236m, b18) }, new List<PosPaymentRequest> { new(c.Cash, 236m) })));
 
         // A discount larger than the line is a clear refusal, in the quote and the order alike.
         var oversized = new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 1m, 236m, null, DiscountAmount: 300m) };
         Assert.IsType<BadRequestObjectResult>((await Pos(c).Quote(c.Id, register.Id, new PosQuoteRequest(oversized))).Result);
-        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             oversized, new List<PosPaymentRequest> { new(c.Cash, 1m) })));
 
         // The same tender counted twice at the close.
@@ -454,7 +465,7 @@ public class PosTests : IAsyncLifetime
         var (_, register) = await SetupAsync(c);
         var session = await OpenAsync(c, register.Id);
         Assert.IsType<BadRequestObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) })));
-        var confirmed = new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        var confirmed = new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 1m, 236m, null, AgeVerified: true) }, new List<PosPaymentRequest> { new(c.Cash, 236m) });
         Assert.IsAssignableFrom<ObjectResult>(await Submit(c, confirmed));
         Assert.True(await c.Db.PosOrderLines.AnyAsync(l => l.ItemId == c.Laptop && l.AgeVerified));
@@ -503,13 +514,13 @@ public class PosTests : IAsyncLifetime
             Assert.True(result.Value is PosOrderResponse, result.Value?.ToString());
             return (PosOrderResponse)result.Value!;
         }
-        var first = await Sale(new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow, laptop,
+        var first = await Sale(new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow, laptop,
             new List<PosPaymentRequest> { new(c.Cash, 207.40m) }, CouponCodes: new List<string> { "VERA5" }, LoyaltyCardNumber: "L-1"));
         Assert.Equal((207.40m, 207m, 207m), (first.Total, first.PointsEarned, first.PointsBalance!.Value));
         Assert.Equal(1, (await c.Db.PosPrograms.AsNoTracking().SingleAsync(p => p.Code == "VERA5")).Uses);
 
         // 100 points (1.00) off the laptop, and a 50 gift card sold on a new number.
-        var second = await Sale(new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        var second = await Sale(new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 1m, 236m, null), new(null, "Kartelë dhuratë", 1m, 50m, null, GiftCardNumber: "") },
             new List<PosPaymentRequest> { new(c.Cash, 261.40m) }, LoyaltyCardNumber: "L-1", RedeemPoints: 100m));
         var gift = Assert.Single(second.Cards!);
@@ -517,19 +528,19 @@ public class PosTests : IAsyncLifetime
         Assert.Equal((100m, 261m, 368m), (second.PointsRedeemed, second.PointsEarned, second.PointsBalance!.Value));
         Assert.Equal("A", second.Lines[1].TaxLetter);
         // A gift card sold can't come back.
-        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return, DateTime.UtcNow,
+        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return, TillNow,
             new List<PosOrderLineRequest> { new(null, "x", 1m, 50m, null, OriginalLineId: second.Lines[1].Id) },
             new List<PosPaymentRequest> { new(c.Cash, 50m) }, OriginalOrderId: second.Id, Reason: "x")));
 
         // Spend the card: 50 on it, the rest in cash; it can't go below zero.
-        var third = await Sale(new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow, laptop,
+        var third = await Sale(new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow, laptop,
             new List<PosPaymentRequest> { new(giftTender.Id, 50m, Reference: gift.Number), new(c.Cash, 162.40m) }));
         Assert.Equal(0m, Assert.Single(third.Cards!).Balance);
-        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow, laptop,
+        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow, laptop,
             new List<PosPaymentRequest> { new(giftTender.Id, 10m, Reference: gift.Number), new(c.Cash, 202.40m) })));
 
         // The laptop comes back as store credit on a new card.
-        var refund = await Sale(new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return, DateTime.UtcNow,
+        var refund = await Sale(new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return, TillNow,
             new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 1m, 236m, null, OriginalLineId: third.Lines[0].Id) },
             new List<PosPaymentRequest> { new(giftTender.Id, 212.40m) }, OriginalOrderId: third.Id, Reason: "Ndërroi mendje"));
         var credit = Assert.Single(refund.Cards!);
@@ -560,7 +571,7 @@ public class PosTests : IAsyncLifetime
         var (_, register) = await SetupAsync(c);
         var session = await OpenAsync(c, register.Id);
         Assert.IsType<BadRequestObjectResult>(await Submit(c, Sale(c, session.Id, 2m, new List<PosPaymentRequest> { new(c.Cash, 472m) })));
-        var withDeposit = new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        var withDeposit = new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 2m, 236m, null), new(bottle.Id, "Kthim shishe", 2m, 0.10m, null) },
             new List<PosPaymentRequest> { new(c.Cash, 472.20m) });
         Assert.IsAssignableFrom<ObjectResult>(await Submit(c, withDeposit));
@@ -600,7 +611,7 @@ public class PosTests : IAsyncLifetime
         Assert.DoesNotContain(catalog, i => i.Id == shirt.Id);
         Assert.Equal(4, catalog.Count(i => i.VariantOfItemId == shirt.Id && i.VariantLabel != null));
         var session = await OpenAsync(c, register.Id);
-        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             new List<PosOrderLineRequest> { new(shirt.Id, "Këmishë", 1m, 25m, null) }, new List<PosPaymentRequest> { new(c.Cash, 25m) })));
     }
 
@@ -626,7 +637,7 @@ public class PosTests : IAsyncLifetime
         var found = Assert.Single((List<SerialLookupResponse>)Assert.IsType<OkObjectResult>((await Pos(c).Serial(c.Id, "IMEI-1")).Result).Value!);
         Assert.Equal((ItemSerialStatus.Sold, new DateOnly(2028, 10, 31), true, sale.Number), (found.Status, found.WarrantyUntil!.Value, found.UnderWarranty, found.OrderNumber));
 
-        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return, DateTime.UtcNow,
+        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return, TillNow,
             new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 1m, 236m, null, OriginalLineId: sale.Lines[0].Id) },
             new List<PosPaymentRequest> { new(c.Cash, 236m) }, OriginalOrderId: sale.Id, Reason: "Defekt")));
         found = Assert.Single((List<SerialLookupResponse>)Assert.IsType<OkObjectResult>((await Pos(c).Serial(c.Id, "IMEI-1")).Result).Value!);
@@ -686,7 +697,7 @@ public class PosTests : IAsyncLifetime
         Assert.Equal(("CO-00001", 230m, 230m), (order.Number, order.Total, order.Remaining));
 
         // A 100 deposit at the till loads the order's deposit card.
-        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             new List<PosOrderLineRequest> { new(null, "Depozitë CO-00001", 1m, 100m, null, GiftCardNumber: order.DepositCardNumber) },
             new List<PosPaymentRequest> { new(c.Cash, 100m) })));
         order = (CustomerOrderResponse)Assert.IsType<OkObjectResult>((await orders.Get(c.Id, order.Id)).Result).Value!;
@@ -694,7 +705,7 @@ public class PosTests : IAsyncLifetime
 
         // Collected: the laptop at the agreed price, the deposit spent, the rest in cash.
         var collect = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale,
-            DateTime.UtcNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 1m, 230m, null) },
+            TillNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 1m, 230m, null) },
             new List<PosPaymentRequest> { new(giftTender.Id, 100m, Reference: order.DepositCardNumber), new(c.Cash, 130m) }, CustomerOrderId: order.Id))!).Value!;
         Assert.Equal(c.Customer, collect.CustomerId);
         order = (CustomerOrderResponse)Assert.IsType<OkObjectResult>((await orders.Get(c.Id, order.Id)).Result).Value!;
@@ -704,7 +715,7 @@ public class PosTests : IAsyncLifetime
         var second = (CustomerOrderResponse)Assert.IsAssignableFrom<ObjectResult>((await orders.Create(c.Id, new SaveCustomerOrderRequest(store.Id,
             CustomerOrderKind.Layaway, c.Customer, new List<SaveCustomerOrderLineRequest> { new(c.Laptop, 1m) }))).Result).Value!;
         Assert.Equal(236m, second.Total);
-        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             new List<PosOrderLineRequest> { new(null, "Depozitë", 1m, 50m, null, GiftCardNumber: second.DepositCardNumber) },
             new List<PosPaymentRequest> { new(c.Cash, 50m) })));
         Assert.IsType<BadRequestObjectResult>((await orders.Cancel(c.Id, second.Id, new CancelCustomerOrderRequest("Ndërroi mendje"))).Result);
@@ -838,7 +849,7 @@ public class PosTests : IAsyncLifetime
         Assert.Equal(21.5m, split.Parts.Sum(p => p.Total));
         foreach (var part in split.Parts)
         {
-            var order = new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+            var order = new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
                 part.Lines.Select(l => new PosOrderLineRequest(null, "", l.Quantity, 0m, null, TabLineId: l.TabLineId)).ToList(),
                 new List<PosPaymentRequest> { new(c.Cash, part.Total) }, TabId: tab.Id);
             var paid = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, order)!).Value!;
@@ -847,7 +858,7 @@ public class PosTests : IAsyncLifetime
         tab = Ok(await TabsApi(c).Get(c.Id, tab.Id));
         Assert.Equal((TabState.Closed, 0m, 21.5m), (tab.State, tab.Due, tab.Paid));
         // Nothing more can be paid on it.
-        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             new List<PosOrderLineRequest> { new(null, "", 1m, 0m, null, TabLineId: tab.Lines[0].Id) }, new List<PosPaymentRequest> { new(c.Cash, 6.5m) }, TabId: tab.Id)));
 
         var closed = (await Pos(c).CloseSession(c.Id, session.Id, new CloseSessionRequest(new List<CountedTenderRequest>()))).Result;
@@ -1217,6 +1228,7 @@ public class PosTests : IAsyncLifetime
     public async Task Appointments_BookCheckOut_AndCountTowardsCommission()
     {
         var c = await SeedAsync();
+        c.Clock = TimeProvider.System;
         var (store, register) = await SetupAsync(c);
         var deposits = new PaymentMethod { Id = Guid.NewGuid(), CompanyId = c.Id, Name = "Depozita", Kind = PaymentMethodKind.GiftCard, LedgerAccountId = c.Account("240300") };
         c.Db.PaymentMethods.Add(deposits);
@@ -1269,6 +1281,7 @@ public class PosTests : IAsyncLifetime
     public async Task Packages_AndMemberships()
     {
         var c = await SeedAsync();
+        c.Clock = TimeProvider.System;
         var (_, register) = await SetupAsync(c);
         var prepaid = new PaymentMethod { Id = Guid.NewGuid(), CompanyId = c.Id, Name = "Parapagim", Kind = PaymentMethodKind.GiftCard, LedgerAccountId = c.Account("240300") };
         c.Db.PaymentMethods.Add(prepaid);
@@ -1342,7 +1355,7 @@ public class PosTests : IAsyncLifetime
         Assert.True(await c.Db.Notifications.AnyAsync(n => n.Template == "RepairStatus" && n.RecipientEmail == "besnik@example.com"));
 
         var session = await OpenAsync(c, register.Id);
-        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             new List<PosOrderLineRequest> { new(labour.Id, "Punë servisi", 1.5m, 20m, null) }, new List<PosPaymentRequest> { new(c.Cash, 30m) }, RepairTicketId: ticket.Id)));
         Assert.Equal(RepairState.Collected, Ok(await ServicesApi(c).Repair(c.Id, ticket.Id)).State);
         Assert.IsType<BadRequestObjectResult>((await ServicesApi(c).SetRepairState(c.Id, ticket.Id, new RepairStateRequest(RepairState.Ready))).Result);
@@ -1434,7 +1447,7 @@ public class PosTests : IAsyncLifetime
         folio = Ok(await HotelApi(c).PrepareCheckOut(c.Id, booking.Id));
         Assert.Equal(126m, folio.Due);
         var session = await OpenAsync(c, register.Id);
-        var paid = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        var paid = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             folio.Lines.Where(l => l.Remaining > 0).Select(l => new PosOrderLineRequest(null, "", l.Remaining, 0m, null, TabLineId: l.Id)).ToList(),
             new List<PosPaymentRequest> { new(c.Card, 126m) }, TabId: folio.Id))!).Value!;
         Assert.Contains(paid.Taxes, t => t.TaxLetter == "A" && t.Gross == 4m);
@@ -1477,13 +1490,13 @@ public class PosTests : IAsyncLifetime
 
         wedding = Ok(await HotelApi(c).EventDepositCard(c.Id, wedding.Id));
         var session = await OpenAsync(c, register.Id);
-        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             new List<PosOrderLineRequest> { new(null, "Kapar", 1m, 1000m, null, GiftCardNumber: wedding.DepositCardNumber) }, new List<PosPaymentRequest> { new(c.Card, 1000m) })));
         var bill = Ok(await HotelApi(c).FinalGuests(c.Id, wedding.Id, new FinalGuestsRequest(220)));
         Assert.Equal(5280m, bill.Due);
         Assert.IsType<BadRequestObjectResult>((await HotelApi(c).EventState(c.Id, wedding.Id, new EventBookingStateRequest(EventBookingState.Completed))).Result);
         var deposits = await c.Db.PaymentMethods.AsNoTracking().SingleAsync(m => m.CompanyId == c.Id && m.Kind == PaymentMethodKind.GiftCard);
-        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             bill.Lines.Select(l => new PosOrderLineRequest(null, "", l.Remaining, 0m, null, TabLineId: l.Id)).ToList(),
             new List<PosPaymentRequest> { new(deposits.Id, 1000m, Reference: wedding.DepositCardNumber), new(c.Card, 4280m) }, TabId: bill.Id)));
         Assert.Equal(EventBookingState.Completed, Ok(await HotelApi(c).EventState(c.Id, wedding.Id, new EventBookingStateRequest(EventBookingState.Completed))).State);
@@ -1502,7 +1515,7 @@ public class PosTests : IAsyncLifetime
         var concert = Ok(await HotelApi(c).CreateTicketedEvent(c.Id, new SaveTicketedEventRequest(store.Id, "Koncert", DateTime.UtcNow.AddDays(10), 2,
             new List<SaveEventTicketTypeRequest> { new(ticketItem.Id) })));
         var session = await OpenAsync(c, register.Id);
-        PosOrderRequest Sell(decimal qty) => new(Guid.NewGuid(), session.Id, PosOrderKind.Sale, DateTime.UtcNow,
+        PosOrderRequest Sell(decimal qty) => new(Guid.NewGuid(), session.Id, PosOrderKind.Sale, TillNow,
             new List<PosOrderLineRequest> { new(ticketItem.Id, "Biletë", qty, 15m, null) }, new List<PosPaymentRequest> { new(c.Cash, 15m * qty) });
         var sale = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, Sell(2m))!).Value!;
         Assert.Equal(2, sale.Tickets!.Count);
@@ -1513,10 +1526,10 @@ public class PosTests : IAsyncLifetime
         Assert.Equal("Valid", Ok(await HotelApi(c).Scan(c.Id, concert.Id, new ScanTicketRequest(code))).Result);
         Assert.Equal("AlreadyUsed", Ok(await HotelApi(c).Scan(c.Id, concert.Id, new ScanTicketRequest(code))).Result);
         Assert.Equal("Invalid", Ok(await HotelApi(c).Scan(c.Id, concert.Id, new ScanTicketRequest("NOPE"))).Result);
-        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Cancel, DateTime.UtcNow,
+        Assert.IsType<BadRequestObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Cancel, TillNow,
             new List<PosOrderLineRequest>(), new List<PosPaymentRequest> { new(c.Cash, 30m) }, OriginalOrderId: sale.Id, Reason: "x")));
         // Returning the unused one voids it.
-        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return, DateTime.UtcNow,
+        Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return, TillNow,
             new List<PosOrderLineRequest> { new(ticketItem.Id, "Biletë", 1m, 15m, null, OriginalLineId: sale.Lines[0].Id) },
             new List<PosPaymentRequest> { new(c.Cash, 15m) }, OriginalOrderId: sale.Id, Reason: "Nuk vjen")));
         Assert.Equal("Invalid", Ok(await HotelApi(c).Scan(c.Id, concert.Id, new ScanTicketRequest(sale.Tickets[1].Code))).Result);

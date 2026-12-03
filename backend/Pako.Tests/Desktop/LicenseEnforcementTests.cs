@@ -46,6 +46,9 @@ public sealed class LicenseEnforcementTests : IAsyncLifetime
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Production");
+            b.UseSetting("PAKO_FISCAL_KEY", Convert.ToBase64String(new byte[32]));
+            b.UseSetting("ATK_APPLICATION_ID", "1");
+            b.UseSetting("ATK_BASE_URL", "https://fiskalizimi.atk-ks.org");
             b.UseSetting("ConnectionStrings:Default", _connectionString);
             b.UseSetting("Jwt:Key", new string('k', 48));
             b.UseSetting("Desktop:Enabled", "true");
