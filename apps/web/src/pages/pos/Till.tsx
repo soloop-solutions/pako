@@ -2277,6 +2277,7 @@ export function DoneDialog({ boot, order, onClose }: { boot: PosBootstrapRespons
   const intl = useIntl();
   const t = (id: string, values?: Record<string, string | number>) => intl.formatMessage({ id }, values);
   const ref = useRef<HTMLDivElement>(null);
+  const [printed, setPrinted] = useState(false);
   return (
     <FormDialog open onOpenChange={(open) => !open && onClose()} title={t("till.done")} size="sm">
       <div className="flex flex-col gap-3">
@@ -2301,10 +2302,11 @@ export function DoneDialog({ boot, order, onClose }: { boot: PosBootstrapRespons
             store={boot.store}
             register={boot.register}
             issuer={{ companyName: boot.companyName, fiscalNumber: boot.fiscalNumber, vatNumber: boot.vatNumber }}
+            isCopy={printed}
           />
         </div>
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => printCoupon(ref.current)}>
+          <Button variant="outline" onClick={() => { printCoupon(ref.current); setPrinted(true); }}>
             <Printer className="size-4" /> {t("till.print")}
           </Button>
           <Button autoFocus onClick={onClose}>{t("till.newSale")}</Button>

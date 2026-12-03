@@ -1682,6 +1682,8 @@ public class PosService
         var points = order.LoyaltyCardId is { } cardId
             ? await _db.LoyaltyCards.AsNoTracking().Where(c => c.Id == cardId).Select(c => (decimal?)c.Points).FirstOrDefaultAsync()
             : null;
+        var taxes = order.Lines.GroupBy(l => (l.TaxLetter, l.TaxRate)).OrderBy(g => g.Key.TaxLetter)
+            .Select(g => new ReportTaxRow(g.Key.TaxLetter, g.Key.TaxRate, g.Sum(l => l.Gross), g.Sum(l => l.Net), g.Sum(l => l.Tax))).ToList();
         return new PosOrderResponse(order.Id, order.ClientUuid, order.Number, order.Kind, order.State, order.OrderedAt, order.OperatorName, order.CustomerId,
             order.OriginalOrderId, order.Total, order.TotalTax, order.TotalDiscount,
             order.Lines.OrderBy(l => l.LineNo).Select(l => new PosOrderLineResponse(l.Id, l.LineNo, l.ItemId, l.Description, l.Unit, l.Quantity, l.UnitPrice,
@@ -1692,8 +1694,7 @@ public class PosService
             fiscal is null ? null : new FiscalDocumentResponse(fiscal.Type, fiscal.CouponId, fiscal.DailyNumber, fiscal.ReferenceCouponId, fiscal.VerificationNo,
                 fiscal.IssuedAt, fiscal.QrCode, fiscal.AtkStatus, fiscal.AtkTransactionNo, fiscal.AtkError, fiscal.SendBy),
             order.Payments.Where(p => p.Tendered != null).Sum(p => p.Tendered!.Value - p.Amount - p.Tip),
-            order.Lines.GroupBy(l => (l.TaxLetter, l.TaxRate)).OrderBy(g => g.Key.TaxLetter)
-                .Select(g => new ReportTaxRow(g.Key.TaxLetter, g.Key.TaxRate, g.Sum(l => l.Gross), g.Sum(l => l.Net), g.Sum(l => l.Tax))).ToList(),
+            taxes,
             order.RegisterId, cards, order.PointsEarned, order.PointsRedeemed, points,
             await (from t in _db.PosTickets.AsNoTracking()
                    join e in _db.PosTicketedEvents.AsNoTracking() on t.EventId equals e.Id
@@ -1701,7 +1702,7 @@ public class PosService
                    where t.OrderId == order.Id
                    orderby t.CreatedAt
                    select new TicketResponse(t.Code, e.Name, e.StartsAt, i.Name, t.State)).ToListAsync(),
-            OperatorCode: order.OperatorCode);
+            OperatorCode: order.OperatorCode, NetTotal: taxes.Sum(t => t.Net));
     }
 }
 
