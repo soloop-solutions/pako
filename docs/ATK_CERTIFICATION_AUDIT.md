@@ -372,3 +372,39 @@ certification documentation package which is ~20% complete.
 
 The critical path to certification is: **pass the 3 ATK tests -> fix any failures -> write the
 documentation package -> submit the application.**
+
+---
+
+## 18. Security (AI MF 01/2026 + amendment of 22.06.2026)
+
+Added on branch `feat/atk-security-hardening`. "Met" means enforced in code or in the database and covered
+by a test. Neni numbers below are the ones named in the security analysis; for the articles marked
+"to confirm" the requirement text was not re-read when this section was written, so the mapping is the
+implementation's own and needs checking against the regulation before it goes into the certification file.
+
+| Neni | Requirement (as analysed) | Implementation | Status |
+|------|---------------------------|----------------|--------|
+| 25.5.1 | Fiscal data is write-once | Trigger `trg_fiscal_documents_write_once` (migration `AtkSecurityHardening`) rejects UPDATE of Id, CompanyId, RegisterId, OrderId, Type, CouponId, DailyNumber, ReferenceCouponId, VerificationNo, IssuedAt, PosCouponDetails, Signature, QrCode, CreatedAt. Only AtkStatus, AtkTransactionNo, AtkError, SentAt, Attempts and SendBy change. Tests `FiscalDocument_UpdateOfSignedField_*`, `FiscalDocument_UpdateOfAtkStatusFields_IsAllowed_*` | Met |
+| 25.5.2 | Fiscal data cannot be deleted | Same trigger rejects every DELETE. Cancellations and returns are new coupons. Test `FiscalDocument_Delete_*`. The trigger does not stop `TRUNCATE`, `ALTER TABLE ... DISABLE TRIGGER` or a superuser; the application role must not own the table or be a superuser (deployment duty) | Met in code, depends on DB role separation |
+| 25.5.3 | Audit logs are encrypted and integrity-controlled | Integrity: `[Audited]` on `FiscalDocument` and `PosRegister` writes hash-chained `audit_entries` rows (append-only trigger, `audit/verify`); semantic events `AtkOnboarded`, `CertificateSaved`, `AtkRetry`. Signed payloads and the key column are excluded from audit rows. Encryption of the audit log itself is not done by the application | Integrity met; encryption at rest not met (rely on disk/volume encryption, not verified here) |
+| 24, 25.17 | to confirm | Not mapped in this change | To confirm |
+| 26.2 | HTTPS/TLS | ATK client uses `SocketsHttpHandler` with TLS 1.2 and 1.3 only, certificate validation untouched. Production refuses to start with an `ATK_BASE_URL` that is not https or that is ATK's test host. Inbound TLS is terminated by the reverse proxy and `UseHttpsRedirection` is on (hosted mode); the proxy configuration is outside this repo | Met for the ATK channel; inbound is deployment |
+| 26.3 - 26.4, 26.6 - 26.7 | to confirm | Not mapped in this change | To confirm |
+| 26.5 | Real, synchronized time | Sale time (`OrderedAt`) and a till-signed coupon's `IssuedAt` are checked against the server's UTC clock: at most 5 minutes ahead, at most 48 h + 5 min old (`PosService.SaleTimeFutureSkew`, `SaleTimeMaxAge`). The server clock itself is not verified against NTP by the application; the host must run time sync | Partly met |
+| 26.8, 26.9 | Fiscal data and code protected from unauthorized change | Data: item 25.5.1 trigger, audit trail, no key or signed payload in any API response. Private keys: AES-256-GCM at rest (`FiscalKeyProtector`, format `fk1.<keyId>.<nonce>.<ciphertext>.<tag>`, register id bound as AAD so a blob cannot be moved to another register), master key from `PAKO_FISCAL_KEY`. Code integrity (signed builds, protected branches, deploy access) is a process control, not implemented here | Data met; code protection not met |
+| 26.14 | to confirm | Not mapped in this change | To confirm |
+| 31.5 | Private key per instance | One ECDSA P-256 key per register, generated server-side at onboarding and never shown. Re-onboarding archives the previous certificate in `pos_register_certificate_history` (thumbprint, PEM, NotAfter, replaced-at, user) and discards the old key; it is refused while the register has Pending or Rejected coupons. The key lives on the server (cloud-hosted till), not on the till; whether ATK accepts that as "per instance" is the same open question as Art. 34 in section 4 | Met, with the open question |
+
+Fail-fast configuration (hosted Production only; the desktop edition is exempt and fails at use instead):
+
+- `PAKO_FISCAL_KEY`: base64, 32 bytes. Rotation: `PAKO_FISCAL_KEY_V1`, `PAKO_FISCAL_KEY_V2`, ... plus
+  `PAKO_FISCAL_KEY_ACTIVE=v2`; old blobs stay readable while their key is configured. Generate with
+  `openssl rand -base64 32`. Outside Production a clearly named development key (`dev`) is used when none is set.
+- `ATK_APPLICATION_ID` (positive number) and `ATK_BASE_URL` (https, not the test host).
+- Legacy plaintext keys are encrypted at startup by `FiscalKeyMigration` in one transaction, after a
+  round-trip check per key; a failure rolls everything back and stops startup. Logs counts only.
+- The `AtkVerify` error response no longer carries the `debug` object (URL, body, NUI, application id).
+
+Not done: removing `PAKO_FISCAL_KEY` loses every stored fiscal key (re-onboard each register); there is no
+automatic re-encryption job after a rotation (re-saving a key or a later one-shot is needed to move old
+blobs to the new key); audit-log encryption; code-signing and deploy controls.
