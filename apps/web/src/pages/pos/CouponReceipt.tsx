@@ -42,6 +42,8 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
     };
   }, [fiscal?.qrCode]);
 
+  const totalNet = (order.taxes ?? []).reduce((cents, tx) => cents + Math.round(tx.net * 100), 0) / 100;
+
   const title = order.kind === PosOrderKind.Return ? "coupon.type.return" : order.kind === PosOrderKind.Cancel ? "coupon.type.cancel" : "coupon.type.sale";
 
   return (
@@ -51,7 +53,7 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
       data-testid="coupon"
     >
       {training && <p className="mb-1 border border-black p-1 text-center font-bold">{t("coupon.training")}</p>}
-      {isCopy && <p className="mb-1 border border-black p-1 text-center font-bold">KOPJE E KUPONIT</p>}
+      {isCopy && <p className="mb-1 border border-black p-1 text-center font-bold">{t("coupon.copy")}</p>}
       {store.receiptHeader && <p className="whitespace-pre-line text-center">{store.receiptHeader}</p>}
       <p className="text-center font-bold">{issuer.companyName}</p>
       {issuer.fiscalNumber && <p className="text-center">{t("coupon.nui")}: {issuer.fiscalNumber}</p>}
@@ -95,6 +97,12 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
         <span>{t("coupon.total")}</span>
         <span>{money(order.total)} €</span>
       </div>
+      {(order.taxes?.length ?? 0) > 0 && (
+        <div className="flex justify-between" data-testid="coupon-total-net">
+          <span>{t("coupon.totalNet")}</span>
+          <span>{money(totalNet)}</span>
+        </div>
+      )}
       <table className="mt-1 w-full">
         <thead>
           <tr>
