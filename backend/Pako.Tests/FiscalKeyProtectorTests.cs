@@ -94,6 +94,17 @@ public class FiscalKeyProtectorTests
         Assert.DoesNotContain(value, ex.Message);
     }
 
+    [Theory]
+    [InlineData("PAKO_FISCAL_KEY_")]
+    [InlineData("PAKO_FISCAL_KEY_THIS_NAME_IS_FAR_TOO_LONG")]
+    [InlineData("PAKO_FISCAL_KEY_a-b")]
+    [InlineData("PAKO_FISCAL_KEYS")]
+    public void StrayConfigNames_AreIgnored_AndCannotCrashStartup(string name)
+    {
+        var protector = FiscalKeyProtector.From(Config((name, "not-a-key"), ("PAKO_FISCAL_KEY", NewKey())), allowDevFallback: false);
+        Assert.StartsWith("fk1.v1.", protector.Protect(Pem, Guid.NewGuid()));
+    }
+
     [Fact]
     public void SeveralKeysWithoutAnActiveOne_AreRejected()
     {

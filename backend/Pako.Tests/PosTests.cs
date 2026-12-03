@@ -296,8 +296,8 @@ public partial class PosTests : IAsyncLifetime
             Assert.IsType<BadRequestObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) },
                 fiscal: SignedCoupon(key, 1, 1m, 236m))));
             // The private key is never accepted; the certificate is.
-            Assert.IsType<BadRequestObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(key.ExportPkcs8PrivateKeyPem()))).Result);
-            Assert.IsType<OkObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(certificate))).Result);
+            Assert.IsType<BadRequestObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(key.ExportPkcs8PrivateKeyPem()), new Pako.Api.Services.Fiscal.AtkOptions(), Keys)).Result);
+            Assert.IsType<OkObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(certificate), new Pako.Api.Services.Fiscal.AtkOptions(), Keys)).Result);
 
             var couponId = PosService.CouponIdFor(1, 1, 1);
             var sale = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, Sale(c, session.Id, 1m,

@@ -124,11 +124,15 @@ public partial class PosTests
         using (key1)
         using (key2)
         {
-            Assert.IsType<OkObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(cert1))).Result);
+            Assert.IsType<OkObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(cert1), new Pako.Api.Services.Fiscal.AtkOptions(), Keys)).Result);
             Assert.Empty(c.Db.PosRegisterCertificateHistory);
             var first = (await c.Db.PosRegisters.AsNoTracking().SingleAsync()).CertificateThumbprint;
 
-            Assert.IsType<OkObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(cert2))).Result);
+            var held = await c.Db.PosRegisters.SingleAsync();
+            held.EncryptedPrivateKeyPem = Keys.Protect(key2.ExportECPrivateKeyPem(), held.Id);
+            await c.Db.SaveChangesAsync();
+
+            Assert.IsType<OkObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(cert2), new Pako.Api.Services.Fiscal.AtkOptions(), Keys)).Result);
             var archived = await c.Db.PosRegisterCertificateHistory.AsNoTracking().SingleAsync();
             Assert.Equal((register.Id, first, cert1.Trim()), (archived.RegisterId, archived.CertificateThumbprint, archived.CertificatePem));
             Assert.NotNull(archived.CertificateNotAfter);
@@ -147,7 +151,7 @@ public partial class PosTests
         var (key, certificate) = TillCertificate(811234567);
         using (key)
         {
-            Assert.IsType<OkObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(certificate))).Result);
+            Assert.IsType<OkObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(certificate), new Pako.Api.Services.Fiscal.AtkOptions(), Keys)).Result);
             var couponId = PosService.CouponIdFor(1, 1, 1);
             Assert.IsAssignableFrom<ObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) },
                 fiscal: SignedCoupon(key, couponId, 1m, 236m))));
@@ -170,7 +174,7 @@ public partial class PosTests
         var (key, certificate) = TillCertificate(811234567);
         using (key)
         {
-            Assert.IsType<OkObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(certificate))).Result);
+            Assert.IsType<OkObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(certificate), new Pako.Api.Services.Fiscal.AtkOptions(), Keys)).Result);
             var entity = await c.Db.PosRegisters.SingleAsync();
             var pem = key.ExportECPrivateKeyPem();
             entity.EncryptedPrivateKeyPem = Keys.Protect(pem, entity.Id);
@@ -238,18 +242,19 @@ public partial class PosTests
     }
 
     [Fact]
-    public async Task TillSignedCoupon_IssuedAtOutsideServerTimeBounds_IsRefused_Neni26_5()
+    public async Task TillSignedCoupon_IssuedInTheFuture_IsRefused_Neni26_5()
     {
         var c = await SeedAsync();
+        c.Clock = new FixedClock(TillNow.AddDays(-1));
         var (_, register) = await SetupAsync(c, FiscalMode.Sef);
         var session = await OpenAsync(c, register.Id);
         var (key, certificate) = TillCertificate(811234567);
         using (key)
         {
-            Assert.IsType<OkObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(certificate))).Result);
+            Assert.IsType<OkObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(certificate), new Pako.Api.Services.Fiscal.AtkOptions(), Keys)).Result);
             var couponId = PosService.CouponIdFor(1, 1, 1);
-            var stale = SignedCoupon(key, couponId, 1m, 236m) with { IssuedAt = TillNow.AddDays(-5) };
-            var refused = Assert.IsType<BadRequestObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) }, fiscal: stale)));
+            var order = Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) }, fiscal: SignedCoupon(key, couponId, 1m, 236m)) with { OrderedAt = TillNow.AddDays(-1) };
+            var refused = Assert.IsType<BadRequestObjectResult>(await Submit(c, order));
             Assert.Equal(Msg("PosFiscalIssuedAtInvalid"), refused.Value);
         }
     }
