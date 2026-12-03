@@ -10,7 +10,7 @@ vi.mock("@/lib/pos-print", () => ({ printCoupon: (el: HTMLElement | null) => pri
 
 const ORDER = {
   id: "o1", clientUuid: "u", number: "K1-000001", kind: 0, state: 0, orderedAt: "2026-10-31T09:00:00Z", operatorName: "Arta",
-  total: 3, totalTax: 0.3, totalDiscount: 0, change: 0, registerId: "r1",
+  total: 3, netTotal: 2.7, totalTax: 0.3, totalDiscount: 0, change: 0, registerId: "r1",
   lines: [{ id: "l1", lineNo: 1, itemId: "i1", description: "Qumesht", unit: "cope", quantity: 1, unitPrice: 3, discountAmount: 0, taxLetter: "D", gross: 3, net: 2.7, tax: 0.3, returnable: 1 }],
   payments: [{ paymentMethodId: "cash", name: "Arka", amount: 3 }],
   taxes: [

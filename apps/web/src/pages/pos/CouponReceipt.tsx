@@ -42,8 +42,6 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
     };
   }, [fiscal?.qrCode]);
 
-  const totalNet = (order.taxes ?? []).reduce((cents, tx) => cents + Math.round(tx.net * 100), 0) / 100;
-
   const title = order.kind === PosOrderKind.Return ? "coupon.type.return" : order.kind === PosOrderKind.Cancel ? "coupon.type.cancel" : "coupon.type.sale";
 
   return (
@@ -100,7 +98,7 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
       {(order.taxes?.length ?? 0) > 0 && (
         <div className="flex justify-between" data-testid="coupon-total-net">
           <span>{t("coupon.totalNet")}</span>
-          <span>{money(totalNet)}</span>
+          <span>{money(order.netTotal ?? 0)}</span>
         </div>
       )}
       <table className="mt-1 w-full">
