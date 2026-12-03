@@ -188,7 +188,8 @@ public partial class PosTests
 
             entity.EncryptedPrivateKeyPem = Keys.Protect(pem, Guid.NewGuid());
             await c.Db.SaveChangesAsync();
-            var refused = Assert.IsType<BadRequestObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) })));
+            var refused = Assert.IsType<ObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) })));
+            Assert.Equal(503, refused.StatusCode);
             Assert.Equal(Msg("PosFiscalKeyUnavailable"), refused.Value);
         }
     }

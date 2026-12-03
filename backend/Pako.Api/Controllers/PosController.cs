@@ -202,8 +202,9 @@ public class PosController : ControllerBase
         {
             try
             {
-                var (publicKey, _, notAfter, thumbprint) = FiscalPki.ReadCertificate(request.CertificatePem);
+                var (publicKey, notBefore, notAfter, thumbprint) = FiscalPki.ReadCertificate(request.CertificatePem);
                 publicKey.Dispose();
+                if (notAfter <= DateTime.UtcNow || notBefore > DateTime.UtcNow.AddMinutes(5)) return BadRequest(_localizer["PosCertificateInvalid"].Value);
 
                 var store = await _db.PosStores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == register.StoreId);
                 var company = await _db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == companyId);
@@ -809,6 +810,11 @@ public class PosController : ControllerBase
             if (transaction is not null) await transaction.CommitAsync();
             var response = await _pos.ToResponseAsync(result.Order, result.Fiscal);
             return result.Duplicate ? Ok(response) : StatusCode(StatusCodes.Status201Created, response);
+        }
+        catch (PosFiscalKeyUnavailableException ex)
+        {
+            _db.ChangeTracker.Clear();
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, ex.Message);
         }
         catch (Exception ex) when (ex is PosException or StockException or FiscalCouponException or Domain.Ledger.AccountingLockDateViolationException
             or Domain.Ledger.TaxLockDateViolationException or Domain.Ledger.HardLockDateViolationException or Domain.Ledger.UnbalancedJournalEntryException)

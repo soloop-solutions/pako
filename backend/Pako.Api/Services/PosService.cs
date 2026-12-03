@@ -1167,11 +1167,11 @@ public class PosService
             }
             catch (FiscalKeyNotConfiguredException)
             {
-                throw Fail("PosFiscalKeyUnavailable");
+                throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
             }
             catch (FiscalKeyUnreadableException)
             {
-                throw Fail("PosFiscalKeyUnavailable");
+                throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
             }
             key.ImportFromPem(pem);
             using var signer = new CouponSigner(key, _signatureEncoding);
@@ -1706,3 +1706,5 @@ public class PosService
 }
 
 public class PosException(string message) : Exception(message);
+
+public class PosFiscalKeyUnavailableException(string message) : PosException(message);
