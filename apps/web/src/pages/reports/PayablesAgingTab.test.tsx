@@ -58,7 +58,7 @@ describe("PayablesAgingTab", () => {
     expect(await screen.findByText("BILL-0001")).toBeInTheDocument();
     expect(screen.getByText("BILL-0003")).toBeInTheDocument();
     expect(screen.getAllByText("Telekomi i Kosoves J.S.C.").length).toBe(2);
-    expect(screen.getByText("2025-10-20")).toBeInTheDocument();
+    expect(screen.getByText("20.10.2025")).toBeInTheDocument();
   });
 
   it("changes asOf through the URL", async () => {

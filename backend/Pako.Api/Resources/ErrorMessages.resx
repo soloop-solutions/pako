@@ -2082,4 +2082,24 @@ If you are reading it, email delivery works (mode: {mode}).</value></data>
   <data name="Email_EmployeeCreatedNeedsSalary_Body" xml:space="preserve"><value>{employee} was added by {createdBy} — salary and bank details are not set yet.
 
 Open their record to set salary and bank details: {appUrl}/employees</value></data>
+  <data name="FieldTooLong" xml:space="preserve"><value>{0} is too long (maximum {1} characters).</value></data>
+  <data name="ValueTooLong" xml:space="preserve"><value>A value is longer than allowed.</value></data>
+  <data name="ValueOutOfRange" xml:space="preserve"><value>A number or date in the request is outside the allowed range.</value></data>
+  <data name="ConstraintViolation" xml:space="preserve"><value>The data breaks a rule of the system and was not saved.</value></data>
+  <data name="DuplicateValue" xml:space="preserve"><value>A record with the same value already exists.</value></data>
+  <data name="RecordInUse" xml:space="preserve"><value>The record is referenced by other records.</value></data>
+  <data name="DueDateBeforeIssueDate" xml:space="preserve"><value>The due date cannot be earlier than the issue date.</value></data>
+  <data name="DateNotValid" xml:space="preserve"><value>The date is missing or outside the allowed range.</value></data>
+  <data name="PartnerMustBeCustomerOrVendor" xml:space="preserve"><value>A partner must be a customer, a vendor or both.</value></data>
+  <data name="ItemPriceNegative" xml:space="preserve"><value>The price must be between 0 and 1,000,000,000.</value></data>
+  <data name="ItemAccountWrongType" xml:space="preserve"><value>The {0} account must be a {1} account.</value></data>
+  <data name="AccountCodeClassMismatch" xml:space="preserve"><value>The account code does not match the account class and group.</value></data>
+  <data name="AttachmentTypeNotAllowed" xml:space="preserve"><value>This file type is not allowed. Upload an image or a PDF.</value></data>
+  <data name="ItemAccountKindRevenue" xml:space="preserve"><value>revenue</value></data>
+  <data name="ItemAccountKindExpense" xml:space="preserve"><value>expense</value></data>
+  <data name="ItemAccountKindInventory" xml:space="preserve"><value>inventory</value></data>
+  <data name="ItemAccountTypeIncome" xml:space="preserve"><value>income</value></data>
+  <data name="ItemAccountTypeExpense" xml:space="preserve"><value>expense</value></data>
+  <data name="ItemAccountTypeAsset" xml:space="preserve"><value>asset</value></data>
+  <data name="AccountParentNotFound" xml:space="preserve"><value>The parent account was not found in this company.</value></data>
 </root>

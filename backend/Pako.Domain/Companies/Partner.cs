@@ -54,7 +54,7 @@ public class Partner
     // Item.DefaultInventoryAccountId. No document flow reads or enforces this yet; whether it's a
     // hard block or a soft warning, and at what point in the flow, is a product decision this task
     // doesn't answer.
-    public decimal? CreditLimit { get; set; }
+    public decimal? CreditLimit { get => field; set => field = value is null ? null : Math.Round(value.Value, 2, MidpointRounding.AwayFromZero); }
 
     // docs/POS_PLAN.md P6: the customer's own price list (a customer list), used before the shop's
     // and the company's.

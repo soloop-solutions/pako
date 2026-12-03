@@ -7,8 +7,8 @@ public class JournalEntryLine
     public Guid JournalEntryId { get; set; }
     public Guid AccountId { get; set; }
     public Guid? PartnerId { get; set; }
-    public decimal Debit { get; set; }
-    public decimal Credit { get; set; }
+    public decimal Debit { get => field; set => field = Math.Round(value, 2, MidpointRounding.AwayFromZero); }
+    public decimal Credit { get => field; set => field = Math.Round(value, 2, MidpointRounding.AwayFromZero); }
     public string? Description { get; set; }
     public Guid? TaxId { get; set; }
     public Guid? ProjectId { get; set; }

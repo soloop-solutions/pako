@@ -24,6 +24,7 @@ import { useMyAccess } from "@/hooks/useMyAccess";
 import { useCompanyMembers } from "@/hooks/usePosServices";
 import { useWarehouses } from "@/hooks/useStock";
 import { VEHICLE_STATUSES, VEHICLE_TYPES, VehicleStatus, VehicleType } from "@/lib/vehicle-enums";
+import { formatNumber } from "@/lib/format";
 
 const vehiclesKey = (companyId: string | null, includeArchived: boolean) => ["vehicles", companyId, includeArchived] as const;
 
@@ -63,7 +64,7 @@ export function Vehicles() {
         header: t("vehicle.driver"),
         accessorFn: (v) => (v.driverUserId ? (members.find((m) => m.userId === v.driverUserId)?.email ?? v.driverUserId) : "—"),
       },
-      { id: "capacity", header: t("vehicle.capacityKg"), meta: { numeric: true }, accessorFn: (v) => (v.capacityKg == null ? "—" : intl.formatNumber(v.capacityKg)) },
+      { id: "capacity", header: t("vehicle.capacityKg"), meta: { numeric: true }, accessorFn: (v) => (v.capacityKg == null ? "—" : formatNumber(v.capacityKg)) },
       { id: "stock", header: t("vehicle.stockWarehouse"), accessorFn: (v) => v.stockWarehouseName ?? "—" },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps

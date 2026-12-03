@@ -6,13 +6,10 @@ import type { AuditEntryResponse } from "@pako/shared";
 import { apiClient, getApiErrorMessage } from "@/api/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { formatDateTime } from "@/lib/format";
 
 const PAGE_SIZE = 20;
 
-function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  return `${d.toLocaleDateString("sq-XK")} ${d.toLocaleTimeString("sq-XK", { hour: "2-digit", minute: "2-digit" })}`;
-}
 
 function parseChanges(json: string | null | undefined): { field: string; oldValue: string | null; newValue: string | null }[] {
   if (!json) return [];

@@ -18,6 +18,7 @@ import { useMyAccess } from "@/hooks/useMyAccess";
 import { ProfileChangesPanel } from "@/pages/hr/ProfileChangesPanel";
 import { employeeWarningLabel } from "@/lib/hr-enums";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatDate } from "@/lib/format";
 
 const GRID_ID = "employees";
 const DEPARTMENT_PARAM = `${GRID_ID}.dept`;
@@ -98,7 +99,7 @@ export function Employees() {
         header: intl.formatMessage({ id: "hr.employee.personalNumber" }),
         enableSorting: false,
         enableColumnFilter: false,
-        cell: ({ getValue }) => <span className="tabular-nums">{(getValue() as string | undefined) || "—"}</span>,
+        cell: ({ getValue }) => <span className="tabular-nums">{formatDate(getValue() as string | undefined)}</span>,
       },
       {
         id: "department",
@@ -121,7 +122,7 @@ export function Employees() {
         accessorKey: "hireDate",
         header: intl.formatMessage({ id: "hr.employee.hireDate" }),
         enableColumnFilter: false,
-        cell: ({ getValue }) => <span className="tabular-nums">{(getValue() as string | undefined) || "—"}</span>,
+        cell: ({ getValue }) => <span className="tabular-nums">{formatDate(getValue() as string | undefined)}</span>,
       },
       {
         id: "salary",

@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CopyButton } from "@/pages/desktop/CopyButton";
 import { daysUntil, EXPIRY_WARNING_DAYS, LICENSE_KEY, useDesktopLicense } from "@/pages/desktop/useDesktopLicense";
+import { formatDate } from "@/lib/format";
 
 export function LicenseBanner() {
   const intl = useIntl();
@@ -46,7 +47,7 @@ export function LicenseBanner() {
           {licensed
             ? intl.formatMessage(
                 { id: "desktop.license.expiresSoon" },
-                { date: intl.formatDate(data.expiresAt!, { dateStyle: "medium", timeZone: "UTC" }), days: Math.max(0, expiryDays!) },
+                { date: formatDate(data.expiresAt!, { timeZone: "UTC" }), days: Math.max(0, expiryDays!) },
               )
             : readOnly
               ? intl.formatMessage({ id: "desktop.license.readOnly" })

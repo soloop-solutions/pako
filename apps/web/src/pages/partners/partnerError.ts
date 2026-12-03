@@ -4,7 +4,7 @@ import { getApiErrorMessage } from "@/api/client";
 
 export type PartnerFormError = { message: string; taxNumber: boolean };
 
-function conflictMessage(err: unknown): string | null {
+export function conflictMessage(err: unknown): string | null {
   if (!(err instanceof ApiException) || err.status !== 409) return null;
   const raw = err.response?.trim();
   if (!raw) return null;

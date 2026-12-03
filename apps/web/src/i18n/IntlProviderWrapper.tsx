@@ -3,6 +3,7 @@ import { IntlProvider } from "react-intl";
 
 import { en, messages } from "@/i18n/messages";
 import { LocaleContext } from "@/i18n/useLocale";
+import { setFormatLocale } from "@/lib/format";
 
 const LANGUAGE_STORAGE_KEY = "pako.language";
 
@@ -21,9 +22,14 @@ type IntlProviderWrapperProps = {
 };
 
 export function IntlProviderWrapper({ children }: IntlProviderWrapperProps) {
-  const [locale, setLocaleState] = useState(storedLanguage);
+  const [locale, setLocaleState] = useState(() => {
+    const initial = storedLanguage();
+    setFormatLocale(initial);
+    return initial;
+  });
 
   const setLocale = useCallback((newLocale: string) => {
+    setFormatLocale(newLocale);
     setLocaleState(newLocale);
     try {
       localStorage.setItem(LANGUAGE_STORAGE_KEY, newLocale);

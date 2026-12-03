@@ -22,6 +22,7 @@ import { useConfirm } from "@/components/ui/confirm-context";
 import { useItemLookup } from "@/hooks/useItemLookup";
 import { useMyAccess } from "@/hooks/useMyAccess";
 import { formatDisplayDate } from "@/lib/dates";
+import { formatPercent } from "@/lib/format";
 
 const GRID_ID = "discountRules";
 
@@ -108,7 +109,7 @@ export function DiscountRules() {
         header: intl.formatMessage({ id: "discountRules.percent" }),
         meta: { numeric: true },
         enableColumnFilter: false,
-        cell: ({ getValue }) => `${(getValue() as number).toFixed(2)}%`,
+        cell: ({ getValue }) => formatPercent(getValue() as number),
       },
       {
         id: "period",

@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { useCompany } from "@/context/CompanyContext";
 import { formatAmount, formatPayrollMonth } from "@/lib/payroll-enums";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/format";
 
 const statusVariant: Record<string, "success" | "destructive" | "warning" | "outline"> = {
   Done: "success",
@@ -70,7 +71,7 @@ export function FirmPayroll() {
         header: intl.formatMessage({ id: "firmPayroll.ediDue" }),
         cell: ({ getValue }) => {
           const due = getValue() as string | undefined;
-          return due ? intl.formatDate(new Date(`${due}T00:00`), { dateStyle: "medium" }) : "—";
+          return due ? formatDate(new Date(`${due}T00:00`)) : "—";
         },
       },
       {

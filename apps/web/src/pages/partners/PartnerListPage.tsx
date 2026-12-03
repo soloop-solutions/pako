@@ -8,7 +8,7 @@ import type { AccountResponse, PartnerResponse } from "@pako/shared";
 import { toast } from "sonner";
 
 import { apiClient, getApiErrorMessage } from "@/api/client";
-import { partnerFormError, type PartnerFormError } from "@/pages/partners/partnerError";
+import { conflictMessage, partnerFormError, type PartnerFormError } from "@/pages/partners/partnerError";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,8 @@ import {
 import { FormDialog } from "@/components/shared/FormDialog";
 import { EntityHistory } from "@/components/shared/EntityHistory";
 import { useCompany } from "@/context/CompanyContext";
+import { isConcurrencyConflict, toastConcurrencyConflict } from "@/lib/concurrency";
+import { useMyAccess } from "@/hooks/useMyAccess";
 import { useOpenParam } from "@/hooks/useOpenParam";
 import { PartnerDocuments } from "@/pages/partners/PartnerDocuments";
 import { PartnerRegisterForm, type PartnerRegisterFormFields } from "@/pages/partners/PartnerRegisterForm";
@@ -74,6 +76,7 @@ export function PartnerListPage({
   const { activeCompanyId } = useCompany();
   const queryClient = useQueryClient();
   const confirm = useConfirm();
+  const mayWrite = useMyAccess().canWrite("partners");
   const [showArchived, setShowArchived] = useState(false);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -130,7 +133,7 @@ export function PartnerListPage({
     !!fetchedPartner &&
     (role === "customer" ? fetchedPartner.isCustomer : role === "vendor" ? fetchedPartner.isVendor : true);
   const editingPartner =
-    editingId
+    editingId && mayWrite
       ? (partners.find((p) => p.id === editingId) ?? (fetchedBelongsToList ? fetchedPartner : null) ?? null)
       : null;
 
@@ -182,8 +185,9 @@ export function PartnerListPage({
   });
 
   const updateMutation = useMutation({
-    mutationFn: (vars: { id: string; fields: PartnerRegisterFormFields }) =>
+    mutationFn: (vars: { id: string; rowVersion?: number; fields: PartnerRegisterFormFields }) =>
       apiClient.partnersPUT(activeCompanyId as string, vars.id, {
+        rowVersion: vars.rowVersion,
         name: vars.fields.name,
         taxNumber: vars.fields.taxNumber ?? undefined,
         isCustomer: vars.fields.isCustomer,
@@ -217,8 +221,18 @@ export function PartnerListPage({
       toast.success(intl.formatMessage({ id: labels.savedKey }));
       await refresh();
     },
-    onError: (err: unknown) =>
-      setMutationError(partnerFormError(err, intl.formatMessage({ id: labels.saveErrorKey }))),
+    onError: (err: unknown) => {
+      const failure = partnerFormError(err, intl.formatMessage({ id: labels.saveErrorKey }));
+      setMutationError(failure);
+      if (isConcurrencyConflict(err)) {
+        toastConcurrencyConflict(failure.message, intl.formatMessage({ id: "errors.reload" }), () => {
+          setMutationError(null);
+          setDirty(false);
+          setEditingId(null);
+          void refresh();
+        });
+      }
+    },
   });
 
   const archiveMutation = useMutation({
@@ -241,7 +255,19 @@ export function PartnerListPage({
       toast.success(intl.formatMessage({ id: "partners.delete.success" }));
       await refresh();
     },
-    onError: (err: unknown) => toast.error(getApiErrorMessage(err, intl.formatMessage({ id: "partners.delete.error" }))),
+    onError: (err: unknown, id) => {
+      const inUse = conflictMessage(err);
+      if (inUse) {
+        toast.error(inUse, {
+          action: {
+            label: intl.formatMessage({ id: "partners.archive" }),
+            onClick: () => archiveMutation.mutate({ id, archive: true }),
+          },
+        });
+        return;
+      }
+      toast.error(getApiErrorMessage(err, intl.formatMessage({ id: "partners.delete.error" })));
+    },
   });
 
   function askArchive(partner: PartnerResponse) {
@@ -264,7 +290,7 @@ export function PartnerListPage({
     );
   }
 
-  const rowActions = (partner: PartnerResponse) => (
+  const rowActions = (partner: PartnerResponse) => !mayWrite ? null : (
     <>
       <RowActionButton
         label={intl.formatMessage({ id: "common.edit" })}
@@ -416,7 +442,7 @@ export function PartnerListPage({
       <PageHeader
         title={intl.formatMessage({ id: labels.titleKey })}
         description={intl.formatMessage({ id: labels.descriptionKey })}
-        newAction={{
+        newAction={mayWrite ? {
           label: intl.formatMessage({ id: labels.addButtonKey }),
           onClick: () => {
             if (!defaultRole) {
@@ -427,7 +453,7 @@ export function PartnerListPage({
             }
             setEditingId(null); setMutationError(null); setDirty(false);
           },
-        }}
+        } : undefined}
       />
 
       {loadError && (
@@ -491,7 +517,7 @@ export function PartnerListPage({
             submitting={updateMutation.isPending}
             error={mutationError?.message ?? null}
           errorOnTaxNumber={mutationError?.taxNumber ?? false}
-            onSubmit={(fields) => updateMutation.mutate({ id: editingPartner.id, fields })}
+            onSubmit={(fields) => updateMutation.mutate({ id: editingPartner.id, rowVersion: editingPartner.rowVersion, fields })}
             onCancel={() => { setEditingId(null); setMutationError(null); setDirty(false); }}
             onDirtyChange={setDirty}
           />
@@ -511,7 +537,7 @@ export function PartnerListPage({
       <DataGrid
         gridId={gridId}
         columns={visibleColumns}
-        rowActions={rowActions}
+        rowActions={mayWrite ? rowActions : undefined}
         data={partners}
         rowCount={paged.total}
         isLoading={partnersQuery.isPending}

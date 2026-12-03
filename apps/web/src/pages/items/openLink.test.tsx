@@ -24,7 +24,7 @@ vi.mock("@/context/CompanyContext", () => ({
   useCompany: () => ({ activeCompanyId: "11111111-1111-1111-1111-111111111111" }),
 }));
 vi.mock("@/hooks/useMyAccess", () => ({
-  useMyAccess: () => ({ canSee: () => false, canApprove: () => true }),
+  useMyAccess: () => ({ canSee: () => false, canWrite: () => true, canApprove: () => true }),
 }));
 
 function item(id: string, name: string) {

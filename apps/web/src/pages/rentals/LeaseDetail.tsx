@@ -20,6 +20,7 @@ import { formatIsoDate, isoToday } from "@/lib/sales-order-enums";
 import { LeaseState } from "@/lib/verticals-enums";
 import { ErrorAlert, Field, ItemField, LeaseStateBadge, PartnerField, Tile } from "@/pages/verticals/shared";
 import { amount, formatMonth, gridKeyDown, parseNum, useT } from "@/pages/verticals/verticals-utils";
+import { formatNumber } from "@/lib/format";
 
 interface MeterRow { id?: string; name: string; itemId: string; itemName?: string; lastReading: string; pendingReading?: number }
 const emptyMeter = (): MeterRow => ({ name: "", itemId: "", lastReading: "0" });
@@ -226,7 +227,7 @@ export function LeaseDetail() {
                     placeholder={t("vx.pickItem")} searchPlaceholder={t("common.search")} noResultsText={t("common.noResults")} />
                   <Input className="h-7 text-right tnum" inputMode="decimal" aria-label={t("vx.meters.lastReading")} value={m.lastReading}
                     disabled={!editable || !!saved} data-row={i} data-col="reading" onKeyDown={gridKeyDown} onChange={(e) => setMeter(i, { lastReading: e.target.value })} />
-                  <span className="text-right text-sm tnum">{saved?.pendingReading == null ? "—" : intl.formatNumber(saved.pendingReading)}</span>
+                  <span className="text-right text-sm tnum">{saved?.pendingReading == null ? "—" : formatNumber(saved.pendingReading)}</span>
                   <span className="flex gap-1">
                     {saved && lease?.state === LeaseState.Active && canWrite("sales") && (
                       <Button type="button" size="xs" variant="outline" onClick={() => setReading(saved)}>
@@ -268,7 +269,6 @@ export function LeaseDetail() {
 function MeterReadingDialog({ lease, meter, onClose, onSaved }: {
   lease: LeaseResponse; meter: LeaseMeterResponse; onClose: () => void; onSaved: (l: LeaseResponse) => Promise<void>;
 }) {
-  const intl = useIntl();
   const t = useT();
   const { activeCompanyId } = useCompany();
   const [value, setValue] = useState(meter.pendingReading != null ? String(meter.pendingReading) : "");
@@ -285,7 +285,7 @@ function MeterReadingDialog({ lease, meter, onClose, onSaved }: {
     <FormDialog open onOpenChange={(o) => !o && onClose()} title={t("vx.meters.readTitle", { meter: meter.name })} size="sm">
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); setError(null); save.mutate(); }}>
         <ErrorAlert error={error} />
-        <p className="text-sm text-muted-foreground">{t("vx.meters.readHint", { last: intl.formatNumber(meter.lastReading), item: meter.itemName })}</p>
+        <p className="text-sm text-muted-foreground">{t("vx.meters.readHint", { last: formatNumber(meter.lastReading), item: meter.itemName })}</p>
         <Field id="meter-reading" label={t("vx.meters.reading")}>
           <Input id="meter-reading" inputMode="decimal" className="text-right tnum" required autoFocus value={value} onChange={(e) => setValue(e.target.value)} />
         </Field>

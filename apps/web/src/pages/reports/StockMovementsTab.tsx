@@ -14,6 +14,7 @@ import { formatAmount } from "./helpers";
 import { staticColumn } from "./reportColumns";
 import { DateRangeFields, ReportShell } from "./ReportShell";
 import { STOCK_MOVEMENTS_GRID_ID, STOCK_MOVEMENTS_SORTABLE, type useStockMovementsReport } from "./useStockMovementsReport";
+import { formatNumber } from "@/lib/format";
 
 export function StockMovementsTab({ report, companyName, accountingLockDate }: { report: ReturnType<typeof useStockMovementsReport>; companyName: string; accountingLockDate: string | undefined }) {
   const intl = useIntl();
@@ -33,7 +34,7 @@ export function StockMovementsTab({ report, companyName, accountingLockDate }: {
       const value = pick(row);
       return value == null ? "" : formatAmount(value);
     };
-    const quantity = (pick: (row: StockMovementRow) => number) => (row: StockMovementRow) => intl.formatNumber(pick(row));
+    const quantity = (pick: (row: StockMovementRow) => number) => (row: StockMovementRow) => formatNumber(pick(row));
     return [
       col("code", intl.formatMessage({ id: "stock.col.code" }), (row) => row.itemCode, true),
       col("name", intl.formatMessage({ id: "reports.smName" }), (row) => row.itemName),
@@ -46,7 +47,7 @@ export function StockMovementsTab({ report, companyName, accountingLockDate }: {
       col("outQuantity", intl.formatMessage({ id: "reports.smOutQty" }), (row) => row.outQuantity, true, quantity((row) => row.outQuantity)),
       col("outValue", intl.formatMessage({ id: "reports.smOutValue" }), (row) => row.outValue, true, amount((row) => row.outValue)),
       col("closingQuantity", intl.formatMessage({ id: "reports.smClosingQty" }), (row) => row.closingQuantity, true, quantity((row) => row.closingQuantity)),
-      col("averageCost", intl.formatMessage({ id: "reports.smAverageCost" }), (row) => row.averageCost, true, (row) => intl.formatNumber(row.averageCost, { maximumFractionDigits: 4 })),
+      col("averageCost", intl.formatMessage({ id: "reports.smAverageCost" }), (row) => row.averageCost, true, (row) => formatNumber(row.averageCost, { maxFractionDigits: 4 })),
       col("closingValue", intl.formatMessage({ id: "reports.smClosingValue" }), (row) => row.closingValue, true, amount((row) => row.closingValue)),
       col("sellPriceExVat", intl.formatMessage({ id: "reports.smSellPrice" }), (row) => row.sellPriceExVat ?? "", true, amount((row) => row.sellPriceExVat)),
       col("markup", intl.formatMessage({ id: "reports.smMarkup" }), (row) => row.markupPercent ?? "", true, amount((row) => row.markupPercent)),

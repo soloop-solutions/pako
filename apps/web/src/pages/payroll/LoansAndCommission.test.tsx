@@ -75,7 +75,6 @@ describe("Employee loans", () => {
     fireEvent.click(screen.getByRole("button", { name: "New advance or loan" }));
     fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "300" } });
     fireEvent.change(screen.getByLabelText("Monthly installment"), { target: { value: "100" } });
-    fireEvent.change(screen.getByLabelText("First recovered in"), { target: { value: "2026-11" } });
     // The account list loads when the form opens; issuing needs it.
     await screen.findByText("TEB account");
     fireEvent.click(screen.getByRole("button", { name: "Issue and pay out" }));
@@ -85,7 +84,7 @@ describe("Employee loans", () => {
       employeeId: "e1",
       principal: 300,
       installmentAmount: 100,
-      firstPeriod: "2026-11-01",
+      firstPeriod: `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-01`,
       cashOrBankAccountId: "acc-bank",
     });
   });

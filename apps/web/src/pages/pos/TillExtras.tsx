@@ -16,6 +16,7 @@ import { Select } from "@/components/ui/select";
 import { useCompany } from "@/context/CompanyContext";
 import { CustomerOrderState, customerOrderKindKey, customerOrderStateKey, itemSerialStatusKey } from "@/lib/pos-enums";
 import { cn } from "@/lib/utils";
+import { formatDate, formatNumber, formatTime } from "@/lib/format";
 
 const money = (v: number | undefined) => formatMoney(v ?? 0);
 
@@ -173,11 +174,11 @@ export function WarrantyDialog({ onClose }: { onClose: () => void }) {
             <dt className="text-muted-foreground">{t("till.warranty.status")}</dt>
             <dd>{t(`till.serial.status.${itemSerialStatusKey(r.status)}`)}</dd>
             <dt className="text-muted-foreground">{t("till.warranty.soldAt")}</dt>
-            <dd className="tabular-nums">{r.soldAt ? `${intl.formatDate(r.soldAt)} ${intl.formatTime(r.soldAt)}` : "—"}</dd>
+            <dd className="tabular-nums">{r.soldAt ? `${formatDate(r.soldAt)} ${formatTime(r.soldAt)}` : "—"}</dd>
             <dt className="text-muted-foreground">{t("till.warranty.order")}</dt>
             <dd className="tabular-nums">{r.orderNumber ?? "—"}</dd>
             <dt className="text-muted-foreground">{t("till.warranty.until")}</dt>
-            <dd className="tabular-nums">{r.warrantyUntil ? intl.formatDate(r.warrantyUntil) : "—"}</dd>
+            <dd className="tabular-nums">{r.warrantyUntil ? formatDate(r.warrantyUntil) : "—"}</dd>
             <dt className="text-muted-foreground">{t("till.warranty.under")}</dt>
             <dd>
               <Badge variant={r.underWarranty ? "default" : "secondary"}>{t(r.underWarranty ? "till.warranty.yes" : "till.warranty.no")}</Badge>
@@ -257,8 +258,8 @@ export function TillCustomerOrdersDialog({ onDeposit, onCollect, onClose }: {
                 </span>
               </div>
               <p className="text-xs text-muted-foreground">
-                {o.lines.map((l) => `${intl.formatNumber(l.quantity)} × ${l.description}`).join(", ")}
-                {o.dueDate && ` · ${t("pos.customerOrder.dueDate")} ${intl.formatDate(o.dueDate)}`}
+                {o.lines.map((l) => `${formatNumber(l.quantity)} × ${l.description}`).join(", ")}
+                {o.dueDate && ` · ${t("pos.customerOrder.dueDate")} ${formatDate(o.dueDate)}`}
               </p>
               {depositFor === o.id ? (
                 <form className="flex items-end gap-2" onSubmit={(e) => submitDeposit(e, o)}>

@@ -14,6 +14,7 @@ import { useCompany } from "@/context/CompanyContext";
 import { KitchenTicketState, kitchenTicketStateKey } from "@/lib/pos-enums";
 import { usePosHub } from "@/lib/pos-hub";
 import { cn } from "@/lib/utils";
+import { formatNumber, formatTime } from "@/lib/format";
 
 const COLUMNS = [KitchenTicketState.New, KitchenTicketState.InProgress, KitchenTicketState.Ready] as const;
 // A tap moves a ticket one stage on; Ready → Done takes it off the screen.
@@ -127,7 +128,7 @@ export function Kds() {
             options={[{ value: "", label: t("rest.kds.allCenters") }, ...centers.map((c) => ({ value: c.id, label: c.name }))]}
           />
         </div>
-        <span className="ml-auto text-sm text-muted-foreground tabular-nums">{intl.formatTime(now)}</span>
+        <span className="ml-auto text-sm text-muted-foreground tabular-nums">{formatTime(now)}</span>
       </header>
       {error && (
         <Alert variant="destructive" className="m-2 w-auto">
@@ -196,7 +197,7 @@ function TicketCard({ ticket, now, onAdvance }: { ticket: KitchenTicketResponse;
           {ticket.lines.filter((l) => l.course === c).map((l) => (
             <div key={l.tabLineId} className={cn("flex flex-col border-t py-0.5", ticket.isStorno && "line-through")}>
               <span className="text-base font-semibold">
-                <span className="tabular-nums">{intl.formatNumber(l.quantity)}×</span> {l.description}
+                <span className="tabular-nums">{formatNumber(l.quantity)}×</span> {l.description}
                 {l.seat != null && <span className="ml-1 text-xs font-normal text-muted-foreground">{t("rest.seatN", { seat: l.seat })}</span>}
               </span>
               {l.modifiers && <span className="text-sm">{l.modifiers}</span>}

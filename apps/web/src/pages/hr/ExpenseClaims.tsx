@@ -23,6 +23,7 @@ import { useMyAccess } from "@/hooks/useMyAccess";
 import { downloadFileResponse } from "@/lib/download";
 import { formatAmount } from "@/lib/payroll-enums";
 import { ExpenseStageBadge } from "@/pages/me/ExpenseStageBadge";
+import { formatDate } from "@/lib/format";
 
 const STATES = ["Submitted", "Approved", "Rejected", "Cancelled"] as const;
 
@@ -167,7 +168,7 @@ export function ExpenseClaims() {
               {selected.lines.map((l) => (
                 <li key={l.id} className="flex flex-wrap justify-between gap-2 px-3 py-1.5">
                   <span>
-                    {l.date} · {l.description}
+                    {formatDate(l.date)} · {l.description}
                     {l.supplierName && <span className="text-muted-foreground"> · {l.supplierName}{l.supplierFiscalNumber ? ` (${l.supplierFiscalNumber})` : ""}</span>}
                     <span className="block text-xs text-muted-foreground">{l.expenseAccountName}</span>
                   </span>

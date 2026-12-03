@@ -135,6 +135,28 @@ public class JournalsControllerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Secure_CancelledEntryReversedBeforeSecuring_IsHashedInChain()
+    {
+        var (db, companyId, journalId, accountAId, accountBId) = await SeedAsync();
+        var entriesController = NewEntriesController(db);
+        var journalsController = NewJournalsController(db);
+
+        var original = Assert.IsType<JournalEntryResponse>(Assert.IsType<ObjectResult>(
+            (await entriesController.Create(companyId, MakeEntryRequest(journalId, new DateOnly(2026, 8, 1), accountAId, accountBId), _actionTokenService, MakeActionToken(companyId))).Result).Value);
+        await entriesController.Post(companyId, original.Id);
+        await entriesController.Reverse(companyId, original.Id, new ReverseJournalEntryRequest(new DateOnly(2026, 8, 2)));
+        Assert.Equal(JournalEntryState.Cancelled, (await db.JournalEntries.AsNoTracking().SingleAsync(e => e.Id == original.Id)).State);
+
+        var result = await journalsController.Secure(companyId, journalId, new SecureJournalRequest(new DateOnly(2026, 8, 31)));
+
+        var response = Assert.IsType<SecureJournalResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal(2, response.EntriesSecured);
+        var cancelled = await db.JournalEntries.AsNoTracking().SingleAsync(e => e.Id == original.Id);
+        Assert.NotNull(cancelled.EntryHash);
+        Assert.Equal(1, cancelled.SecureSequenceNumber);
+    }
+
+    [Fact]
     public async Task Secure_CalledTwice_DoesNotReSecureAlreadySecuredEntries()
     {
         var (db, companyId, journalId, accountAId, accountBId) = await SeedAsync();

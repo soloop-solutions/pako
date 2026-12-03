@@ -7,6 +7,7 @@ import type { AccountResponse, BillResponse, ItemResponse, PartnerResponse, Paym
 import { toast } from "sonner";
 
 import { apiClient, getApiErrorMessage } from "@/api/client";
+import { isConcurrencyConflict, toastConcurrencyConflict } from "@/lib/concurrency";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -125,10 +126,12 @@ type BillFormProps = {
   // A6 (v2 release): see InvoiceForm.tsx's identical prop for the full rationale — used by the
   // Purchase returns page to fix this form to PurchaseReturn with no type selector shown.
   fixedDocumentType?: number;
+  prefill?: { partnerId: string; documentType: number; originalBillId: string };
   // A5 (v2 release): mirror of InvoiceForm.tsx's identical props — edits an existing Draft bill
   // (PUT, full replace) in place instead of creating a new one (POST).
   editingBill?: BillResponse;
   onSaved?: () => void;
+  onReload?: () => void;
   /** Called after an inline vendor creation so the parent can refresh its data. */
   onPartnerCreated?: (id: string) => void;
   /** Called after an inline item creation so the parent can refresh its data. */
@@ -159,8 +162,10 @@ export function BillForm({
   accounts = [],
   onCreated,
   fixedDocumentType,
+  prefill,
   editingBill,
   onSaved,
+  onReload,
   onPartnerCreated,
   onItemCreated,
   onCancel,
@@ -178,7 +183,7 @@ export function BillForm({
   // clears the statement, recorded later through the ordinary payment route.
   const cashPaymentMethods = paymentMethods.filter((m) => m.kind === PaymentMethodKind.Cash);
 
-  const [partnerId, setPartnerId] = useState(editingBill?.partnerId ?? "");
+  const [partnerId, setPartnerId] = useState(editingBill?.partnerId ?? prefill?.partnerId ?? "");
   // F6 — same fix as InvoiceForm (see its comment): a VAT-registered vendor defaults new lines
   // to the standard domestic purchase rate (B18), not the exempt baseline — the earlier version
   // always collapsed back to the same exempt `defaultTaxId` regardless of branch and never
@@ -194,8 +199,8 @@ export function BillForm({
       ? (findTaxByCode(taxes, "B18")?.id ?? defaultTaxId)
       : defaultTaxId);
   const partnerDrivenAccountId = selectedVendor?.defaultExpenseAccountId ?? "";
-  const [documentType, setDocumentType] = useState<number>(editingBill?.documentType ?? fixedDocumentType ?? BillDocumentType.Bill);
-  const [originalBillId, setOriginalBillId] = useState(editingBill?.originalBillId ?? "");
+  const [documentType, setDocumentType] = useState<number>(editingBill?.documentType ?? fixedDocumentType ?? prefill?.documentType ?? BillDocumentType.Bill);
+  const [originalBillId, setOriginalBillId] = useState(editingBill?.originalBillId ?? prefill?.originalBillId ?? "");
   const [vendorReference, setVendorReference] = useState(editingBill?.vendorReference ?? "");
   const [issueDate, setIssueDate] = useState(editingBill?.issueDate ?? today);
   // Empty = the issue date; the server fills it in (client request 2026-11-23).
@@ -249,8 +254,8 @@ export function BillForm({
   const [newItemOpen, setNewItemOpen] = useState(false);
   const [newItemLineIndex, setNewItemLineIndex] = useState<number | null>(null);
   const lineGrid = isVatRegistered
-    ? "grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,2fr)_5.5rem_6rem_6.5rem_5rem_minmax(0,1.2fr)_5rem_5rem_5rem]"
-    : "grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,2fr)_5.5rem_6rem_6.5rem_5rem_minmax(0,1.2fr)_5rem]";
+    ? "grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,2fr)_5.5rem_6rem_8.5rem_5rem_minmax(0,1.2fr)_5rem_5rem_5rem]"
+    : "grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,2fr)_5.5rem_6rem_8.5rem_5rem_minmax(0,1.2fr)_5rem]";
   const trackedItemIds = lines.map((l) => l.itemId).filter((id) => items.find((i) => i.id === id)?.trackInventory);
   const onHand = useStockOnHand(trackedItemIds, warehouseId || null);
 
@@ -278,7 +283,7 @@ export function BillForm({
   // The user can then modify quantities for partial returns or remove lines they don't want.
   const isPurchaseReturn = fixedDocumentType === BillDocumentType.PurchaseReturn;
   useEffect(() => {
-    if (!isPurchaseReturn || !originalBillId || editingBill) return;
+    if (!(isPurchaseReturn || prefill) || !originalBillId || editingBill) return;
 
     // Don't overwrite if the user has already entered lines manually.
     const hasManualLines = lines.length > 1 || (lines.length === 1 && lines[0].description.trim() !== "");
@@ -406,10 +411,7 @@ export function BillForm({
       errors.partnerId = intl.formatMessage({ id: "billForm.selectVendorError" });
     }
     const validLines = lines.filter((line) => line.description.trim() || line.itemId);
-    if (validLines.length === 0) {
-      setApiError(intl.formatMessage({ id: "billForm.atLeastOneLine" }));
-      return;
-    }
+    const noLines = validLines.length === 0;
     if (takePaymentNow) {
       const parsedPaymentAmount = parseFloat(paymentAmount);
       if (!parsedPaymentAmount || parsedPaymentAmount <= 0) {
@@ -419,7 +421,8 @@ export function BillForm({
         errors.paymentMethodId = intl.formatMessage({ id: "invoiceForm.paymentMethodError" });
       }
     }
-    if (Object.keys(errors).length > 0) {
+    if (noLines) setApiError(intl.formatMessage({ id: "billForm.atLeastOneLine" }));
+    if (Object.keys(errors).length > 0 || noLines) {
       setFieldErrors(errors);
       return;
     }
@@ -451,6 +454,7 @@ export function BillForm({
 
       if (editingBill) {
         await apiClient.billsPUT(companyId, editingBill.id, {
+          rowVersion: editingBill.rowVersion,
           partnerId,
           vendorReference: vendorReference.trim() || undefined,
           issueDate,
@@ -497,7 +501,8 @@ export function BillForm({
     } catch (err) {
       const msg = getApiErrorMessage(err, intl.formatMessage({ id: editingBill ? "billForm.saveError" : "billForm.createError" }));
       setApiError(msg);
-      toast.error(msg);
+      if (isConcurrencyConflict(err)) toastConcurrencyConflict(msg, intl.formatMessage({ id: "errors.reload" }), () => onReload?.());
+      else toast.error(msg);
     } finally {
       keepOpenRef.current = false;
       setSubmitting(false);
@@ -637,7 +642,7 @@ export function BillForm({
           <span>{intl.formatMessage({ id: "billForm.description" })}</span>
           <span className="pr-2.5 text-right">{intl.formatMessage({ id: "billForm.qty" })}</span>
           <span>{intl.formatMessage({ id: "items.unit" })}</span>
-          <span className="pr-2.5 text-right">
+          <span className="whitespace-nowrap pr-2.5 text-right">
             {intl.formatMessage({ id: priceMode === PriceMode.NetExclusive ? "billForm.priceExclVat" : "billForm.priceInclVat" })}
           </span>
           <span className="pr-2.5 text-right">{intl.formatMessage({ id: "billForm.discountPercent" })}</span>
@@ -701,7 +706,7 @@ export function BillForm({
                 }}
               />
               <div className="flex flex-col gap-1" data-line-cell="description" data-row={index}>
-                <Input value={line.description} onChange={(event) => updateLine(index, { description: event.target.value })} />
+                <Input aria-label={intl.formatMessage({ id: "billForm.description" })} value={line.description} onChange={(event) => updateLine(index, { description: event.target.value })} />
                 {projectCostCodes.length > 0 && (
                   <CostCodeSelect costCodes={projectCostCodes} value={line.costCodeId ?? ""} onChange={(v) => updateLine(index, { costCodeId: v || undefined })} />
                 )}

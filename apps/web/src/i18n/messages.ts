@@ -218,6 +218,7 @@ export const en: Record<string, string> = {
   "errors.noPermission": "You don't have permission to perform this action.",
   "errors.notFound": "The requested record was not found.",
   "errors.conflict": "This record has been modified by another user. Please refresh and try again.",
+  "errors.reload": "Reload",
   "errors.serverError": "Something went wrong on the server. Please try again or contact support.",
   "errors.networkError": "Unable to reach the server. Please check your connection and try again.",
   "errors.requestTimeout": "The request took too long. Please try again.",
@@ -1115,6 +1116,7 @@ export const en: Record<string, string> = {
   "recordPayment.recordPayment": "Record payment",
   "recordPayment.recording": "Recording...",
   "recordPayment.amountError": "Enter a payment amount greater than zero.",
+  "recordPayment.dateError": "Enter the payment date.",
   "recordPayment.accountError": "Select a cash or bank account.",
   "recordPayment.error": "Could not record the payment \u2014 nothing was changed.",
 
@@ -2504,6 +2506,7 @@ export const sq: Record<string, string> = {
   "errors.noPermission": "Nuk keni leje për të kryer këtë veprim.",
   "errors.notFound": "Regjistrimi i kërkuar nuk u gjet.",
   "errors.conflict": "Ky regjistrim është ndryshuar nga një përdorues tjetër. Ju lutemi rifreskoni dhe provoni përsëri.",
+  "errors.reload": "Ngarko përsëri",
   "errors.serverError": "Diçka shkoi keq në server. Ju lutemi provoni përsëri ose kontaktoni mbështetjen.",
   "errors.networkError": "Nuk mund të arrihet serveri. Ju lutemi kontrolloni lidhjen tuaj dhe provoni përsëri.",
   "errors.requestTimeout": "K\u00ebrkesa zgjati shum\u00eb. Ju lutemi provoni p\u00ebrs\u00ebri.",
@@ -3401,6 +3404,7 @@ export const sq: Record<string, string> = {
   "recordPayment.recordPayment": "Regjistro pages\u00ebn",
   "recordPayment.recording": "Duke regjistruar...",
   "recordPayment.amountError": "Vendosni nj\u00eb shum\u00eb pagese m\u00eb t\u00eb madhe se zero.",
+  "recordPayment.dateError": "Vendosni datën e pagesës.",
   "recordPayment.accountError": "Zgjidhni nj\u00eb llogari ark\u00eb ose bank\u00eb.",
   "recordPayment.error": "Nuk u regjistrua pagesa \u2014 asgj\u00eb nuk u ndryshua.",
 

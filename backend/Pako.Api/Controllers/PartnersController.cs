@@ -40,7 +40,7 @@ public class PartnersController : ControllerBase
     {
         var partners = await _db.Partners.AsNoTracking().VisibleTo(_access)
             .Where(p => p.CompanyId == companyId && (!activeOnly || p.IsActive))
-            .OrderBy(p => p.Name)
+            .OrderBy(p => EF.Functions.Collate(p.Name, "sq-x-icu")).ThenBy(p => p.Id)
             .ToListAsync();
 
         return Ok(partners.Select(ToResponse).ToList());
@@ -82,7 +82,7 @@ public class PartnersController : ControllerBase
         var defaultDescending = sort is null;
         query = (sortField?.ToLowerInvariant() switch
         {
-            "name" => descending ? query.OrderByDescending(p => p.Name) : query.OrderBy(p => p.Name),
+            "name" => descending ? query.OrderByDescending(p => EF.Functions.Collate(p.Name, "sq-x-icu")) : query.OrderBy(p => EF.Functions.Collate(p.Name, "sq-x-icu")),
             "taxnumber" => descending ? query.OrderByDescending(p => p.TaxNumber) : query.OrderBy(p => p.TaxNumber),
             _ => defaultDescending ? query.OrderByDescending(p => p.CreatedAt) : query.OrderBy(p => p.CreatedAt)
         }).ThenBy(p => p.Id);
@@ -190,6 +190,11 @@ public class PartnersController : ControllerBase
             ?? ValidateContact(request.Email, request.Phone, request.ContactPerson, request.StreetAddress, request.City, request.PostalCode, request.Country);
         if (validationError is not null) return validationError;
 
+        if (request.RowVersion is { } expectedVersion)
+        {
+            _db.Entry(partner).Property(p => p.RowVersion).OriginalValue = expectedVersion;
+        }
+
         partner.Name = request.Name;
         partner.TaxNumber = request.TaxNumber?.Trim();
         partner.IsCustomer = request.IsCustomer;
@@ -295,7 +300,7 @@ public class PartnersController : ControllerBase
         var outstanding = await _db.JournalEntryLines.AsNoTracking()
             .Include(l => l.JournalEntry)
             .Where(l => l.JournalEntry!.CompanyId == companyId
-                && l.JournalEntry.State == Domain.Ledger.JournalEntryState.Posted
+                && l.JournalEntry.State != Domain.Ledger.JournalEntryState.Draft
                 && l.AccountId == receivableAccountId
                 && l.PartnerId == partnerId)
             .SumAsync(l => l.Debit - l.Credit);
@@ -311,6 +316,9 @@ public class PartnersController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(name))
             return BadRequest(_localizer["PartnerNameRequired"].Value);
+
+        if (name.Trim().Length > 256)
+            return BadRequest(string.Format(_localizer["FieldTooLong"].Value, "Name", 256));
 
         if (!string.IsNullOrWhiteSpace(taxNumber))
         {
@@ -404,7 +412,7 @@ public class PartnersController : ControllerBase
         p.ReceivableAccountId, p.PayableAccountId, p.PaymentTermDays, p.CreditLimit, p.PriceListId, p.OverdueBlockDays,
         p.Email, p.Phone, p.ContactPerson, p.StreetAddress, p.City, p.PostalCode, p.Country, p.PriceTier,
         p.DefaultSaleTaxDefinitionId, p.DefaultPurchaseTaxDefinitionId, p.DefaultExpenseAccountId, p.DefaultRevenueAccountId,
-        p.VatNumber, p.IsActive);
+        p.VatNumber, p.IsActive, p.RowVersion);
 
     // Client request 2026-11-23: customers and suppliers are separate records — a partner is one or
     // the other, never both — and a VAT-registered partner must carry its VAT number.
@@ -412,6 +420,8 @@ public class PartnersController : ControllerBase
     {
         if (isCustomer && isVendor)
             return BadRequest(_localizer["PartnerSingleRoleRequired"].Value);
+        if (!isCustomer && !isVendor)
+            return BadRequest(_localizer["PartnerMustBeCustomerOrVendor"].Value);
         if (isVatRegistered && !string.IsNullOrWhiteSpace(vatNumber) && !IsDigits(vatNumber.Trim(), 9))
             return BadRequest(_localizer["PartnerVatNumberInvalid"].Value);
         return null;

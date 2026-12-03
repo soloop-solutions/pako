@@ -17,6 +17,7 @@ import { useIsPhone } from "@/hooks/useIsPhone";
 import { TabKind, TabState, TableShape, tabKindKey } from "@/lib/pos-enums";
 import { cn } from "@/lib/utils";
 import { tabKindLabelKey } from "@/pages/pos/restaurant/tab-utils";
+import { formatTime } from "@/lib/format";
 
 const money = (v: number | undefined) => formatMoney(v ?? 0);
 
@@ -275,7 +276,7 @@ export function TabSummaryButton({ tab, onClick }: { tab: TabSummaryResponse; on
         <Badge variant="outline">{t(tabKindLabelKey(tab.kind))}</Badge>
         {tab.state === TabState.PreBilled && <Badge variant="warning">{t("rest.state.preBilled")}</Badge>}
         {tab.requestedLines > 0 && <Badge variant="destructive">{t("rest.table.qr", { count: tab.requestedLines })}</Badge>}
-        {tab.waiterName} · {intl.formatTime(tab.openedAt)}
+        {tab.waiterName} · {formatTime(tab.openedAt)}
       </span>
     </button>
   );

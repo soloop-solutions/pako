@@ -45,7 +45,7 @@ public class PurchaseOrderLine
     public string Description { get; set; } = string.Empty;
     public decimal Quantity { get; set; }
     // The expected price, VAT-inclusive like bill lines (the bill carries the real one).
-    public decimal UnitPrice { get; set; }
+    public decimal UnitPrice { get => field; set => field = Math.Round(value, 2, MidpointRounding.AwayFromZero); }
     public Guid? TaxDefinitionId { get; set; }
     public int SortOrder { get; set; }
     public PurchaseOrder? PurchaseOrder { get; set; }

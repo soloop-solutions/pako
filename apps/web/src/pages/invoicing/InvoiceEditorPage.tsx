@@ -54,7 +54,7 @@ export function InvoiceEditorPage({ kind }: { kind: InvoiceEditorKind }) {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
-  const prefill = useInvoicePrefill(kind === "invoice" && !id ? companyId : null, intl.formatMessage({ id: "dist.invoice.nothingToInvoice" }));
+  const prefill = useInvoicePrefill((kind === "invoice" || kind === "salesReturn") && !id ? companyId : null, intl.formatMessage({ id: "dist.invoice.nothingToInvoice" }));
 
   const refresh = useCallback(async () => {
     if (!companyId) return;
@@ -178,6 +178,7 @@ export function InvoiceEditorPage({ kind }: { kind: InvoiceEditorKind }) {
           }
           onCreated={handleCreated}
           onSaved={() => invoice && leave(detailPath(invoice))}
+          onReload={() => { setFormKey((k) => k + 1); void refresh(); }}
           onCancel={() => leave(id && invoice ? detailPath(invoice) : listPath)}
           onPartnerCreated={() => void refresh()}
           onItemCreated={() => void refresh()}

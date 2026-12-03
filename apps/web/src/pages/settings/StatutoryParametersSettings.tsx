@@ -14,6 +14,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { useConfirm } from "@/components/ui/confirm-context";
+import { formatNumber } from "@/lib/format";
 
 // Mirrors StatutoryParameterKeys on the backend. Rates are stored as fractions (0.05) but typed
 // and shown as percentages; the server validates the stored value either way.
@@ -96,8 +97,8 @@ export function StatutoryParametersSettings({ firmId }: StatutoryParametersSetti
   const keyLabel = (k: string) => intl.formatMessage({ id: `statutory.key.${k}` });
   const formatValue = (row: StatutoryParameterResponse) =>
     isRateKey(row.key)
-      ? `${intl.formatNumber(row.value * 100, { maximumFractionDigits: 4 })}%`
-      : intl.formatNumber(row.value, { maximumFractionDigits: 4 });
+      ? `${formatNumber(row.value * 100, { maxFractionDigits: 4 })}%`
+      : formatNumber(row.value, { maxFractionDigits: 4 });
 
   const columns = useMemo<ColumnDef<StatutoryParameterResponse>[]>(
     () => [

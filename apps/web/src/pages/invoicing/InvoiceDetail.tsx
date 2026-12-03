@@ -50,6 +50,7 @@ import { useMyAccess } from "@/hooks/useMyAccess";
 import { blockingLockDate, lockDateLabel } from "@/lib/lock-dates";
 import { SubmitToAtkButton } from "@/components/SubmitToAtkButton";
 import { InvoiceEmailCard, InvoicePdfButton } from "@/components/shared/InvoiceEmail";
+import { formatNumber } from "@/lib/format";
 
 export function InvoiceDetail() {
   const intl = useIntl();
@@ -323,7 +324,7 @@ export function InvoiceDetail() {
               <CardDescription>{partner?.name ?? invoice.partnerName ?? "—"}</CardDescription>
             </div>
             <div className="flex items-center gap-2">
-              {(invoice.state === "Draft" || (invoice.state === "Posted" && !isMonthLocked)) && (
+              {canWrite("sales") && (invoice.state === "Draft" || (invoice.state === "Posted" && !isMonthLocked)) && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -379,7 +380,7 @@ export function InvoiceDetail() {
                   <TableCell>{line.description}</TableCell>
                   <TableCell className="text-right tabular-nums">{line.unitName ? `${line.quantity} ${line.unitName}` : line.quantity}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatMoney(line.unitPrice)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{line.discountPercent.toFixed(2)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatNumber(line.discountPercent, { maxFractionDigits: 2 })}</TableCell>
                   <TableCell className="text-right tabular-nums">{money(line.netAmount)}</TableCell>
                   {activeCompany.isVatRegistered && <TableCell>{taxes.find((t) => t.id === line.taxDefinitionId)?.name ?? "-"}</TableCell>}
                   {activeCompany.isVatRegistered && <TableCell className="text-right tabular-nums">{money(line.taxAmount)}</TableCell>}
@@ -395,7 +396,7 @@ export function InvoiceDetail() {
             <p className="font-medium">{intl.formatMessage({ id: "invoiceDetail.totalAmount" }, { amount: money(totals?.grossAmount) })}</p>
           </div>
 
-          {invoice.state === "Draft" && invoice.documentType === InvoiceDocumentType.Proforma && (
+          {invoice.state === "Draft" && invoice.documentType === InvoiceDocumentType.Proforma && canWrite("sales") && (
             <div className="flex flex-col items-start gap-1">
               <Button onClick={handleConvert} disabled={converting}>
                 {converting ? intl.formatMessage({ id: "proforma.converting" }) : intl.formatMessage({ id: "proforma.convert" })}
@@ -433,12 +434,16 @@ export function InvoiceDetail() {
           <CardContent>
             <div className="flex flex-wrap items-center gap-2">
               <SubmitToAtkButton />
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/sales-returns">{intl.formatMessage({ id: "invoiceDetail.createReturn" })}</Link>
-              </Button>
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/invoicing">{intl.formatMessage({ id: "invoiceDetail.createCreditNote" })}</Link>
-              </Button>
+              {canWrite("sales") && (
+                <>
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to={`/sales-returns/new?returnOf=${invoice.id}`}>{intl.formatMessage({ id: "invoiceDetail.createReturn" })}</Link>
+                  </Button>
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to={`/invoicing/new?creditNoteOf=${invoice.id}`}>{intl.formatMessage({ id: "invoiceDetail.createCreditNote" })}</Link>
+                  </Button>
+                </>
+              )}
             </div>
           </CardContent>
         </Card>

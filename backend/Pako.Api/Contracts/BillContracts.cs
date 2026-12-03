@@ -54,7 +54,8 @@ public record UpdateBillRequest(
     Guid? OriginalBillId,
     string? InternalNotes,
     Guid? WarehouseId = null,
-    Guid? ProjectId = null);
+    Guid? ProjectId = null,
+    uint? RowVersion = null);
 
 // A5 (v2 release): mirror of EditPostedInvoiceRequest.
 public record EditPostedBillRequest(DateOnly DueDate, string? InternalNotes);
@@ -103,7 +104,8 @@ public record BillResponse(
     // Document totals and the VAT breakdown per tax code, from the same line amounts. Set on the
     // single-bill GET; null in lists.
     InvoiceAmountTotals? Totals = null,
-    List<InvoiceTaxBreakdownLine>? TaxBreakdown = null);
+    List<InvoiceTaxBreakdownLine>? TaxBreakdown = null,
+    uint RowVersion = 0);
 
 // ---- Purchase orders (docs/INVENTORY_PLAN.md §12 P5) ----
 

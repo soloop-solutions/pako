@@ -31,6 +31,7 @@ import { COUPON_PRINT_CSS } from "@/lib/pos-print";
 import { REPAIR_STATES, RepairState, localDate, localTime, pickTillRegister, repairStateKey } from "@/lib/pos-services";
 import { printElement } from "@/lib/print";
 import { cn } from "@/lib/utils";
+import { formatNumber } from "@/lib/format";
 
 const GRID_ID = "pos-repairs";
 const ALL = "all";
@@ -477,7 +478,7 @@ export const RepairReceipt = forwardRef<HTMLDivElement, { ticket: RepairTicketRe
           <span className="font-semibold">{t("svc.repair.lines")}</span>
           {r.lines.map((l) => (
             <div key={l.id} className="flex justify-between gap-2 tabular-nums">
-              <span>{l.description} × {intl.formatNumber(l.quantity)}</span>
+              <span>{l.description} × {formatNumber(l.quantity)}</span>
               <span>{money(l.amount)}</span>
             </div>
           ))}

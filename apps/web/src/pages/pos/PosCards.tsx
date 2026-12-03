@@ -21,6 +21,7 @@ import { useMyAccess } from "@/hooks/useMyAccess";
 import { GiftCardKind, giftCardKindKey } from "@/lib/pos-enums";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatDate, formatNumber, formatTime } from "@/lib/format";
 
 const money = (v: number) => formatMoney(v);
 
@@ -68,7 +69,7 @@ export function PosCards() {
         id: "points",
         header: t("pos.loyalty.points"),
         meta: { numeric: true },
-        cell: ({ row }) => <span className="block text-right tabular-nums">{intl.formatNumber(row.original.points)}</span>,
+        cell: ({ row }) => <span className="block text-right tabular-nums">{formatNumber(row.original.points)}</span>,
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -102,7 +103,7 @@ export function PosCards() {
         meta: { numeric: true },
         cell: ({ row }) => <span className="block text-right tabular-nums">{money(row.original.balance)}</span>,
       },
-      { id: "created", header: t("pos.giftCard.created"), cell: ({ row }) => intl.formatDate(row.original.createdAt) },
+      { id: "created", header: t("pos.giftCard.created"), cell: ({ row }) => formatDate(row.original.createdAt) },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [intl],
@@ -227,7 +228,7 @@ function LoyaltyCardDialog({ card, onClose, onSaved }: { card: LoyaltyCardRespon
         {card && (
           <p className="flex justify-between text-sm">
             <span className="text-muted-foreground">{t("pos.loyalty.points")}</span>
-            <span className="font-semibold tabular-nums">{intl.formatNumber(card.points)}</span>
+            <span className="font-semibold tabular-nums">{formatNumber(card.points)}</span>
           </p>
         )}
         {card && (
@@ -267,8 +268,8 @@ function GiftCardDialog({ number, onClose }: { number: string; onClose: () => vo
           <div className="flex items-center justify-between">
             <Badge variant="secondary">{t(`pos.giftCard.kind.${giftCardKindKey(c.kind)}`)}</Badge>
             <span className="text-muted-foreground">
-              {t("pos.giftCard.created")} {intl.formatDate(c.createdAt)}
-              {c.expiresOn && ` · ${t("pos.giftCard.expires", { date: intl.formatDate(c.expiresOn) })}`}
+              {t("pos.giftCard.created")} {formatDate(c.createdAt)}
+              {c.expiresOn && ` · ${t("pos.giftCard.expires", { date: formatDate(c.expiresOn) })}`}
             </span>
           </div>
           <div className="flex items-baseline justify-between">
@@ -282,7 +283,7 @@ function GiftCardDialog({ number, onClose }: { number: string; onClose: () => vo
             <ul className="divide-y rounded-md border" aria-label={t("pos.giftCard.movements")}>
               {c.movements.map((m, i) => (
                 <li key={i} className="grid grid-cols-[1fr_auto_auto] gap-3 px-3 py-1.5 tabular-nums">
-                  <span>{intl.formatDate(m.at)} {intl.formatTime(m.at)}</span>
+                  <span>{formatDate(m.at)} {formatTime(m.at)}</span>
                   <span className="text-muted-foreground">{m.orderNumber ?? "—"}</span>
                   <span className={cn("text-right", m.amount < 0 && "text-destructive")}>{money(m.amount)}</span>
                 </li>

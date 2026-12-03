@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { useCompany } from "@/context/CompanyContext";
 import { cn } from "@/lib/utils";
 import { payable, tabPayLine, type TabPayment } from "@/pages/pos/restaurant/tab-utils";
+import { formatNumber } from "@/lib/format";
 
 const money = (v: number | undefined) => formatMoney(v ?? 0);
 
@@ -128,7 +129,7 @@ function PayLines({ tab, registerId, onPay, onBack }: {
                 {l.modifiers && <span className="block text-xs text-muted-foreground">{l.modifiers}</span>}
               </span>
               <span className="text-xs text-muted-foreground tabular-nums">
-                {t("rest.pay.left", { qty: intl.formatNumber(l.remaining) })} · {money(l.remainingGross)}
+                {t("rest.pay.left", { qty: formatNumber(l.remaining) })} · {money(l.remainingGross)}
               </span>
               <Input
                 aria-label={t("rest.pay.qtyFor", { item: l.description })}

@@ -5,12 +5,14 @@ import {
   getFilteredRowModel,
   getGroupedRowModel,
   getSortedRowModel,
+  sortingFns,
   useReactTable,
   type Column,
   type ColumnDef,
   type ColumnFiltersState,
   type GroupingState,
   type RowSelectionState,
+  type SortingFn,
   type SortingState,
 } from "@tanstack/react-table";
 import { formatMoney } from "@/lib/amount";
@@ -25,13 +27,24 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatIfIsoDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import "@/components/data-grid/types";
 import { ROW_LINK_CLASS, rowLinkProps } from "@/components/data-grid/rowLink";
 import { useColumnVisibility } from "@/components/data-grid/useColumnVisibility";
 import { useDataGridUrlState } from "@/components/data-grid/useDataGridUrlState";
 
+const albanianCollator = new Intl.Collator("sq", { numeric: true, sensitivity: "base" });
+
+const localeSortingFn: SortingFn<object> = (rowA, rowB, columnId) => {
+  const a = rowA.getValue(columnId);
+  const b = rowB.getValue(columnId);
+  if (typeof a === "string" && typeof b === "string") return albanianCollator.compare(a, b);
+  return sortingFns.basic(rowA, rowB, columnId);
+};
+
 const SELECT_COLUMN_ID = "__select";
+const NOWRAP_COLUMN = /^(date|time|due|from|to|until|expires|expiry|at)$|[a-z](Date|Time|At|Due|From|To|Until|On|Expiry)$/;
 const ORDINAL_COLUMN_ID = "__ordinal";
 const ACTIONS_COLUMN_ID = "__actions";
 const ROW_HEIGHT_CLASS = "h-[30px]";
@@ -233,9 +246,19 @@ export function DataGrid<TData extends object>({
     return getRowId ? getRowId(row, index) : String(index);
   }
 
-  const table = useReactTable({
+  const table = useReactTable<TData>({
     data,
     columns: finalColumns,
+    defaultColumn: {
+      sortingFn: localeSortingFn as never,
+      cell: (info) => {
+        const value = info.getValue();
+        const formatted = formatIfIsoDate(value);
+        if (formatted !== undefined) return formatted;
+        if (typeof value === "number" && info.column.columnDef.meta?.numeric) return formatNumber(value);
+        return value === null || value === undefined ? null : String(value);
+      },
+    },
     state: {
       sorting,
       columnFilters,
@@ -361,7 +384,7 @@ export function DataGrid<TData extends object>({
               {intl.formatMessage({ id: "dataGrid.columns" })}
             </Button>
             {columnsPanelOpen && (
-              <div className="absolute right-0 z-10 mt-1 w-56 rounded-md border bg-popover p-2 shadow-md">
+              <div className="absolute right-0 z-30 mt-1 w-56 rounded-md border bg-popover p-2 shadow-md">
                 {hideableColumns.map((column) => (
                   <label key={column.id} className="flex items-center gap-2 rounded px-1 py-1 text-xs hover:bg-accent">
                     <Checkbox
@@ -386,7 +409,7 @@ export function DataGrid<TData extends object>({
               {intl.formatMessage({ id: "dataGrid.export" })}
             </Button>
             {exportPanelOpen && (
-              <div className="absolute right-0 z-10 mt-1 w-64 rounded-md border bg-popover p-1 shadow-md">
+              <div className="absolute right-0 z-30 mt-1 w-64 rounded-md border bg-popover p-1 shadow-md">
                 <button
                   type="button"
                   className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-accent"
@@ -448,6 +471,7 @@ export function DataGrid<TData extends object>({
                         numeric && "text-right",
                         header.column.id === SELECT_COLUMN_ID && "w-9",
                         header.column.id === ORDINAL_COLUMN_ID && "w-7",
+                        header.column.id === ACTIONS_COLUMN_ID && "right-0",
                       )}
                     >
                       {header.isPlaceholder ? null : canSort ? (
@@ -564,7 +588,9 @@ export function DataGrid<TData extends object>({
                           ROW_HEIGHT_CLASS,
                           "py-1",
                           numeric && "text-right tabular-nums",
+                          (numeric || NOWRAP_COLUMN.test(cell.column.id)) && "whitespace-nowrap",
                           isOrdinal && "w-7 text-center no-underline",
+                          cell.column.id === ACTIONS_COLUMN_ID && "sticky right-0 z-[5] bg-background shadow-[-1px_0_0_var(--grid-rule)]",
                         )}
                       >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}

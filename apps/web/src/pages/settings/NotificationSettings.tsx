@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useMyAccess } from "@/hooks/useMyAccess";
+import { formatDateTime } from "@/lib/format";
 
 interface NotificationSettingsProps {
   companyId: string;
@@ -85,7 +86,7 @@ export function NotificationSettings({ companyId }: NotificationSettingsProps) {
       {
         accessorKey: "createdAt",
         header: intl.formatMessage({ id: "notifications.log.createdAt" }),
-        cell: ({ getValue }) => intl.formatDate(getValue() as string, { dateStyle: "short", timeStyle: "short" }),
+        cell: ({ getValue }) => formatDateTime(getValue() as string),
       },
       {
         accessorKey: "template",

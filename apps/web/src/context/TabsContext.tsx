@@ -301,16 +301,19 @@ export function useActiveTabTitle(): string | null {
 // state once it has loaded, overriding the generic fallback title used when the tab was opened.
 // eslint-disable-next-line react-refresh/only-export-components
 export function useTabMeta(meta: { title?: string; dirty?: boolean }) {
-  const { activeTabId, setTabTitleOverride, setTabDirty } = useTabs();
+  const ctx = useContext(TabsContext);
+  const activeTabId = ctx?.activeTabId ?? null;
+  const setTabTitleOverride = ctx?.setTabTitleOverride;
+  const setTabDirty = ctx?.setTabDirty;
   const { title, dirty } = meta;
 
   useEffect(() => {
-    if (!activeTabId || title === undefined) return;
+    if (!activeTabId || !setTabTitleOverride || title === undefined) return;
     setTabTitleOverride(activeTabId, title);
   }, [activeTabId, title, setTabTitleOverride]);
 
   useEffect(() => {
-    if (!activeTabId || dirty === undefined) return;
+    if (!activeTabId || !setTabDirty || dirty === undefined) return;
     setTabDirty(activeTabId, dirty);
   }, [activeTabId, dirty, setTabDirty]);
 }

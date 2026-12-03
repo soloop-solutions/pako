@@ -1,4 +1,5 @@
 import type { TaxDefinitionResponse } from "@pako/shared";
+import { formatRate } from "@/lib/format";
 
 // Pako.Api doesn't emit enum member names (see ledger-enums.ts) - order must match
 // backend/Pako.Domain/Tax/TaxDefinition.cs's TaxScope enum by hand.
@@ -25,7 +26,7 @@ export function taxesForPurchase(taxes: TaxDefinitionResponse[]): TaxDefinitionR
 }
 
 export function taxRatePercentLabel(taxDefinition: TaxDefinitionResponse): string {
-  return `${taxDefinition.name} (${(taxDefinition.rate * 100).toFixed(0)}%)`;
+  return `${taxDefinition.name} (${formatRate(taxDefinition.rate)})`;
 }
 
 // Line entry is gross (brutto) — backend/Pako.Domain/Tax/TaxComputationService.ComputeFromGross

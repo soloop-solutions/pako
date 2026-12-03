@@ -129,7 +129,8 @@ export function Invoicing({ scope = "invoice" }: { scope?: InvoiceRegisterScope 
   // Client request 2026-11-24: row and bulk actions. Post goes through the same endpoint as the
   // invoice page, one invoice at a time; Pay opens the invoice, where the payment is recorded.
   const confirm = useConfirm();
-  const { canApprove } = useMyAccess();
+  const { canApprove, canWrite } = useMyAccess();
+  const mayWrite = canWrite("sales");
   const mayPost = !isProforma && canApprove("sales");
   const [bulkBusy, setBulkBusy] = useState(false);
   const label = (invoice: InvoiceResponse) => invoice.invoiceNumber ?? intl.formatMessage({ id: "invoiceDetail.draftInvoice" });
@@ -391,7 +392,7 @@ export function Invoicing({ scope = "invoice" }: { scope?: InvoiceRegisterScope 
             <Link className="text-sm font-medium text-primary hover:underline" to={`/invoicing/${row.original.id}`}>
               {intl.formatMessage({ id: "common.view" })}
             </Link>
-            {isProforma && (
+            {isProforma && mayWrite && (
               <Button
                 type="button"
                 size="sm"
@@ -456,15 +457,15 @@ export function Invoicing({ scope = "invoice" }: { scope?: InvoiceRegisterScope 
       <PageHeader
         title={intl.formatMessage({ id: isProforma ? "proforma.title" : "invoicing.title" })}
         description={intl.formatMessage({ id: isProforma ? "proforma.description" : "invoicing.description" })}
-        newAction={{
+        newAction={mayWrite ? {
           label: intl.formatMessage({ id: isProforma ? "proforma.newProforma" : "invoicing.newInvoice" }),
           onClick: () => navigate(isProforma ? "/proforma/new" : "/invoicing/new"),
-        }}
-        actions={
+        } : undefined}
+        actions={mayWrite && canWrite("partners") ? (
           <Button variant="outline" size="sm" onClick={() => setCustomerFormOpen(true)}>
             {intl.formatMessage({ id: "invoicing.addCustomer" })}
           </Button>
-        }
+        ) : undefined}
       />
 
       <FormDialog
@@ -500,7 +501,7 @@ export function Invoicing({ scope = "invoice" }: { scope?: InvoiceRegisterScope 
             bulkActions={bulkActions}
             enableGlobalFilter
             emptyMessage={intl.formatMessage({ id: isProforma ? "proforma.noProformas" : "invoicing.noInvoices" })}
-            emptyAction={docFilters.activeCount === 0 && !paged.urlState.globalFilter.trim() ? (
+            emptyAction={mayWrite && docFilters.activeCount === 0 && !paged.urlState.globalFilter.trim() ? (
               <Button type="button" size="sm" onClick={() => navigate(isProforma ? "/proforma/new" : "/invoicing/new")}>
                 {intl.formatMessage({ id: isProforma ? "proforma.newProforma" : "invoicing.newInvoice" })}
               </Button>

@@ -28,7 +28,8 @@ import { EventBookingState, eventBookingStateKey } from "@/lib/pos-enums";
 import { printElement } from "@/lib/print";
 import { ItemPicker } from "@/pages/pos/menuPickers";
 import { ConfirmDialog, DepositCardNote, ErrorAlert, Field, FolioView } from "@/pages/pos/hotel/hotel-shared";
-import { EVENT_BADGE, isIsoDate, isoDate, money, parseIso, shortTime, tabKey, tabTillUrl, useTabTill } from "@/pages/pos/hotel/hotel-utils";
+import { EVENT_BADGE, isIsoDate, isoDate, money, shortTime, tabKey, tabTillUrl, useTabTill } from "@/pages/pos/hotel/hotel-utils";
+import { formatDate } from "@/lib/format";
 
 const ALL = "all";
 const eventsKey = (companyId: string | null) => ["posEventBookings", companyId] as const;
@@ -100,7 +101,7 @@ export function Events() {
   );
   const eventColumns = useMemo<ColumnDef<EventBookingResponse>[]>(
     () => [
-      { id: "date", header: t("hotel.event.date"), accessorFn: (e) => e.date, cell: ({ row }) => intl.formatDate(parseIso(row.original.date), { weekday: "short", day: "numeric", month: "short" }) },
+      { id: "date", header: t("hotel.event.date"), accessorFn: (e) => e.date, cell: ({ row }) => formatDate(row.original.date) },
       { id: "time", header: t("hotel.event.time"), accessorFn: (e) => [shortTime(e.from), shortTime(e.to)].filter(Boolean).join("–") },
       { accessorKey: "venueName", header: t("hotel.venue") },
       { accessorKey: "customerName", header: t("hotel.event.customer") },
@@ -492,7 +493,7 @@ function EventDetailsDialog({ booking: listed, onEdit, onClose }: { booking: Eve
           <Badge variant={EVENT_BADGE[booking.state] ?? "outline"} data-testid="event-state">{t(`hotel.eventState.${eventBookingStateKey(booking.state)}`)}</Badge>
           <span>{booking.venueName}</span>
           <span className="tabular-nums">
-            {intl.formatDate(parseIso(booking.date), { dateStyle: "full" })}
+            {formatDate(booking.date)}
             {booking.from ? ` · ${shortTime(booking.from)}` : ""}
             {booking.to ? `–${shortTime(booking.to)}` : ""}
           </span>
@@ -597,7 +598,7 @@ const BeoSheet = forwardRef<HTMLDivElement, { booking: EventBookingResponse; pac
     <div ref={ref} className="bg-white p-4 text-[12pt] text-black" data-testid="beo-sheet">
       <h1 className="mb-1 text-xl font-bold">{t("hotel.beo.title")}</h1>
       <p className="mb-3">{booking.number} · {booking.venueName}</p>
-      {row(t("hotel.event.date"), intl.formatDate(parseIso(booking.date), { dateStyle: "full" }))}
+      {row(t("hotel.event.date"), formatDate(booking.date))}
       {row(t("hotel.event.time"), [shortTime(booking.from), shortTime(booking.to)].filter(Boolean).join(" – ") || undefined)}
       {row(t("hotel.event.customer"), booking.customerName)}
       {row(t("hotel.booking.phone"), booking.phone)}

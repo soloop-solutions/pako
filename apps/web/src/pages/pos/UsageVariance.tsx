@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { useCompany } from "@/context/CompanyContext";
 import { useUrlParam } from "@/hooks/useUrlParam";
 import { formatAmount } from "@/lib/payroll-enums";
+import { formatNumber } from "@/lib/format";
 
 function isoDate(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -43,7 +44,7 @@ export function UsageVariance() {
       accessorKey: key,
       header,
       meta: { numeric: true },
-      cell: ({ getValue }) => intl.formatNumber(getValue() as number, { maximumFractionDigits: 3 }),
+      cell: ({ getValue }) => formatNumber(getValue() as number, { maxFractionDigits: 3 }),
     });
     return [
       { accessorKey: "name", header: t("pos.setup3.variance.ingredient") },
@@ -53,7 +54,7 @@ export function UsageVariance() {
         ...qty("countDifference", t("pos.setup3.variance.countDifference")),
         cell: ({ getValue }) => {
           const v = getValue() as number;
-          return <span className={v < 0 ? "text-destructive" : undefined}>{intl.formatNumber(v, { maximumFractionDigits: 3 })}</span>;
+          return <span className={v < 0 ? "text-destructive" : undefined}>{formatNumber(v, { maxFractionDigits: 3 })}</span>;
         },
       },
       qty("writtenOff", t("pos.setup3.variance.writtenOff")),
@@ -63,7 +64,7 @@ export function UsageVariance() {
         meta: { numeric: true },
         cell: ({ getValue }) => {
           const v = getValue() as number | undefined;
-          return v == null ? "—" : <span className={v > 0 ? "font-medium text-destructive" : undefined}>{`${intl.formatNumber(v, { maximumFractionDigits: 2 })} %`}</span>;
+          return v == null ? "—" : <span className={v > 0 ? "font-medium text-destructive" : undefined}>{`${formatNumber(v, { maxFractionDigits: 2 })} %`}</span>;
         },
       },
       {

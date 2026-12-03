@@ -24,6 +24,7 @@ import { formatAmount } from "@/lib/payroll-enums";
 import { formatIsoDate, isoToday } from "@/lib/sales-order-enums";
 import { StockDocumentType } from "@/lib/stock-enums";
 import { Kpi } from "@/pages/distribution/RouteVisits";
+import { formatNumber } from "@/lib/format";
 
 // The van and the day, both in the URL. The first van is picked when none is.
 function useVanAndDate(gridId: string) {
@@ -96,13 +97,13 @@ export function VanLoad() {
       { accessorKey: "itemCode", header: t("stock.col.code"), meta: { numeric: true } },
       { accessorKey: "itemName", header: t("stock.col.item") },
       { accessorKey: "unit", header: t("price.col.unit") },
-      { accessorKey: "ordered", header: t("dist.load.ordered"), meta: { numeric: true }, cell: ({ getValue }) => intl.formatNumber(getValue() as number) },
-      { accessorKey: "onVan", header: t("dist.load.onVan"), meta: { numeric: true }, cell: ({ getValue }) => intl.formatNumber(getValue() as number) },
+      { accessorKey: "ordered", header: t("dist.load.ordered"), meta: { numeric: true }, cell: ({ getValue }) => formatNumber(getValue() as number) },
+      { accessorKey: "onVan", header: t("dist.load.onVan"), meta: { numeric: true }, cell: ({ getValue }) => formatNumber(getValue() as number) },
       {
         accessorKey: "toLoad",
         header: t("dist.load.toLoad"),
         meta: { numeric: true },
-        cell: ({ getValue }) => <span className={(getValue() as number) > 0 ? "font-semibold" : "text-muted-foreground"}>{intl.formatNumber(getValue() as number)}</span>,
+        cell: ({ getValue }) => <span className={(getValue() as number) > 0 ? "font-semibold" : "text-muted-foreground"}>{formatNumber(getValue() as number)}</span>,
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -168,7 +169,7 @@ export function VanSettlement() {
   });
   const settlement = query.data;
   const lines = settlement?.lines ?? [];
-  const num = (v: number) => intl.formatNumber(v);
+  const num = (v: number) => formatNumber(v);
 
   const columns = useMemo<ColumnDef<VanSettlementLineResponse>[]>(
     () => [
@@ -236,7 +237,7 @@ function MoneyTiles({ settlement }: { settlement: VanSettlementResponse }) {
       <Kpi label={t("dist.settle.couponSales")} value={formatAmount(settlement.couponSales)}
         hint={intl.formatMessage({ id: "dist.settle.couponCount" }, { count: settlement.coupons })} />
       <Kpi label={t("dist.kpi.collected")} value={formatAmount(settlement.collected)} />
-      <Kpi label={t("dist.kpi.visits")} value={intl.formatNumber(settlement.visits)} />
+      <Kpi label={t("dist.kpi.visits")} value={formatNumber(settlement.visits)} />
     </div>
   );
 }
@@ -246,7 +247,7 @@ const SettlementPrint = ({ ref, settlement, companyName }: {
 }) => {
   const intl = useIntl();
   const t = (id: string) => intl.formatMessage({ id });
-  const num = (v: number) => intl.formatNumber(v);
+  const num = (v: number) => formatNumber(v);
   const keys = ["opening", "loaded", "sold", "returned", "unloaded", "other", "closing"] as const;
   return (
     <div ref={ref} className="flex flex-col gap-4 bg-white p-2 text-[11px] text-black">

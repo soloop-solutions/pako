@@ -93,7 +93,7 @@ public class ExpenseBookController : ControllerBase
             join entry in _db.JournalEntries.AsNoTracking() on line.JournalEntryId equals entry.Id
             join account in _db.Accounts.AsNoTracking() on line.AccountId equals account.Id
             where entry.CompanyId == companyId
-                && entry.State == JournalEntryState.Posted
+                && entry.State != JournalEntryState.Draft
                 && entry.Date >= @from && entry.Date <= to
             select new
             {

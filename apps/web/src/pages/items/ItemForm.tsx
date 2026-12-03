@@ -90,6 +90,7 @@ interface ItemFormProps {
   onSubmit: (fields: ItemFormFields) => void;
   onCancel?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onAccountsCompleteChange?: (complete: boolean) => void;
   /** Called after an inline category is created so the parent can refresh its list. */
   onCategoryCreated?: () => void;
   /** When set, the form shows only the section(s) for that wizard step (0–3). Undefined = show all. */
@@ -113,6 +114,7 @@ export function ItemForm({
   onSubmit,
   onCancel,
   onDirtyChange,
+  onAccountsCompleteChange,
   onCategoryCreated,
   wizardStep,
   formId,
@@ -163,6 +165,10 @@ export function ItemForm({
   const [revenueAccountId, setRevenueAccountId] = useState(initial?.defaultRevenueAccountId ?? "");
   const [expenseAccountId, setExpenseAccountId] = useState(initial?.defaultExpenseAccountId ?? "");
   const [inventoryAccountId, setInventoryAccountId] = useState(initial?.defaultInventoryAccountId ?? "");
+  const accountsComplete = !!revenueAccountId && !!expenseAccountId && !!inventoryAccountId;
+  useEffect(() => {
+    onAccountsCompleteChange?.(accountsComplete);
+  }, [accountsComplete, onAccountsCompleteChange]);
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
 
   // Auto-fill accounts from category when category changes (only fill empty fields).
@@ -903,7 +909,7 @@ export function ItemForm({
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="item-max-price">{intl.formatMessage({ id: "spec.item.maxPrice" }, { unit: unit || "—" })}</Label>
-            <Input id="item-max-price" type="number" min="0" step="0.01" className="text-right tabular-nums" value={maxRetailPrice}
+            <Input id="item-max-price" type="number" min="0" step="0.0001" className="text-right tabular-nums" value={maxRetailPrice}
               onChange={(e) => setMaxRetailPrice(e.target.value)} />
             <p className="text-xs text-muted-foreground">{intl.formatMessage({ id: "spec.item.maxPrice.hint" })}</p>
           </div>

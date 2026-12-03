@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { useIntl } from "react-intl";
 
 import { AtkStatus, FiscalDocumentType, PosOrderKind, giftCardKindKey } from "@/lib/pos-enums";
+import { formatDate, formatNumber, formatRate, formatTime } from "@/lib/format";
 
 export interface CouponIssuer {
   companyName: string;
@@ -62,7 +63,7 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
       {fiscal && <p className="text-center text-[10px]">e-kupon</p>}
       <div className="flex justify-between">
         <span>{order.number}</span>
-        <span>{intl.formatDate(order.orderedAt)} {intl.formatTime(order.orderedAt)}</span>
+        <span>{formatDate(order.orderedAt)} {formatTime(order.orderedAt)}</span>
       </div>
       <div className="flex justify-between">
         <span>{register.code}</span>
@@ -75,7 +76,7 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
           <p>{l.description}</p>
           <div className="flex justify-between">
             <span>
-              {intl.formatNumber(l.quantity, { maximumFractionDigits: 3 })} {l.unit} × {money(l.unitPrice)}
+              {formatNumber(l.quantity, { maxFractionDigits: 3 })} {l.unit} × {money(l.unitPrice)}
               {l.discountAmount > 0 && ` −${money(l.discountAmount)}`}
             </span>
             <span>{money(l.gross)} {l.taxLetter}</span>
@@ -105,7 +106,7 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
         <tbody>
           {(order.taxes ?? []).map((tx) => (
             <tr key={tx.taxLetter}>
-              <td>{tx.taxLetter} {intl.formatNumber(tx.taxRate, { style: "percent", maximumFractionDigits: 2 })}</td>
+              <td>{tx.taxLetter} {formatRate(tx.taxRate, 2)}</td>
               <td className="text-right">{money(tx.net)}</td>
               <td className="text-right">{money(tx.tax)}</td>
             </tr>
@@ -161,19 +162,19 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
           {(order.pointsEarned ?? 0) > 0 && (
             <div className="flex justify-between">
               <span>{t("coupon.points.earned")}</span>
-              <span>{intl.formatNumber(order.pointsEarned ?? 0)}</span>
+              <span>{formatNumber(order.pointsEarned ?? 0)}</span>
             </div>
           )}
           {(order.pointsRedeemed ?? 0) > 0 && (
             <div className="flex justify-between">
               <span>{t("coupon.points.redeemed")}</span>
-              <span>{intl.formatNumber(order.pointsRedeemed ?? 0)}</span>
+              <span>{formatNumber(order.pointsRedeemed ?? 0)}</span>
             </div>
           )}
           {order.pointsBalance != null && (
             <div className="flex justify-between">
               <span>{t("coupon.points.balance")}</span>
-              <span>{intl.formatNumber(order.pointsBalance)}</span>
+              <span>{formatNumber(order.pointsBalance)}</span>
             </div>
           )}
         </div>
@@ -221,8 +222,8 @@ function TicketStub({ ticket }: { ticket: TicketResponse }) {
       <p className="text-[10px] uppercase">{t("hotel.ticket.coupon")}</p>
       <p className="text-sm font-bold">{ticket.eventName}</p>
       <p>
-        {intl.formatDate(ticket.startsAt, { timeZone: "Europe/Belgrade", dateStyle: "medium" })}{" "}
-        {intl.formatTime(ticket.startsAt, { timeZone: "Europe/Belgrade", timeStyle: "short" })}
+        {formatDate(ticket.startsAt, { timeZone: "Europe/Belgrade" })}{" "}
+        {formatTime(ticket.startsAt, { timeZone: "Europe/Belgrade" })}
       </p>
       <p className="font-bold">{ticket.ticketType}</p>
       {qr && <img src={qr} alt={ticket.code} className="mx-auto my-1 size-[38mm]" />}

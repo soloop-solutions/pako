@@ -7,6 +7,7 @@ import { FormDialog } from "@/components/shared/FormDialog";
 import { Badge } from "@/components/ui/badge";
 import { MODULES } from "@/pages/platform/PlatformCompaniesTab";
 import { UserAccessForm } from "@/pages/platform/UserAccessForm";
+import { formatNumber } from "@/lib/format";
 
 // One accountant: the companies they created with what each has done, and their access settings.
 export function AccountantDialog({ accountant, onClose }: { accountant: AccountantUsageResponse; onClose: () => void }) {
@@ -16,7 +17,7 @@ export function AccountantDialog({ accountant, onClose }: { accountant: Accounta
     queryKey: ["platform", "companies", "by", accountant.userId],
     queryFn: () => apiClient.listPlatformCompanies(undefined, accountant.userId, 1, 200),
   });
-  const n = (v: number) => intl.formatNumber(v);
+  const n = (v: number) => formatNumber(v);
 
   return (
     <FormDialog open onOpenChange={(open) => !open && onClose()} title={accountant.fullName ?? accountant.email} description={accountant.email} size="lg">

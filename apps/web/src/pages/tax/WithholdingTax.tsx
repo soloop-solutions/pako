@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { useCompany } from "@/context/CompanyContext";
 import { WithholdingTaxForm, type WithholdingTaxFormFields } from "@/pages/tax/WithholdingTaxForm";
 import { useConfirm } from "@/components/ui/confirm-context";
+import { formatRate } from "@/lib/format";
 
 const GRID_ID = "withholdingTax";
 const SORTABLE_COLUMNS = new Set(["name", "personalNumber"]);
@@ -234,7 +235,7 @@ export function WithholdingTax() {
   }
 
   const loadError = listQuery.isError ? getApiErrorMessage(listQuery.error, intl.formatMessage({ id: "withholdingTax.loadError" })) : null;
-  const percent = (rate: number | undefined) => intl.formatNumber(rate ?? 0, { style: "percent", maximumFractionDigits: 2 });
+  const percent = (rate: number | undefined) => formatRate(rate ?? 0, 2);
 
   return (
     <div className="flex flex-col gap-4">

@@ -17,6 +17,7 @@ import { ExportButton, LockNotice } from "./shared";
 import { isOnOrBeforeLock } from "./helpers";
 import type { usePurchaseBookReport } from "./usePurchaseBookReport";
 import { formatReportAmount } from "@/lib/amount";
+import { formatDate, formatRate } from "@/lib/format";
 
 export function PurchaseBookTab({ report, companyName, taxLockDate }: { report: ReturnType<typeof usePurchaseBookReport>; companyName: string; taxLockDate: string | undefined }) {
   const intl = useIntl();
@@ -88,13 +89,13 @@ export function PurchaseBookTab({ report, companyName, taxLockDate }: { report: 
                   {purchaseBook.lines.map((line, index) => (
                     <LinkedRow key={`${line.billId}-${line.vatCode}-${index}`} to={entityPath({ kind: line.sourceKind, id: line.sourceId })}>
                       <TableCell>{line.vendorReference ?? "-"}</TableCell>
-                      <TableCell className="tabular-nums">{line.issueDate}</TableCell>
+                      <TableCell className="tabular-nums">{formatDate(line.issueDate)}</TableCell>
                       <TableCell>{line.documentType}</TableCell>
                       <TableCell><MaybeEntityLink to={partnerPath(line.partnerId, "vendor")}>{line.partnerName}</MaybeEntityLink></TableCell>
                       <TableCell>{line.partnerTaxNumber ?? "-"}</TableCell>
                       <TableCell>{line.partnerFiscalNumber ?? "-"}</TableCell>
                       <TableCell>{line.vatCode}</TableCell>
-                      <TableCell className="text-right tabular-nums">{(line.rate * 100).toFixed(0)}%</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatRate(line.rate)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatReportAmount(line.netAmount)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatReportAmount(line.vatAmount)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatReportAmount(line.grossAmount)}</TableCell>

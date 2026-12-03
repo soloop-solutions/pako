@@ -1,6 +1,4 @@
-// F11 (attachments) — pure, framework-free validation shared by the real drop-zone component
-// (src/pages/shared/AttachmentsPanel.tsx) and its tests, so they can't drift on what's accepted.
-// The API (AttachmentsController) enforces its own limit.
+import { formatFileSize } from "@/lib/format";
 
 export const ATTACHMENT_MAX_SIZE_BYTES = 10 * 1024 * 1024;
 
@@ -19,7 +17,5 @@ export function isImageAttachmentType(contentType: string): boolean {
 }
 
 export function formatAttachmentSize(sizeBytes: number): string {
-  if (sizeBytes < 1024) return `${sizeBytes} B`;
-  if (sizeBytes < 1024 * 1024) return `${(sizeBytes / 1024).toFixed(1)} KB`;
-  return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
+  return formatFileSize(sizeBytes);
 }

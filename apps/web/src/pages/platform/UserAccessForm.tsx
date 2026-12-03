@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/AuthContext";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatNumber } from "@/lib/format";
 
 export interface UserAccessValues {
   userId: string;
@@ -72,7 +73,7 @@ export function UserAccessForm({ user, onSaved, onCancel }: { user: UserAccessVa
           </label>
         </div>
         <p className="text-xs text-muted-foreground">
-          {t("platform.user.limitHint", { used: intl.formatNumber(user.companiesCreated) })}
+          {t("platform.user.limitHint", { used: formatNumber(user.companiesCreated) })}
           {below && ` ${t("platform.user.limitBelow")}`}
         </p>
       </div>

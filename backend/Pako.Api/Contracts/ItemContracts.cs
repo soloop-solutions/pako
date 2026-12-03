@@ -103,7 +103,8 @@ public record UpdateItemRequest(
     // Client feedback 2026-11: wholesale sale price (DefaultUnitPrice is the retail one).
     decimal? WholesalePrice = null,
     // ATK fiscal article category code (AI MF 01/2026). Defaults to "TT" (Other).
-    string? AtkCategoryCode = null);
+    string? AtkCategoryCode = null,
+    uint? RowVersion = null);
 
 public record AddBarcodeRequest(string Barcode);
 
@@ -164,7 +165,8 @@ public record ItemResponse(
     bool IsInUse = false,
     decimal? WholesalePrice = null,
     // ATK fiscal article category code (AI MF 01/2026). Defaults to "TT" (Other).
-    string? AtkCategoryCode = null);
+    string? AtkCategoryCode = null,
+    uint RowVersion = 0);
 
 // B7: the one paginated-list shape — ?page=&pageSize=&search=&sort= in, { items, total, page,
 // pageSize } out. Proved here on Items (including the 35,000-row/index-backed verify criterion);

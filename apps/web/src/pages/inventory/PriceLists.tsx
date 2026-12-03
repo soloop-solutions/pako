@@ -29,6 +29,7 @@ import { PriceChangeState } from "@/lib/stock-enums";
 import { priceListLabel } from "@/lib/price-lists";
 import { Checkbox } from "@/components/ui/checkbox";
 import { TabButton } from "@/components/ui/tabs";
+import { formatDate, formatNumber } from "@/lib/format";
 
 const ITEMS_GRID = "price-list-items";
 const CHANGES_GRID = "price-changes";
@@ -132,7 +133,7 @@ function PricesTab({ lists, selected, onSelect, onEdit }: {
       {
         accessorKey: "validFrom",
         header: t("price.col.validFrom"),
-        cell: ({ getValue }) => (getValue() ? intl.formatDate(new Date(`${getValue() as string}T00:00`), { dateStyle: "medium" }) : "—"),
+        cell: ({ getValue }) => (getValue() ? formatDate(new Date(`${getValue() as string}T00:00`)) : "—"),
       },
       {
         // docs/POS_PLAN.md P6: volume tiers ("from 10: 1.80").
@@ -145,7 +146,7 @@ function PricesTab({ lists, selected, onSelect, onEdit }: {
           if (tiers.length === 0) return "—";
           return (
             <span className="tnum text-xs">
-              {tiers.map((tier) => intl.formatMessage({ id: "dist.price.tier" }, { qty: intl.formatNumber(tier.minQuantity), price: price(tier.price) })).join(" · ")}
+              {tiers.map((tier) => intl.formatMessage({ id: "dist.price.tier" }, { qty: formatNumber(tier.minQuantity), price: price(tier.price) })).join(" · ")}
             </span>
           );
         },
@@ -239,7 +240,7 @@ function PriceChangesTab({ lists }: { lists: PriceListResponse[] }) {
 
   const columns = useMemo<ColumnDef<PriceChangeSummaryResponse>[]>(
     () => [
-      { accessorKey: "date", header: t("stock.card.date"), cell: ({ getValue }) => intl.formatDate(new Date(`${getValue() as string}T00:00`), { dateStyle: "medium" }) },
+      { accessorKey: "date", header: t("stock.card.date"), cell: ({ getValue }) => formatDate(new Date(`${getValue() as string}T00:00`)) },
       { accessorKey: "number", header: t("stock.doc.number"), cell: ({ getValue }) => (getValue() as string | undefined) ?? t("stock.doc.draftNumber") },
       { accessorKey: "priceListName", header: t("price.list") },
       { accessorKey: "lineCount", header: t("stock.doc.lines"), meta: { numeric: true } },

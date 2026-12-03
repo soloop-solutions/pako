@@ -65,6 +65,7 @@ import { WaiterHandover } from "@/pages/pos/restaurant/WaiterHandover";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { computeLocalQuote } from "@/pages/pos/offlineQuote";
 import { enqueueOfflineOrder, getPendingOrders, syncOfflineOrders, subscribeQueue } from "@/pages/pos/offlineQueue";
+import { formatDate, formatNumber, formatRate, formatTime } from "@/lib/format";
 
 /** P3: cafés and restaurants open the till on the floor plan. */
 const isRestaurant = (profile: number) => profile === RegisterProfile.Cafe || profile === RegisterProfile.Restaurant;
@@ -505,7 +506,7 @@ function TillBody({ boot, sessionId, catalog, onFloorPlan }: {
     // A weighed, labelled, open-priced or serial-numbered item is its own line; a plain scan adds
     // one to its line. A serial number is one unit. P7: so is a lot from a GS1 code.
     const single = quantity != null || unitPrice != null || !!item.openPrice || !!item.sellByWeight || !!serial || !!lot;
-    if (expiry && isPast(expiry)) setNotice(t("spec.till.gs1.expired", { item: item.name, date: intl.formatDate(expiry) }));
+    if (expiry && isPast(expiry)) setNotice(t("spec.till.gs1.expired", { item: item.name, date: formatDate(expiry) }));
     const lineQuantity = serial ? 1 : quantity;
     const deposit = item.depositItemId ? catalog.find((i) => i.id === item.depositItemId) : undefined;
     if (item.depositItemId && deposit?.price == null) setNotice(t("till.depositMissing", { item: item.name }));
@@ -1135,7 +1136,7 @@ function TillBody({ boot, sessionId, catalog, onFloorPlan }: {
                       {l.lot && <Badge variant="outline" data-testid="line-lot">{t("spec.till.gs1.lot", { lot: l.lot })}</Badge>}
                       {l.expiry && (
                         <Badge variant={isPast(l.expiry) ? "destructive" : "outline"} data-testid="line-expiry">
-                          {t(isPast(l.expiry) ? "spec.till.gs1.expiredBadge" : "spec.till.gs1.expiry", { date: intl.formatDate(l.expiry) })}
+                          {t(isPast(l.expiry) ? "spec.till.gs1.expiredBadge" : "spec.till.gs1.expiry", { date: formatDate(l.expiry) })}
                         </Badge>
                       )}
                     </span>
@@ -1162,12 +1163,12 @@ function TillBody({ boot, sessionId, catalog, onFloorPlan }: {
                   ) : l.parentKey ? (
                     // Follows its item: changed or removed with it.
                     <div className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
-                      <span>{intl.formatNumber(l.quantity)} × {money(l.unitPrice)}</span>
+                      <span>{formatNumber(l.quantity)} × {money(l.unitPrice)}</span>
                     </div>
                   ) : l.serial || l.fromOrder || l.fixed ? (
                     // One serial-numbered unit, or a customer order's agreed line: the quantity stays.
                     <div className="flex items-center gap-2 text-xs">
-                      <span className="text-muted-foreground tabular-nums">{intl.formatNumber(l.quantity)} × {money(l.unitPrice)}</span>
+                      <span className="text-muted-foreground tabular-nums">{formatNumber(l.quantity)} × {money(l.unitPrice)}</span>
                       <Label className="ml-auto text-xs text-muted-foreground" htmlFor={`disc-${l.key}`}>{t("till.discount")}</Label>
                       <Input id={`disc-${l.key}`} type="number" min={0} step="0.01" {...draftInput(l, "discountAmount")} className="h-7 w-20 text-right tabular-nums" />
                       <Button size="xs" variant="ghost" aria-label={t("till.remove")} onMouseDown={keepSearchFocus} onClick={() => remove(l.key)}>
@@ -1264,7 +1265,7 @@ function TillBody({ boot, sessionId, catalog, onFloorPlan }: {
                 <Pill className="size-4 text-muted-foreground" />
                 {t("spec.till.rx.dispensing", { number: prescription.number, patient: prescription.patientName })}
                 {prescription.payerName && (
-                  <Badge variant="outline">{prescription.payerName} {intl.formatNumber(prescription.coveragePercent)}%</Badge>
+                  <Badge variant="outline">{prescription.payerName} {formatNumber(prescription.coveragePercent)}%</Badge>
                 )}
                 {isPast(prescription.validUntil) && <Badge variant="destructive">{t("spec.rx.expired")}</Badge>}
               </span>
@@ -1384,7 +1385,7 @@ function TillBody({ boot, sessionId, catalog, onFloorPlan }: {
                 </span>
                 <span className="flex items-center gap-1">
                   {quoteCurrent && q?.loyaltyCard && (
-                    <span className="tabular-nums text-muted-foreground">{t("till.loyalty.points", { points: intl.formatNumber(q.loyaltyCard.points) })}</span>
+                    <span className="tabular-nums text-muted-foreground">{t("till.loyalty.points", { points: formatNumber(q.loyaltyCard.points) })}</span>
                   )}
                   <Button
                     size="xs"
@@ -1428,7 +1429,7 @@ function TillBody({ boot, sessionId, catalog, onFloorPlan }: {
                   className="h-7 w-24 text-right tabular-nums"
                 />
                 {quoteCurrent && (q?.pointsRedeemed ?? 0) > 0 && (
-                  <span className="ml-auto tabular-nums text-muted-foreground">{t("till.loyalty.redeemed", { points: intl.formatNumber(q?.pointsRedeemed ?? 0) })}</span>
+                  <span className="ml-auto tabular-nums text-muted-foreground">{t("till.loyalty.redeemed", { points: formatNumber(q?.pointsRedeemed ?? 0) })}</span>
                 )}
               </div>
             </div>
@@ -1445,7 +1446,7 @@ function TillBody({ boot, sessionId, catalog, onFloorPlan }: {
           )}
           {q?.taxes.map((tx) => (
             <div key={tx.taxLetter} className={cn("flex justify-between text-xs text-muted-foreground tabular-nums", !quoteCurrent && "opacity-50")}>
-              <span>{t("till.vat")} {tx.taxLetter} {intl.formatNumber(tx.taxRate, { style: "percent", maximumFractionDigits: 2 })}</span>
+              <span>{t("till.vat")} {tx.taxLetter} {formatRate(tx.taxRate, 2)}</span>
               <span>{money(tx.tax)}</span>
             </div>
           ))}
@@ -2507,7 +2508,7 @@ function ReturnDialog({ boot, sessionId, uuidFor, onClose, onDone, onExchange }:
                       {o.couponId != null && ` · ${t("coupon.id")} ${o.couponId}`}
                     </span>
                     <span className="text-muted-foreground tabular-nums">
-                      {intl.formatDate(o.orderedAt)} {intl.formatTime(o.orderedAt)} · {money(o.total)}
+                      {formatDate(o.orderedAt)} {formatTime(o.orderedAt)} · {money(o.total)}
                     </span>
                   </button>
                 </li>
@@ -2518,7 +2519,7 @@ function ReturnDialog({ boot, sessionId, uuidFor, onClose, onDone, onExchange }:
         {original && (
           <>
             <p className="text-sm text-muted-foreground">
-              {original.number} · {intl.formatDate(original.orderedAt)} {intl.formatTime(original.orderedAt)} · {money(original.total)}
+              {original.number} · {formatDate(original.orderedAt)} {formatTime(original.orderedAt)} · {money(original.total)}
               {original.fiscal && ` · ${t("coupon.id")} ${original.fiscal.couponId}`}
             </p>
             <ul className="divide-y rounded-md border text-sm">
@@ -2526,7 +2527,7 @@ function ReturnDialog({ boot, sessionId, uuidFor, onClose, onDone, onExchange }:
                 <li key={l.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 px-3 py-1.5">
                   <span>{l.description}</span>
                   <span className="text-muted-foreground tabular-nums">
-                    {intl.formatNumber(l.returnable ?? 0)} / {intl.formatNumber(l.quantity)} · {money(l.gross)}
+                    {formatNumber(l.returnable ?? 0)} / {formatNumber(l.quantity)} · {money(l.gross)}
                   </span>
                   <Input
                     aria-label={t("till.return.qty")}
@@ -2613,7 +2614,7 @@ export function SessionReportView({ report }: { report: SessionReportResponse })
   return (
     <div className="flex flex-col gap-2 text-sm">
       <p className="text-muted-foreground">
-        {report.registerCode} · {t("pos.session.number")} {report.number} · {intl.formatDate(report.businessDate)}
+        {report.registerCode} · {t("pos.session.number")} {report.number} · {formatDate(report.businessDate)}
       </p>
       {row(t("till.report.sales"), String(report.sales))}
       {row(t("till.report.returns"), String(report.returns))}
@@ -2624,7 +2625,7 @@ export function SessionReportView({ report }: { report: SessionReportResponse })
       {row(t("till.report.net"), money(report.netSales), true)}
       <hr />
       <p className="font-medium">{t("till.report.byTax")}</p>
-      {report.taxes.map((x) => row(`${x.taxLetter} ${intl.formatNumber(x.taxRate, { style: "percent", maximumFractionDigits: 2 })}`, `${money(x.net)} + ${money(x.tax)} = ${money(x.gross)}`))}
+      {report.taxes.map((x) => row(`${x.taxLetter} ${formatRate(x.taxRate, 2)}`, `${money(x.net)} + ${money(x.tax)} = ${money(x.gross)}`))}
       <hr />
       <p className="font-medium">{t("till.report.byTender")}</p>
       {report.tenders.map((x) => (

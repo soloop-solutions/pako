@@ -43,7 +43,7 @@ public class LedgerController : ControllerBase
 
         var start = from ?? DateOnly.MinValue;
         var query = _db.JournalEntryLines.AsNoTracking()
-            .Where(l => l.JournalEntry!.CompanyId == companyId && l.JournalEntry.State == JournalEntryState.Posted);
+            .Where(l => l.JournalEntry!.CompanyId == companyId && l.JournalEntry.State != JournalEntryState.Draft);
         if (to is { } end)
         {
             query = query.Where(l => l.JournalEntry!.Date <= end);

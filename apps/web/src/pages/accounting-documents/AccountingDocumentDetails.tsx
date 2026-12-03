@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useCompany } from "@/context/CompanyContext";
 import { useConfirm } from "@/components/ui/confirm-context";
 import { monthName } from "@/pages/accounting-documents/month-names";
+import { formatDate } from "@/lib/format";
 
 const ACCEPTED = ".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png";
 
@@ -207,11 +208,7 @@ export function AccountingDocumentDetails() {
                 <tr key={doc.id} className="border-b last:border-0">
                   <td className="px-4 py-2.5">{doc.fileName}</td>
                   <td className="px-4 py-2.5 tabular-nums">
-                    {new Date(doc.uploadedAt).toLocaleDateString(locale === "sq" ? "sq-XK" : "en-GB", {
-                      day: "2-digit",
-                      month: "2-digit",
-                      year: "numeric",
-                    })}
+                    {formatDate(doc.uploadedAt)}
                   </td>
                   <td className="flex items-center justify-end gap-2 px-4 py-2.5">
                     <Button

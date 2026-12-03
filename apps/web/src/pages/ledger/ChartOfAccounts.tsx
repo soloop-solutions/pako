@@ -16,6 +16,7 @@ import { DataGrid } from "@/components/data-grid/DataGrid";
 import { useDataGridUrlState } from "@/components/data-grid/useDataGridUrlState";
 import { EntityHistory } from "@/components/shared/EntityHistory";
 import { FormDialog } from "@/components/shared/FormDialog";
+import { useMyAccess } from "@/hooks/useMyAccess";
 import { useOpenParam } from "@/hooks/useOpenParam";
 import { useCompany } from "@/context/CompanyContext";
 import {
@@ -42,6 +43,7 @@ interface AccountRow extends AccountResponse {
 export function ChartOfAccounts() {
   const intl = useIntl();
   const { activeCompanyId } = useCompany();
+  const mayWrite = useMyAccess().canWrite("accounting");
   const queryClient = useQueryClient();
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -102,7 +104,7 @@ export function ChartOfAccounts() {
     [accounts, groupsById, intl],
   );
 
-  const editingAccount = editingId ? accounts.find((a) => a.id === editingId) ?? null : null;
+  const editingAccount = editingId && mayWrite ? accounts.find((a) => a.id === editingId) ?? null : null;
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: accountsQueryKey });
@@ -270,6 +272,7 @@ export function ChartOfAccounts() {
         enableHiding: false,
         cell: ({ row }) => {
           const account = row.original;
+          if (!mayWrite) return null;
           if (confirmingDeactivateId === account.id) {
             return (
               <div className="flex items-center gap-1">
@@ -319,7 +322,7 @@ export function ChartOfAccounts() {
         },
       },
     ],
-    [intl, confirmingDeactivateId, deactivateMutation, setEditingId],
+    [intl, confirmingDeactivateId, deactivateMutation, setEditingId, mayWrite],
   );
 
   if (!activeCompanyId) {
@@ -357,7 +360,7 @@ export function ChartOfAccounts() {
             </Button>
           </div>
         }
-        newAction={{
+        newAction={mayWrite ? {
           label: intl.formatMessage({ id: "chartOfAccounts.addAccount" }),
           onClick: () => {
             setFormOpen(true);
@@ -365,7 +368,7 @@ export function ChartOfAccounts() {
             setMutationError(null);
             setDirty(false);
           },
-        }}
+        } : undefined}
       />
 
       {loadError && (
@@ -423,12 +426,12 @@ export function ChartOfAccounts() {
           accounts={accounts}
           groupsById={groupsById}
           groupLabel={treeGroupLabel}
-          onEdit={(id) => {
+          onEdit={mayWrite ? (id) => {
             setEditingId(id);
             setFormOpen(false);
             setMutationError(null);
             setDirty(false);
-          }}
+          } : undefined}
         />
       ) : (
         <DataGrid

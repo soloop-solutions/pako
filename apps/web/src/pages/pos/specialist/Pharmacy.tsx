@@ -30,6 +30,7 @@ import { PrescriptionForm } from "@/pages/pos/specialist/PrescriptionForm";
 import { Field, TabBar } from "@/pages/pos/specialist/shared";
 import { isPast, parseDecimal, qty, usePartners } from "@/pages/pos/specialist/specialist-utils";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatDate, formatNumber } from "@/lib/format";
 
 type Tab = "prescriptions" | "payers" | "controlled";
 const TABS: Tab[] = ["prescriptions", "payers", "controlled"];
@@ -89,11 +90,11 @@ function PrescriptionsTab() {
   const columns = useMemo<ColumnDef<PrescriptionResponse>[]>(
     () => [
       { accessorKey: "number", header: t("spec.rx.number"), cell: ({ getValue }) => <span className="tabular-nums">{getValue() as string}</span> },
-      { id: "issuedOn", header: t("spec.rx.issuedOn"), accessorFn: (p) => intl.formatDate(p.issuedOn) },
-      { id: "validUntil", header: t("spec.rx.validUntil"), accessorFn: (p) => (p.validUntil ? intl.formatDate(p.validUntil) : "—") },
+      { id: "issuedOn", header: t("spec.rx.issuedOn"), accessorFn: (p) => formatDate(p.issuedOn) },
+      { id: "validUntil", header: t("spec.rx.validUntil"), accessorFn: (p) => (p.validUntil ? formatDate(p.validUntil) : "—") },
       { accessorKey: "patientName", header: t("spec.rx.patient") },
       { accessorKey: "prescriber", header: t("spec.rx.prescriber") },
-      { id: "payer", header: t("spec.rx.payer"), accessorFn: (p) => (p.payerName ? `${p.payerName} · ${intl.formatNumber(p.coveragePercent)}%` : "—") },
+      { id: "payer", header: t("spec.rx.payer"), accessorFn: (p) => (p.payerName ? `${p.payerName} · ${formatNumber(p.coveragePercent)}%` : "—") },
       {
         id: "state",
         header: t("spec.status"),
@@ -217,11 +218,11 @@ function PrescriptionDialog({ prescription, onClose, onChanged }: {
             <dt className="text-muted-foreground">{t("spec.rx.prescriber")}</dt>
             <dd>{p.prescriber}{p.prescriberLicence ? ` · ${p.prescriberLicence}` : ""}</dd>
             <dt className="text-muted-foreground">{t("spec.rx.issuedOn")}</dt>
-            <dd>{intl.formatDate(p.issuedOn)}</dd>
+            <dd>{formatDate(p.issuedOn)}</dd>
             <dt className="text-muted-foreground">{t("spec.rx.validUntil")}</dt>
-            <dd className={isPast(p.validUntil) ? "text-destructive" : undefined}>{p.validUntil ? intl.formatDate(p.validUntil) : "—"}</dd>
+            <dd className={isPast(p.validUntil) ? "text-destructive" : undefined}>{p.validUntil ? formatDate(p.validUntil) : "—"}</dd>
             <dt className="text-muted-foreground">{t("spec.rx.payer")}</dt>
-            <dd>{p.payerName ? `${p.payerName} · ${intl.formatNumber(p.coveragePercent)}%` : t("spec.rx.payer.none")}</dd>
+            <dd>{p.payerName ? `${p.payerName} · ${formatNumber(p.coveragePercent)}%` : t("spec.rx.payer.none")}</dd>
             <dt className="text-muted-foreground">{t("spec.status")}</dt>
             <dd>{t(`spec.rx.state.${prescriptionStateKey(p.state)}`)}</dd>
           </dl>
@@ -285,7 +286,7 @@ function PayersTab() {
     () => [
       { accessorKey: "name", header: t("common.name") },
       { accessorKey: "partnerName", header: t("spec.payer.partner") },
-      { accessorKey: "coveragePercent", header: t("spec.payer.coverage"), meta: { numeric: true }, cell: ({ getValue }) => `${intl.formatNumber(getValue() as number)}%` },
+      { accessorKey: "coveragePercent", header: t("spec.payer.coverage"), meta: { numeric: true }, cell: ({ getValue }) => `${formatNumber(getValue() as number)}%` },
       {
         id: "active",
         header: t("spec.status"),
@@ -422,7 +423,7 @@ function ControlledRegisterTab() {
   }, [itemSearch.items]);
   const columns = useMemo<ColumnDef<ControlledRegisterRow>[]>(
     () => [
-      { id: "date", header: t("common.date"), accessorFn: (r) => intl.formatDate(r.date) },
+      { id: "date", header: t("common.date"), accessorFn: (r) => formatDate(r.date) },
       { accessorKey: "document", header: t("spec.ctrl.document") },
       { id: "counterparty", header: t("spec.ctrl.counterparty"), accessorFn: (r) => r.counterparty ?? "" },
       { id: "prescription", header: t("spec.rx.number"), accessorFn: (r) => r.prescriptionNumber ?? "" },
@@ -519,7 +520,7 @@ const ControlledRegisterPrint = forwardRef<HTMLDivElement, { report: ControlledR
           <div className="text-right">
             <p className="text-base font-bold">{t("spec.pharmacy.tab.controlled")}</p>
             <p>{report.itemName}</p>
-            <p>{intl.formatDate(report.from)} – {intl.formatDate(report.to)}</p>
+            <p>{formatDate(report.from)} – {formatDate(report.to)}</p>
           </div>
         </header>
         <p>{t("spec.ctrl.opening")}: <strong className="tabular-nums">{qty(report.opening)}</strong></p>
@@ -540,7 +541,7 @@ const ControlledRegisterPrint = forwardRef<HTMLDivElement, { report: ControlledR
           <tbody>
             {report.rows.map((r, i) => (
               <tr key={i} className="border-b border-input">
-                <td className="py-1">{intl.formatDate(r.date)}</td>
+                <td className="py-1">{formatDate(r.date)}</td>
                 <td className="py-1">{r.document}</td>
                 <td className="py-1">{r.counterparty ?? ""}</td>
                 <td className="py-1">{r.prescriptionNumber ?? ""}</td>

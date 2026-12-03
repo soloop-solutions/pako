@@ -376,6 +376,26 @@ public class StockTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TwoLinesForOneItem_LeaveTheLastMoveHoldingTheFullPosition()
+    {
+        var c = await SeedAsync();
+        var created = await Bills(c).Create(c.Id, new CreateBillRequest(c.Vendor, "V-TWOLINES", D1, D1,
+            new List<CreateBillLineRequest>
+            {
+                new("Laptops", 40m, 118m, c.B18, null, null, c.Laptop), new("Laptops", 60m, 129.8m, c.B18, null, null, c.Laptop),
+                new("Laptops", 5m, 106.2m, c.B18, null, null, c.Laptop), new("Laptops", 7m, 112.1m, c.B18, null, null, c.Laptop),
+            }));
+        var bill = (BillResponse)Assert.IsAssignableFrom<ObjectResult>(created.Result).Value!;
+        Assert.IsType<OkObjectResult>((await Bills(c).Post(c.Id, bill.Id)).Result);
+
+        var moves = await c.Db.StockMoves.AsNoTracking().Where(m => m.ItemId == c.Laptop).OrderBy(m => m.Sequence).ToListAsync();
+        var quantities = moves.Select(m => m.QtyAfter).ToList();
+        Assert.Equal(quantities.OrderBy(q => q).ToList(), quantities);
+        Assert.Equal(112m, moves.Last().QtyAfter);
+        Assert.Equal((await CostAsync(c)).Value, moves.Last().ValueAfter);
+    }
+
+    [Fact]
     public async Task WriteOffs_KeepTheirAttachments_UnderTheInventoryArea()
     {
         var c = await SeedAsync();

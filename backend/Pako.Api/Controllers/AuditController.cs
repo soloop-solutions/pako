@@ -172,7 +172,8 @@ public class AuditController : ControllerBase
             : string.Join("; ", parsed.Select(c => $"{c.Field}: {c.OldValue} → {c.NewValue}"));
     }
 
-    private static bool RangeInvalid(DateOnly? from, DateOnly? to) => from is { } f && to is { } t && f > t;
+    private static bool RangeInvalid(DateOnly? from, DateOnly? to) =>
+        (from is { } f && to is { } t && f > t) || !DateRules.IsValid(from) || !DateRules.IsValid(to);
 
     private IQueryable<AuditEntry> Filtered(
         Guid companyId, string? entityType, string? entityId, string? userId, string? action,

@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PACKS, businessTypeLabel, sortPacks } from "@/lib/business-types";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatDate } from "@/lib/format";
 
 // The modules a company can have, in the order they appear in the app. Partners, items, settings,
 // users and the dashboard are always on.
@@ -38,7 +39,7 @@ export function PlatformCompaniesTab() {
     queryFn: () => apiClient.listPlatformCompanies(grid.globalFilter || undefined, undefined, grid.page, grid.pageSize),
     placeholderData: keepPreviousData,
   });
-  const date = (v: string | undefined) => (v ? intl.formatDate(new Date(v), { dateStyle: "medium" }) : "—");
+  const date = (v: string | undefined) => (v ? formatDate(new Date(v)) : "—");
 
   const rows = query.data?.items ?? [];
 

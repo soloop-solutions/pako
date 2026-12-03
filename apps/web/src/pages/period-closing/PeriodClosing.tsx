@@ -15,6 +15,7 @@ import { useCompany } from "@/context/CompanyContext";
 import { useAuth } from "@/context/AuthContext";
 import { isCompanyAdminRole } from "@/lib/membership-enums";
 import { useConfirm } from "@/components/ui/confirm-context";
+import { formatDate } from "@/lib/format";
 
 const MONTHS_EN = [
   "January", "February", "March", "April", "May", "June",
@@ -244,7 +245,7 @@ export function PeriodClosing() {
                   </Badge>
                   {ml.lockedAt && (
                     <span className="text-[11px] text-muted-foreground tabular-nums">
-                      {new Date(ml.lockedAt).toLocaleDateString(intl.locale)}
+                      {formatDate(ml.lockedAt)}
                     </span>
                   )}
                   {ml.lockedByEmail && (
@@ -343,7 +344,7 @@ export function PeriodClosing() {
               {(historyQuery.data?.items ?? []).map((event: MonthLockEventResponse) => (
                 <div key={event.id} className="flex items-start gap-3 text-sm">
                   <span className="w-20 shrink-0 tabular-nums text-muted-foreground">
-                    {new Date(event.timestamp).toLocaleDateString(intl.locale)}
+                    {formatDate(event.timestamp)}
                   </span>
                   <div className="flex-1">
                     <span className="font-medium">

@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { useCompany } from "@/context/CompanyContext";
 import { useWarehouses } from "@/hooks/useStock";
 import { AccountType, isExpenseAccountType, isIncomeAccountType } from "@/lib/ledger-enums";
+import { formatInteger } from "@/lib/format";
 
 type Step = "setup" | "preview" | "results";
 
@@ -490,7 +491,7 @@ function SetupStep({
         {file ? (
           <div className="flex items-center gap-3">
             <span className="text-sm font-medium">{file.name}</span>
-            <span className="text-xs text-muted-foreground">({(file.size / 1024).toFixed(0)} KB)</span>
+            <span className="text-xs text-muted-foreground">({formatInteger(file.size / 1024)} KB)</span>
             <Button type="button" variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); onFileSelect(new File([], "")); fileInputRef.current!.value = ""; }}>x</Button>
           </div>
         ) : (

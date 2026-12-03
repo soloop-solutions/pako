@@ -94,7 +94,8 @@ public class JournalsController : ControllerBase
         var toSecure = await _db.JournalEntries
             .Include(e => e.Lines)
             .Where(e => e.CompanyId == companyId && e.JournalId == journalId
-                && e.State == JournalEntryState.Posted && e.Date <= request.UpTo && e.EntryHash == null)
+                && (e.State == JournalEntryState.Posted || (e.State == JournalEntryState.Cancelled && e.PostedAtUtc != null))
+                && e.Date <= request.UpTo && e.EntryHash == null)
             .OrderBy(e => e.Date).ThenBy(e => e.PostedAtUtc).ThenBy(e => e.Id)
             .ToListAsync();
 

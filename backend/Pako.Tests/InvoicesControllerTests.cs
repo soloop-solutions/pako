@@ -348,7 +348,7 @@ public class InvoicesControllerTests : IAsyncLifetime
 
         async Task<Guid> PostedAsync(DateOnly dueDate)
         {
-            var created = await controller.Create(companyId, RequestWithLine(partnerId, 1m, 100m) with { DueDate = dueDate });
+            var created = await controller.Create(companyId, RequestWithLine(partnerId, 1m, 100m) with { IssueDate = dueDate < new DateOnly(2026, 8, 26) ? dueDate : new DateOnly(2026, 8, 26), DueDate = dueDate });
             var invoice = Assert.IsType<InvoiceResponse>(Assert.IsType<ObjectResult>(created.Result).Value);
             await controller.Post(companyId, invoice.Id);
             return invoice.Id;
@@ -449,7 +449,7 @@ public class InvoicesControllerTests : IAsyncLifetime
         var controller = NewController(db);
         async Task<Guid> CreateAsync(DateOnly due, bool post)
         {
-            var invoice = Assert.IsType<InvoiceResponse>(Assert.IsType<ObjectResult>((await controller.Create(companyId, RequestWithLine(partnerId, 1m, 100m) with { DueDate = due })).Result).Value);
+            var invoice = Assert.IsType<InvoiceResponse>(Assert.IsType<ObjectResult>((await controller.Create(companyId, RequestWithLine(partnerId, 1m, 100m) with { IssueDate = due < new DateOnly(2026, 8, 26) ? due : new DateOnly(2026, 8, 26), DueDate = due })).Result).Value);
             if (post) await controller.Post(companyId, invoice.Id);
             return invoice.Id;
         }

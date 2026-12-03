@@ -30,6 +30,7 @@ import { ConfirmDialog, ErrorAlert } from "@/pages/pos/hotel/hotel-shared";
 import { Field, TabBar } from "@/pages/pos/specialist/shared";
 import { money, qty, usePartners } from "@/pages/pos/specialist/specialist-utils";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatDate, formatDateTime } from "@/lib/format";
 
 type Tab = "orders" | "cod" | "channels";
 const TABS: Tab[] = ["orders", "cod", "channels"];
@@ -91,7 +92,7 @@ function OrdersTab() {
     () => [
       { accessorKey: "number", header: t("spec.online.number"), cell: ({ getValue }) => <span className="tabular-nums">{getValue() as string}</span> },
       { accessorKey: "externalRef", header: t("spec.online.externalRef") },
-      { id: "createdAt", header: t("common.date"), accessorFn: (o) => intl.formatDate(o.createdAt, { dateStyle: "short", timeStyle: "short" }) },
+      { id: "createdAt", header: t("common.date"), accessorFn: (o) => formatDateTime(o.createdAt) },
       { accessorKey: "channelName", header: t("spec.online.channel") },
       { accessorKey: "customerName", header: t("common.customer") },
       { id: "fulfilment", header: t("spec.online.fulfilment"), accessorFn: (o) => t(`spec.online.fulfilment.${channelFulfilmentKey(o.fulfilment)}`) },
@@ -220,7 +221,7 @@ function ChannelOrderDialog({ order: o, onClose, onChanged }: { order: ChannelOr
           {o.remittedOn && (
             <>
               <dt className="text-muted-foreground">{t("spec.cod.remitted")}</dt>
-              <dd>{intl.formatDate(o.remittedOn)} · {o.remittanceRef}</dd>
+              <dd>{formatDate(o.remittedOn)} · {o.remittanceRef}</dd>
             </>
           )}
         </dl>
@@ -331,7 +332,7 @@ function CodTab() {
       { accessorKey: "courierName", header: t("spec.online.courier") },
       { accessorKey: "orders", header: t("spec.cod.orders"), meta: { numeric: true } },
       { accessorKey: "amount", header: t("spec.cod.amount"), meta: { numeric: true }, cell: ({ getValue }) => money(getValue() as number) },
-      { id: "oldest", header: t("spec.cod.oldest"), accessorFn: (r) => (r.oldestDispatch ? intl.formatDate(r.oldestDispatch) : "—") },
+      { id: "oldest", header: t("spec.cod.oldest"), accessorFn: (r) => (r.oldestDispatch ? formatDate(r.oldestDispatch) : "—") },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [intl],
@@ -342,7 +343,7 @@ function CodTab() {
       { id: "coupon", header: t("spec.cod.coupon"), accessorFn: (o) => o.posOrderNumber ?? "" },
       { id: "courier", header: t("spec.online.courier"), accessorFn: (o) => o.courierName ?? "—" },
       { accessorKey: "customerName", header: t("common.customer") },
-      { id: "createdAt", header: t("common.date"), accessorFn: (o) => intl.formatDate(o.createdAt) },
+      { id: "createdAt", header: t("common.date"), accessorFn: (o) => formatDate(o.createdAt) },
       { id: "state", header: t("spec.status"), accessorFn: (o) => t(`spec.online.state.${channelOrderStateKey(o.state)}`), cell: ({ row }) => <StateBadge state={row.original.state} /> },
       { accessorKey: "total", header: t("common.total"), meta: { numeric: true }, cell: ({ getValue }) => money(getValue() as number) },
     ],

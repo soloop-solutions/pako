@@ -72,7 +72,7 @@ public class BankStatementService(PakoDbContext db, IStringLocalizer<ErrorMessag
         db.JournalEntryLines.AsNoTracking()
             .Where(l => l.AccountId == accountId
                 && l.JournalEntry!.CompanyId == companyId
-                && l.JournalEntry.State == JournalEntryState.Posted
+                && l.JournalEntry.State != JournalEntryState.Draft
                 && l.JournalEntry.Date <= upTo)
             .SumAsync(l => l.Debit - l.Credit);
 

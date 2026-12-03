@@ -24,11 +24,11 @@ import { BuildingDialog } from "@/pages/realestate/Buildings";
 import { SaleContractDialog } from "@/pages/realestate/SaleContractDialog";
 import { ErrorAlert, Field, PartnerField, StateFilter, UnitStateBadge } from "@/pages/verticals/shared";
 import { amount, parseNum, unitCardClass, useT } from "@/pages/verticals/verticals-utils";
+import { formatNumber } from "@/lib/format";
 
 // docs/ERP_VERTICALS_PLAN.md §2 — one building: the unit board (banesa, lokale, parkingje),
 // coloured by state; a unit opens to reserve it (rezervim, with a kapar) or sell it.
 export function BuildingDetail() {
-  const intl = useIntl();
   const t = useT();
   const { id } = useParams();
   const navigate = useNavigate();
@@ -91,7 +91,7 @@ export function BuildingDetail() {
                     <UnitStateBadge state={u.state} />
                   </span>
                   <span>{t(`vx.unitKind.${u.kind}`)}{u.floor ? ` · ${t("vx.unit.floorShort", { floor: u.floor })}` : ""}</span>
-                  <span className="tnum">{intl.formatNumber(u.area)} m² · {amount(u.listPrice)}</span>
+                  <span className="tnum">{formatNumber(u.area)} m² · {amount(u.listPrice)}</span>
                   {u.holderName && <span className="truncate">{u.holderName}</span>}
                 </button>
               ))}
@@ -210,7 +210,7 @@ function UnitDialog({ unit, onClose, onContract }: { unit: UnitResponse; onClose
           <dt className="text-muted-foreground">{t("vx.state")}</dt><dd><UnitStateBadge state={unit.state} /></dd>
           <dt className="text-muted-foreground">{t("vx.unit.kind")}</dt><dd>{t(`vx.unitKind.${unit.kind}`)}</dd>
           <dt className="text-muted-foreground">{t("vx.unit.floor")}</dt><dd>{unit.floor ?? "—"}</dd>
-          <dt className="text-muted-foreground">{t("vx.unit.area")}</dt><dd className="tnum">{intl.formatNumber(unit.area)} m²</dd>
+          <dt className="text-muted-foreground">{t("vx.unit.area")}</dt><dd className="tnum">{formatNumber(unit.area)} m²</dd>
           <dt className="text-muted-foreground">{t("vx.unit.listPrice")}</dt><dd className="tnum">{amount(unit.listPrice)}</dd>
           <dt className="text-muted-foreground">{t("vx.unit.pricePerM2")}</dt><dd className="tnum">{unit.pricePerSquareMetre == null ? "—" : amount(unit.pricePerSquareMetre)}</dd>
           {unit.holderName && (<><dt className="text-muted-foreground">{t("vx.unit.holder")}</dt><dd>{unit.holderName}</dd></>)}

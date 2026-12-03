@@ -15,6 +15,7 @@ import { DocumentFilterBar } from "@/components/data-grid/DocumentFilterBar";
 import { useDocumentFilters } from "@/components/data-grid/useDocumentFilters";
 import { LIST_SURFACE, PageHeader } from "@/components/list/PageHeader";
 import { ListTotalsBar } from "@/components/list/ListTotalsBar";
+import { useMyAccess } from "@/hooks/useMyAccess";
 import { useListRibbonOptions } from "@/hooks/useListRibbonOptions";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCompany } from "@/context/CompanyContext";
@@ -27,6 +28,7 @@ const GRID_ID = "purchaseReturns";
 export function PurchaseReturns() {
   const intl = useIntl();
   const navigate = useNavigate();
+  const { canWrite } = useMyAccess();
   const { activeCompany } = useCompany();
   const companyId = activeCompany?.id ?? null;
 
@@ -230,7 +232,7 @@ export function PurchaseReturns() {
       <PageHeader
         title={intl.formatMessage({ id: "purchaseReturns.title" })}
         description={intl.formatMessage({ id: "purchaseReturns.description" })}
-        newAction={{ label: intl.formatMessage({ id: "purchaseReturns.newReturn" }), onClick: () => navigate("/purchase-returns/new") }}
+        newAction={canWrite("purchases") ? { label: intl.formatMessage({ id: "purchaseReturns.newReturn" }), onClick: () => navigate("/purchase-returns/new") } : undefined}
       />
 
 

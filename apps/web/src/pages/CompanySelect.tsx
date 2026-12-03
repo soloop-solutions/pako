@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { CompanyLimitNotice } from "@/pages/shared/CompanyLimitNotice";
 import { BusinessTypePicker } from "@/pages/shared/BusinessTypePicker";
 import { CompanyProfileFields, type PendingBankAccount } from "@/pages/shared/CompanyProfileFields";
+import { formatDate } from "@/lib/format";
 
 type View = "grid" | "list";
 const VIEW_KEY = "pako.lobby.view";
@@ -143,7 +144,7 @@ export function CompanySelect() {
   }
 
   const lastOpenedLabel = (id: string) =>
-    lastOpened[id] ? intl.formatDate(new Date(lastOpened[id]), { dateStyle: "medium" }) : t("lobby.neverOpened");
+    lastOpened[id] ? formatDate(new Date(lastOpened[id])) : t("lobby.neverOpened");
 
   const columns = useMemo<ColumnDef<CompanyResponse>[]>(
     () => [

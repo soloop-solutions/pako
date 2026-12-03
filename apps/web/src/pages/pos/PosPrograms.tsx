@@ -24,6 +24,7 @@ import { usePosStores } from "@/hooks/usePos";
 import { useItemSearch } from "@/hooks/useStock";
 import { PROGRAM_KINDS, PROGRAM_REWARD_KINDS, ProgramKind, ProgramRewardKind, programKindKey, programRewardKey } from "@/lib/pos-enums";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatDate, formatNumber } from "@/lib/format";
 
 const money = (v: number | undefined) => formatMoney(v ?? 0);
 const DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
@@ -33,7 +34,7 @@ const programsKey = (companyId: string | null) => ["posPrograms", companyId] as 
 // program's own figures, formatted — nothing is worked out from them.
 function rewardSummary(p: ProgramResponse, intl: IntlShape): string {
   const t = (id: string, values?: Record<string, string | number>) => intl.formatMessage({ id }, values);
-  const num = (v: number | undefined) => intl.formatNumber(v ?? 0, { maximumFractionDigits: 4 });
+  const num = (v: number | undefined) => formatNumber(v ?? 0, { maxFractionDigits: 4 });
   let text: string;
   if (p.kind === ProgramKind.Loyalty) return t("pos.program.summary.loyalty", { points: num(p.pointsPerEuro), value: money(p.pointValue) });
   switch (p.reward) {
@@ -75,7 +76,7 @@ function whenSummary(p: ProgramResponse, intl: IntlShape): string {
   const t = (id: string) => intl.formatMessage({ id });
   const parts: string[] = [];
   if (p.validFrom || p.validTo)
-    parts.push(`${p.validFrom ? intl.formatDate(p.validFrom) : "…"} – ${p.validTo ? intl.formatDate(p.validTo) : "…"}`);
+    parts.push(`${p.validFrom ? formatDate(p.validFrom) : "…"} – ${p.validTo ? formatDate(p.validTo) : "…"}`);
   if (p.days !== 0) parts.push(daysFromMask(p.days).map((d) => t(`pos.program.day.${d}`)).join(" "));
   if (p.timeFrom && p.timeTo) parts.push(`${hhmm(p.timeFrom)}–${hhmm(p.timeTo)}`);
   return parts.length ? parts.join(" · ") : t("pos.program.always");

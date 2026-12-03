@@ -15,6 +15,7 @@ import { stockMoveSourcePath } from "@/lib/entityLinks";
 import { stockMoveKindKey } from "@/lib/stock-enums";
 import { ExportButton } from "@/pages/reports/shared";
 import { useReportExport } from "@/pages/reports/useReportExport";
+import { formatDate, formatNumber } from "@/lib/format";
 
 // The item card (kartela e artikullit): every stock move of one item with the running quantity,
 // average cost and value after it — the audit trail behind every stock figure.
@@ -44,19 +45,19 @@ export function ItemCardPanel({ itemId, linkRows = true }: { itemId: string; lin
     () => apiClient.itemCardExport(activeCompanyId as string, itemId, from || undefined, to || undefined),
     "item-card.xlsx",
   );
-  const qty = (v: number) => (v === 0 ? "" : intl.formatNumber(v));
+  const qty = (v: number) => (v === 0 ? "" : formatNumber(v));
 
   const columns = useMemo<ColumnDef<ItemCardRowResponse>[]>(
     () => [
-      { accessorKey: "date", header: t("stock.card.date"), cell: ({ getValue }) => intl.formatDate(new Date(`${getValue() as string}T00:00`), { dateStyle: "medium" }) },
+      { accessorKey: "date", header: t("stock.card.date"), cell: ({ getValue }) => formatDate(new Date(`${getValue() as string}T00:00`)) },
       { accessorKey: "reference", header: t("stock.card.document"), cell: ({ getValue }) => (getValue() as string | undefined) ?? "—" },
       { accessorKey: "kind", header: t("stock.card.kind"), cell: ({ getValue }) => t(`stock.kind.${stockMoveKindKey(getValue() as number)}`) },
       { id: "route", header: t("stock.card.route"), cell: ({ row }) => <span className="text-xs text-muted-foreground">{row.original.fromLocation} → {row.original.toLocation}</span> },
       { accessorKey: "quantityIn", header: t("stock.card.in"), meta: { numeric: true }, cell: ({ getValue }) => qty(getValue() as number) },
       { accessorKey: "quantityOut", header: t("stock.card.out"), meta: { numeric: true }, cell: ({ getValue }) => qty(getValue() as number) },
-      { accessorKey: "unitCost", header: t("stock.col.averageCost"), meta: { numeric: true }, cell: ({ getValue }) => intl.formatNumber(getValue() as number, { maximumFractionDigits: 4 }) },
+      { accessorKey: "unitCost", header: t("stock.col.averageCost"), meta: { numeric: true }, cell: ({ getValue }) => formatNumber(getValue() as number, { maxFractionDigits: 4 }) },
       { accessorKey: "value", header: t("stock.card.value"), meta: { numeric: true }, cell: ({ getValue }) => formatAmount(getValue() as number) },
-      { accessorKey: "qtyAfter", header: t("stock.card.qtyAfter"), meta: { numeric: true }, cell: ({ getValue }) => intl.formatNumber(getValue() as number) },
+      { accessorKey: "qtyAfter", header: t("stock.card.qtyAfter"), meta: { numeric: true }, cell: ({ getValue }) => formatNumber(getValue() as number) },
       { accessorKey: "valueAfter", header: t("stock.card.valueAfter"), meta: { numeric: true }, cell: ({ getValue }) => formatAmount(getValue() as number) },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -78,9 +79,9 @@ export function ItemCardPanel({ itemId, linkRows = true }: { itemId: string; lin
         {card && (
           <p className="ml-auto text-sm text-muted-foreground tnum">
             {intl.formatMessage({ id: "stock.card.summary" }, {
-              openQty: intl.formatNumber(card.openingQuantity), openValue: formatAmount(card.openingValue),
-              closeQty: intl.formatNumber(card.closingQuantity), closeValue: formatAmount(card.closingValue),
-              avgCost: card.closingQuantity ? intl.formatNumber(card.closingValue / card.closingQuantity, { maximumFractionDigits: 4 }) : "—",
+              openQty: formatNumber(card.openingQuantity), openValue: formatAmount(card.openingValue),
+              closeQty: formatNumber(card.closingQuantity), closeValue: formatAmount(card.closingValue),
+              avgCost: card.closingQuantity ? formatNumber(card.closingValue / card.closingQuantity, { maxFractionDigits: 4 }) : "—",
             })}
           </p>
         )}

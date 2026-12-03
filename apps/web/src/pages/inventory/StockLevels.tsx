@@ -25,6 +25,7 @@ import { useUrlParam } from "@/hooks/useUrlParam";
 import { ExportButton } from "@/pages/reports/shared";
 import { useReportExport } from "@/pages/reports/useReportExport";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatNumber } from "@/lib/format";
 
 const GRID_ID = "stock-levels";
 
@@ -106,7 +107,7 @@ export function StockLevels() {
         header: t("stock.col.warehouses"),
         cell: ({ row }) => (
           <span className="text-xs text-muted-foreground">
-            {row.original.warehouses.map((w) => `${w.warehouseName}: ${intl.formatNumber(w.quantity)}`).join(" · ") || "—"}
+            {row.original.warehouses.map((w) => `${w.warehouseName}: ${formatNumber(w.quantity)}`).join(" · ") || "—"}
           </span>
         ),
       },
@@ -114,16 +115,16 @@ export function StockLevels() {
         accessorKey: "quantity",
         header: t("stock.col.quantity"),
         meta: { numeric: true },
-        cell: ({ row }) => `${intl.formatNumber(row.original.quantity)} ${row.original.unit}`,
+        cell: ({ row }) => `${formatNumber(row.original.quantity)} ${row.original.unit}`,
       },
-      { accessorKey: "minimumStock", header: t("stock.col.minimum"), meta: { numeric: true }, cell: ({ getValue }) => (getValue() == null ? "—" : intl.formatNumber(getValue() as number)) },
-      { accessorKey: "shortBy", header: t("stock.col.shortBy"), meta: { numeric: true }, cell: ({ getValue }) => (getValue() == null ? "" : intl.formatNumber(getValue() as number)) },
+      { accessorKey: "minimumStock", header: t("stock.col.minimum"), meta: { numeric: true }, cell: ({ getValue }) => (getValue() == null ? "—" : formatNumber(getValue() as number)) },
+      { accessorKey: "shortBy", header: t("stock.col.shortBy"), meta: { numeric: true }, cell: ({ getValue }) => (getValue() == null ? "" : formatNumber(getValue() as number)) },
       {
         id: "supplier",
         accessorFn: (row) => row.usualSupplierName ?? t("stock.noSupplier"),
         header: t("stock.col.supplier"),
       },
-      { accessorKey: "averageCost", header: t("stock.col.averageCost"), meta: { numeric: true }, cell: ({ getValue }) => intl.formatNumber(getValue() as number, { maximumFractionDigits: 4 }) },
+      { accessorKey: "averageCost", header: t("stock.col.averageCost"), meta: { numeric: true }, cell: ({ getValue }) => formatNumber(getValue() as number, { maxFractionDigits: 4 }) },
       { accessorKey: "value", header: t("stock.col.value"), meta: { numeric: true }, cell: ({ getValue }) => formatAmount(getValue() as number) },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps

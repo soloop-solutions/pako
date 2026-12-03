@@ -1,3 +1,4 @@
+using Pako.Domain.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -174,7 +175,8 @@ public class ReportsController : ControllerBase
         }
 
         var months = await _db.JournalEntries.AsNoTracking()
-            .Where(e => e.CompanyId == companyId && e.State != JournalEntryState.Draft)
+            .Where(e => e.CompanyId == companyId && e.State != JournalEntryState.Draft
+                && e.Date >= DateRules.Min && e.Date <= DateRules.Max)
             .Select(e => new { e.Date.Year, e.Date.Month })
             .Distinct()
             .OrderByDescending(m => m.Year).ThenByDescending(m => m.Month)

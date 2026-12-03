@@ -26,6 +26,7 @@ import {
   payrollRunStateLabel,
 } from "@/lib/payroll-enums";
 import { PayrollAdjustments } from "@/pages/payroll/PayrollAdjustments";
+import { formatDate, formatDateRange } from "@/lib/format";
 
 const RUNS_GRID_ID = "payrollRuns";
 
@@ -144,7 +145,7 @@ export function Payroll() {
       {
         accessorKey: "paidOn",
         header: intl.formatMessage({ id: "payroll.paidOn" }),
-        cell: ({ getValue }) => (getValue() as string | undefined) ?? "\u2014",
+        cell: ({ getValue }) => formatDate(getValue() as string | undefined),
       },
       {
         id: "actions",
@@ -249,7 +250,7 @@ export function Payroll() {
                   <span className="text-xs text-muted-foreground sm:pb-2">
                     {(() => {
                       const { start, end } = monthBounds(effectiveNewRunMonth);
-                      return `${start} \u2013 ${end}`;
+                      return formatDateRange(start, end);
                     })()}
                   </span>
                 )}

@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataGrid } from "@/components/data-grid/DataGrid";
 import { useCompany } from "@/context/CompanyContext";
+import { fetchDocumentBalances } from "@/lib/documentBalances";
 
 const AR_GRID_ID = "reconciliationAr";
 const AP_GRID_ID = "reconciliationAp";
@@ -44,12 +45,12 @@ export function Reconciliation() {
       setInvoices(postedInvoices);
       setBills(postedBills);
 
-      const [invoiceBalanceEntries, billBalanceEntries] = await Promise.all([
-        Promise.all(postedInvoices.map(async (i) => [i.id, await apiClient.balance2(companyId, i.id)] as const)),
-        Promise.all(postedBills.map(async (b) => [b.id, await apiClient.balance(companyId, b.id)] as const)),
+      const [invoiceBalanceMap, billBalanceMap] = await Promise.all([
+        fetchDocumentBalances(companyId, "invoices", postedInvoices.map((i) => i.id)),
+        fetchDocumentBalances(companyId, "bills", postedBills.map((b) => b.id)),
       ]);
-      setInvoiceBalances(Object.fromEntries(invoiceBalanceEntries));
-      setBillBalances(Object.fromEntries(billBalanceEntries));
+      setInvoiceBalances(invoiceBalanceMap);
+      setBillBalances(billBalanceMap);
     } catch (err) {
       setError(getApiErrorMessage(err, intl.formatMessage({ id: "reconciliation.loadError" })));
     }

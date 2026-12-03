@@ -29,6 +29,7 @@ public class StockService
     public const string OpeningClearingAccountCode = "390100";
 
     private readonly PakoDbContext _db;
+    private DateTimeOffset _moveClock = DateTimeOffset.MinValue;
     private readonly IStringLocalizer<ErrorMessages> _localizer;
 
     public StockService(PakoDbContext db, IStringLocalizer<ErrorMessages> localizer)
@@ -284,9 +285,10 @@ public class StockService
         {
             var (result, unitCost) = Apply(position, request.Kind, request.Quantity, request.Value);
             position = result.After;
+            _moveClock = _moveClock.AddMilliseconds(1) > DateTimeOffset.UtcNow ? _moveClock.AddMilliseconds(1) : DateTimeOffset.UtcNow;
             var move = new StockMove
             {
-                Id = Guid.NewGuid(),
+                Id = Guid.CreateVersion7(_moveClock),
                 CompanyId = companyId,
                 Date = date,
                 ItemId = item.Id,

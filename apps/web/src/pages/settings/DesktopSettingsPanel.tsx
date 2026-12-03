@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm-context";
 import { getDesktopBridge } from "@/lib/desktopBridge";
+import { formatDateTime, formatFileSize } from "@/lib/format";
 
 const STALE_MS = 3 * 24 * 60 * 60 * 1000;
 
@@ -21,7 +22,7 @@ type Notice = { tone: "ok" | "error"; text: string };
 
 function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return formatFileSize(bytes);
 }
 
 function Panel({ bridge, canManage }: { bridge: DesktopBridge; canManage: boolean }) {
@@ -51,7 +52,7 @@ function Panel({ bridge, canManage }: { bridge: DesktopBridge; canManage: boolea
   const fmt = (iso: string) => {
     if (Number.isNaN(new Date(iso).getTime())) return iso;
     try {
-      return intl.formatDate(iso, { dateStyle: "medium", timeStyle: "short" });
+      return formatDateTime(iso);
     } catch {
       return iso;
     }

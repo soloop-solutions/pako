@@ -15,6 +15,7 @@ import { DocumentFilterBar } from "@/components/data-grid/DocumentFilterBar";
 import { useDocumentFilters } from "@/components/data-grid/useDocumentFilters";
 import { LIST_SURFACE, PageHeader } from "@/components/list/PageHeader";
 import { ListTotalsBar } from "@/components/list/ListTotalsBar";
+import { useMyAccess } from "@/hooks/useMyAccess";
 import { useListRibbonOptions } from "@/hooks/useListRibbonOptions";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useCompany } from "@/context/CompanyContext";
@@ -35,6 +36,7 @@ export function SalesReturns() {
   const [balances, setBalances] = useState<Record<string, DocumentBalanceResponse>>({});
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const { canWrite } = useMyAccess();
 
   const refresh = useCallback(async () => {
     if (!companyId) return;
@@ -229,7 +231,7 @@ export function SalesReturns() {
       <PageHeader
         title={intl.formatMessage({ id: "salesReturns.title" })}
         description={intl.formatMessage({ id: "salesReturns.description" })}
-        newAction={{ label: intl.formatMessage({ id: "salesReturns.newReturn" }), onClick: () => navigate("/sales-returns/new") }}
+        newAction={canWrite("sales") ? { label: intl.formatMessage({ id: "salesReturns.newReturn" }), onClick: () => navigate("/sales-returns/new") } : undefined}
       />
 
       <Card className={LIST_SURFACE}>

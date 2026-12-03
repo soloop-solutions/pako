@@ -133,7 +133,7 @@ function CompanyDashboard({ companyId, companyName }: { companyId: string; compa
   const suggestions = suggestionsFor(data, widgets, !!period.compare, f.money).filter((s) => !dismissed.includes(s.id));
 
   function changePeriod(change: PeriodChange) {
-    setSearchParams(writePeriod(searchParams, change), { replace: true });
+    setSearchParams(writePeriod(searchParams, change));
   }
 
   function applySuggestion(s: Suggestion) {

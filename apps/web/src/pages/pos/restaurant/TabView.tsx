@@ -37,6 +37,7 @@ import { PreBillDialog } from "@/pages/pos/restaurant/PreBill";
 import { PayTabDialog } from "@/pages/pos/restaurant/TabPay";
 import { chargeableToRoom, tabKindLabelKey, type TabPayment } from "@/pages/pos/restaurant/tab-utils";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatNumber, formatRate } from "@/lib/format";
 
 const money = (v: number | undefined) => formatMoney(v ?? 0);
 
@@ -330,7 +331,7 @@ export function TabView({ boot, sessionId, tabId, catalog, menu, plan, onBack }:
           {/* On a phone the due amount is in the top bar; VAT and the total wait for the pre-bill. */}
           {!phone && tab.taxes.map((x) => (
             <div key={x.taxLetter} className="flex justify-between text-xs text-muted-foreground tabular-nums">
-              <span>{t("till.vat")} {x.taxLetter} {intl.formatNumber(x.taxRate, { style: "percent", maximumFractionDigits: 2 })}</span>
+              <span>{t("till.vat")} {x.taxLetter} {formatRate(x.taxRate, 2)}</span>
               <span>{money(x.tax)}</span>
             </div>
           ))}
@@ -704,7 +705,7 @@ function TabLineRow({ tab, line: l, choices, selected, onSelect, editing, onEdit
             {l.description}
             <Badge variant={LINE_BADGE[l.state] ?? "outline"}>{t(`rest.line.${tabLineStateKey(l.state)}`)}</Badge>
             {l.seat != null && <Badge variant="secondary">{t("rest.seatN", { seat: l.seat })}</Badge>}
-            {l.paidQuantity > 0 && <Badge variant="success">{t("rest.line.paid", { qty: intl.formatNumber(l.paidQuantity) })}</Badge>}
+            {l.paidQuantity > 0 && <Badge variant="success">{t("rest.line.paid", { qty: formatNumber(l.paidQuantity) })}</Badge>}
           </span>
           {l.modifiers && <span className="text-xs text-muted-foreground" data-testid="line-modifiers">{l.modifiers}</span>}
           {l.note && <span className="text-xs italic text-muted-foreground">“{l.note}”</span>}
@@ -718,7 +719,7 @@ function TabLineRow({ tab, line: l, choices, selected, onSelect, editing, onEdit
         <div className="flex flex-col items-end">
           <span className={cn("text-sm font-semibold tabular-nums", voided && "line-through")}>{money(l.gross)}</span>
           <span className="text-xs text-muted-foreground tabular-nums">
-            {intl.formatNumber(l.quantity)} × {money(l.unitPrice)}
+            {formatNumber(l.quantity)} × {money(l.unitPrice)}
           </span>
         </div>
         <div className="flex flex-col gap-1">

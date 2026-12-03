@@ -5,6 +5,7 @@ import { useIntl } from "react-intl";
 
 import { formatAmount } from "@/lib/payroll-enums";
 import { SalesOrderState, formatIsoDate } from "@/lib/sales-order-enums";
+import { formatNumber } from "@/lib/format";
 
 // docs/POS_PLAN.md P6 — the A4 quote / order confirmation sent to the customer. Printed through
 // lib/print.ts (an isolated iframe), so it is plain markup with print-friendly colours. Every
@@ -16,7 +17,7 @@ export const SalesOrderPrint = forwardRef<HTMLDivElement, {
   const t = (id: string) => intl.formatMessage({ id });
   const isQuote = order.state < SalesOrderState.Confirmed;
   const number = isQuote ? order.quoteNumber : order.number;
-  const qty = (v: number) => intl.formatNumber(v);
+  const qty = (v: number) => formatNumber(v);
   const price = (v: number) => formatPrice(v);
   return (
     <div ref={ref} className="flex flex-col gap-5 bg-white p-2 text-[12px] text-black">

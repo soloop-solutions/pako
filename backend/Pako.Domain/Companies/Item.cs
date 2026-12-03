@@ -31,11 +31,11 @@ public class Item
     // quantities or valuation to post against it), same "field exists, feature doesn't yet"
     // posture as ItemType itself.
     public Guid? DefaultInventoryAccountId { get; set; }
-    public decimal? DefaultUnitPrice { get; set; }
+    public decimal? DefaultUnitPrice { get => field; set => field = value is null ? null : Math.Round(value.Value, 2, MidpointRounding.AwayFromZero); }
 
     // Client feedback 2026-11: a second sale price for wholesale customers (Partner.PriceTier =
     // Wholesale), VAT-inclusive like DefaultUnitPrice (the retail price). Price lists still win over it.
-    public decimal? WholesalePrice { get; set; }
+    public decimal? WholesalePrice { get => field; set => field = value is null ? null : Math.Round(value.Value, 2, MidpointRounding.AwayFromZero); }
     public bool IsActive { get; set; } = true;
 
     // docs/INVENTORY_PLAN.md: the category supplies the accounts when the item doesn't (D9); a

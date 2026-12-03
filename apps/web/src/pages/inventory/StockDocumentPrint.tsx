@@ -4,6 +4,7 @@ import { useIntl } from "react-intl";
 
 import { formatIsoDate } from "@/lib/sales-order-enums";
 import { StockDocumentState, StockDocumentType, stockDocumentTypeKey } from "@/lib/stock-enums";
+import { formatNumber } from "@/lib/format";
 
 // A stock document on A4 (a delivery note goes with the goods and is signed by both sides).
 // Printed through lib/print.ts. Quantities only; no costs on paper that leaves the company.
@@ -57,7 +58,7 @@ export const StockDocumentPrint = forwardRef<HTMLDivElement, { document: StockDo
                 <td className="py-1">{i + 1}</td>
                 <td className="py-1">{l.itemCode}</td>
                 <td className="py-1">{l.itemName}{l.lotNumber ? ` · ${l.lotNumber}` : ""}</td>
-                <td className="py-1 text-right tabular-nums">{intl.formatNumber(l.quantity)}</td>
+                <td className="py-1 text-right tabular-nums">{formatNumber(l.quantity)}</td>
                 <td className="py-1">{l.unit}</td>
                 <td className="py-1">{l.note ?? ""}</td>
               </tr>

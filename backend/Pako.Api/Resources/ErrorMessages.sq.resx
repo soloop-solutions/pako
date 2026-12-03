@@ -2082,4 +2082,24 @@ Nëse po e lexoni, dërgimi i emailave funksionon (mënyra: {mode}).</value></da
   <data name="Email_EmployeeCreatedNeedsSalary_Body" xml:space="preserve"><value>{employee} u shtua nga {createdBy} — paga dhe të dhënat bankare nuk janë vendosur ende.
 
 Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl}/employees</value></data>
+  <data name="FieldTooLong" xml:space="preserve"><value>{0} është shumë i gjatë (maksimumi {1} karaktere).</value></data>
+  <data name="ValueTooLong" xml:space="preserve"><value>Një vlerë është më e gjatë se sa lejohet.</value></data>
+  <data name="ValueOutOfRange" xml:space="preserve"><value>Një numër ose datë në kërkesë është jashtë kufirit të lejuar.</value></data>
+  <data name="ConstraintViolation" xml:space="preserve"><value>Të dhënat shkelin një rregull të sistemit dhe nuk u ruajtën.</value></data>
+  <data name="DuplicateValue" xml:space="preserve"><value>Ekziston tashmë një regjistrim me të njëjtën vlerë.</value></data>
+  <data name="RecordInUse" xml:space="preserve"><value>Regjistrimi përdoret nga regjistrime të tjera.</value></data>
+  <data name="DueDateBeforeIssueDate" xml:space="preserve"><value>Data e maturimit nuk mund të jetë para datës së lëshimit.</value></data>
+  <data name="DateNotValid" xml:space="preserve"><value>Data mungon ose është jashtë kufirit të lejuar.</value></data>
+  <data name="PartnerMustBeCustomerOrVendor" xml:space="preserve"><value>Partneri duhet të jetë klient, furnitor ose të dyja.</value></data>
+  <data name="ItemPriceNegative" xml:space="preserve"><value>Çmimi duhet të jetë midis 0 dhe 1,000,000,000.</value></data>
+  <data name="ItemAccountWrongType" xml:space="preserve"><value>Llogaria {0} duhet të jetë llogari e tipit {1}.</value></data>
+  <data name="AccountCodeClassMismatch" xml:space="preserve"><value>Kodi i llogarisë nuk përputhet me klasën dhe grupin e llogarisë.</value></data>
+  <data name="AttachmentTypeNotAllowed" xml:space="preserve"><value>Ky lloj skedari nuk lejohet. Ngarkoni një imazh ose PDF.</value></data>
+  <data name="ItemAccountKindRevenue" xml:space="preserve"><value>e të ardhurave</value></data>
+  <data name="ItemAccountKindExpense" xml:space="preserve"><value>e shpenzimeve</value></data>
+  <data name="ItemAccountKindInventory" xml:space="preserve"><value>e inventarit</value></data>
+  <data name="ItemAccountTypeIncome" xml:space="preserve"><value>të ardhura</value></data>
+  <data name="ItemAccountTypeExpense" xml:space="preserve"><value>shpenzime</value></data>
+  <data name="ItemAccountTypeAsset" xml:space="preserve"><value>aktiv</value></data>
+  <data name="AccountParentNotFound" xml:space="preserve"><value>Llogaria mëmë nuk u gjet në këtë kompani.</value></data>
 </root>

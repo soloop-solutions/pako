@@ -12,6 +12,7 @@ import { TabLineState, tabLineStateKey } from "@/lib/pos-enums";
 import { cn } from "@/lib/utils";
 import { money } from "@/pages/pos/hotel/hotel-utils";
 import { payable } from "@/pages/pos/restaurant/tab-utils";
+import { formatNumber, formatRate } from "@/lib/format";
 
 // docs/POS_PLAN.md §6.4–6.5 / P5: components shared by the hotel, events and ticketing pages.
 
@@ -54,14 +55,14 @@ export function FolioView({ tab, selectable = false, selected = [], onToggle }: 
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className={cn("flex flex-wrap items-center gap-1", voided && "line-through")}>
                     {l.description}
-                    {l.paidQuantity > 0 && <Badge variant="success">{t("rest.line.paid", { qty: intl.formatNumber(l.paidQuantity) })}</Badge>}
+                    {l.paidQuantity > 0 && <Badge variant="success">{t("rest.line.paid", { qty: formatNumber(l.paidQuantity) })}</Badge>}
                     {voided && <Badge variant="cancelled">{t(`rest.line.${tabLineStateKey(l.state)}`)}</Badge>}
                   </span>
                   {l.note && <span className="text-xs text-muted-foreground">{l.note}</span>}
                 </span>
                 <span className="flex flex-col items-end tabular-nums">
                   <span className={cn("font-medium", voided && "line-through")}>{money(l.gross)}</span>
-                  <span className="text-xs text-muted-foreground">{intl.formatNumber(l.quantity)} × {money(l.unitPrice)}</span>
+                  <span className="text-xs text-muted-foreground">{formatNumber(l.quantity)} × {money(l.unitPrice)}</span>
                 </span>
               </li>
             );
@@ -71,7 +72,7 @@ export function FolioView({ tab, selectable = false, selected = [], onToggle }: 
       <div className="flex flex-col gap-0.5 border-t px-3 py-2 text-sm tabular-nums">
         {(tab.billTaxes ?? tab.taxes).map((x) => (
           <div key={x.taxLetter} className="flex justify-between text-xs text-muted-foreground">
-            <span>{t("till.vat")} {x.taxLetter} {intl.formatNumber(x.taxRate, { style: "percent", maximumFractionDigits: 2 })}</span>
+            <span>{t("till.vat")} {x.taxLetter} {formatRate(x.taxRate, 2)}</span>
             <span>{money(x.tax)}</span>
           </div>
         ))}

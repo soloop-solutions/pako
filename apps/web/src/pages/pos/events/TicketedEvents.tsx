@@ -23,6 +23,7 @@ import { usePosStores } from "@/hooks/usePos";
 import { ErrorAlert, Field } from "@/pages/pos/hotel/hotel-shared";
 import { VENUE_TIME_ZONE, utcToZonedInput, zonedInputToUtc } from "@/pages/pos/hotel/hotel-utils";
 import { ItemPicker } from "@/pages/pos/menuPickers";
+import { formatDateTime } from "@/lib/format";
 
 const ticketedKey = (companyId: string | null) => ["posTicketedEvents", companyId] as const;
 
@@ -70,7 +71,7 @@ export function TicketedEvents() {
         id: "startsAt",
         header: t("hotel.ticketed.startsAt"),
         accessorFn: (e) => e.startsAt,
-        cell: ({ row }) => intl.formatDate(row.original.startsAt, { timeZone: VENUE_TIME_ZONE, dateStyle: "medium", timeStyle: "short" }),
+        cell: ({ row }) => formatDateTime(row.original.startsAt, { timeZone: VENUE_TIME_ZONE }),
       },
       { id: "store", header: t("pos.register.store"), accessorFn: (e) => stores.find((s) => s.id === e.storeId)?.name ?? "" },
       { accessorKey: "capacity", header: t("hotel.ticketed.capacity"), meta: { numeric: true } },

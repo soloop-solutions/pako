@@ -6,17 +6,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import type { NavModule } from "@/config/nav";
 import { useMyAccess } from "@/hooks/useMyAccess";
 
-export function ModuleGate({ module, children }: { module?: NavModule; children: ReactNode }) {
+export function ModuleGate({ module, write = false, children }: { module?: NavModule; write?: boolean; children: ReactNode }) {
   const intl = useIntl();
-  const { canSee, isLoading } = useMyAccess();
-  if (!module || canSee(module)) return <>{children}</>;
+  const { canSee, canWrite, isLoading } = useMyAccess();
+  if (!module) return <>{children}</>;
+  if (canSee(module) && (!write || canWrite(module))) return <>{children}</>;
   if (isLoading) return null;
+  const readOnly = canSee(module);
   const t = (id: string) => intl.formatMessage({ id });
   return (
-    <Card className="max-w-xl" data-testid="module-off">
+    <Card className="max-w-xl" data-testid={readOnly ? "module-read-only" : "module-off"}>
       <CardHeader>
-        <CardTitle>{t("company.moduleOff.title")}</CardTitle>
-        <CardDescription>{t("company.moduleOff.description")}</CardDescription>
+        <CardTitle>{t(readOnly ? "company.moduleReadOnly.title" : "company.moduleOff.title")}</CardTitle>
+        <CardDescription>{t(readOnly ? "company.moduleReadOnly.description" : "company.moduleOff.description")}</CardDescription>
       </CardHeader>
       <CardContent>
         <Link className="text-sm text-primary underline" to="/dashboard">

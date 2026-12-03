@@ -5,6 +5,7 @@ import { useIntl } from "react-intl";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { niceTicks, useWidth } from "@/pages/dashboard/chart-utils";
+import { formatNumber } from "@/lib/format";
 
 // Dashboard charts in plain SVG/HTML, following the dataviz rules: thin marks (2px lines, bars at
 // most 24px with a 4px rounded data end), hairline solid gridlines, one axis, a legend for two or
@@ -469,7 +470,7 @@ export function DeltaBadge({ delta }: { delta: Delta }) {
         style={{ color: good === null ? "var(--muted-foreground)" : good ? "var(--chart-delta-good)" : "var(--chart-delta-bad)" }}
       >
         <Icon className="size-3.5" aria-hidden />
-        {`${p > 0 ? "+" : ""}${intl.formatNumber(p, { maximumFractionDigits: 1 })}${delta.unit === "points" ? ` ${intl.formatMessage({ id: "dashboard.pointsUnit" })}` : "%"}`}
+        {`${p > 0 ? "+" : ""}${formatNumber(p, { maxFractionDigits: 1 })}${delta.unit === "points" ? ` ${intl.formatMessage({ id: "dashboard.pointsUnit" })}` : "%"}`}
       </span>
       <span className="text-muted-foreground">{delta.label}</span>
     </span>

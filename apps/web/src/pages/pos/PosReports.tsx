@@ -17,6 +17,7 @@ import { usePosRegisters, usePosStores } from "@/hooks/usePos";
 import { useUrlParam } from "@/hooks/useUrlParam";
 import { formatAmount } from "@/lib/payroll-enums";
 import { POS_REPORT_GROUPS, PosReportGroup, posReportGroupKey } from "@/lib/pos-enums";
+import { formatNumber } from "@/lib/format";
 
 const TOTAL_KEY = "__total";
 const ALL = "all";
@@ -71,7 +72,7 @@ export function PosReports() {
     return [
       { accessorKey: "label", header: t(`pos.report.group.${posReportGroupKey(Number(group))}`) },
       { accessorKey: "orders", header: t("pos.report.orders"), meta: { numeric: true } },
-      { accessorKey: "quantity", header: t("pos.report.quantity"), meta: { numeric: true }, cell: ({ getValue }) => intl.formatNumber(getValue() as number) },
+      { accessorKey: "quantity", header: t("pos.report.quantity"), meta: { numeric: true }, cell: ({ getValue }) => formatNumber(getValue() as number) },
       amount("sales", t("pos.report.sales")),
       amount("returns", t("pos.report.returns")),
       amount("netSales", t("pos.report.netSales")),

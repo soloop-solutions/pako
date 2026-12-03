@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { formatMoney } from "@/lib/format";
 
 export type DownPaymentOption = { id: string; label: string; total: number };
 
@@ -91,7 +92,7 @@ export function ApplyDownPaymentForm({ companyId, invoiceId, outstanding, option
             options={options.map((option) => ({
               value: option.id,
               label: option.label,
-              description: `${intl.formatMessage({ id: "applyDownPayment.available" })} ${option.total.toFixed(2)}`,
+              description: `${intl.formatMessage({ id: "applyDownPayment.available" })} ${formatMoney(option.total)}`,
             }))}
           />
         </FormField>

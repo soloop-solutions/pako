@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { formatMoney } from "@/lib/amount";
 import { PageHeader } from "@/components/list/PageHeader";
 import type { ColumnDef } from "@tanstack/react-table";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useIntl } from "react-intl";
 import { toast } from "sonner";
 
@@ -20,6 +20,7 @@ import { useCompany } from "@/context/CompanyContext";
 import { AccountType, isExpenseAccountType, isIncomeAccountType } from "@/lib/ledger-enums";
 import { ItemType, itemTypeLabel } from "@/lib/item-types";
 import { useFeatures } from "@/hooks/useFeatures";
+import { isConcurrencyConflict, toastConcurrencyConflict } from "@/lib/concurrency";
 import { useMyAccess } from "@/hooks/useMyAccess";
 import { useStockOnHand } from "@/hooks/useStock";
 import { ItemCardPanel } from "@/pages/inventory/ItemCardDialog";
@@ -108,6 +109,8 @@ export function Items() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [accountsComplete, setAccountsComplete] = useState(false);
+  const createInFlight = useRef(false);
   const [highlightId, setHighlightId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -153,7 +156,8 @@ export function Items() {
 
   const taxes = useMemo<TaxDefinitionResponse[]>(() => taxesQuery.data ?? [], [taxesQuery.data]);
   const accounts = useMemo<AccountResponse[]>(() => accountsQuery.data ?? [], [accountsQuery.data]);
-  const { canSee } = useMyAccess();
+  const { canSee, canWrite } = useMyAccess();
+  const mayWrite = canWrite("items");
   const { hasFeature } = useFeatures();
   const showStock = canSee("inventory");
   const categoriesQuery = useQuery({
@@ -177,14 +181,14 @@ export function Items() {
   // CurrentAsset` case, which is what a company's inventory-holding account lands on).
   const inventoryAccounts = useMemo(() => accounts.filter((a) => a.accountType === AccountType.CurrentAsset), [accounts]);
 
-  async function refreshItems() {
+  const refreshItems = useCallback(async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["items", activeCompanyId] }),
       queryClient.invalidateQueries({ queryKey: ["item", activeCompanyId] }),
       queryClient.invalidateQueries({ queryKey: ["stockOnHand"] }),
       queryClient.invalidateQueries({ queryKey: ["resolvedPrices"] }),
     ]);
-  }
+  }, [queryClient, activeCompanyId]);
 
   const createMutation = useMutation({
     mutationFn: async (fields: ItemFormFields) => {
@@ -247,9 +251,10 @@ export function Items() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: async (vars: { id: string; fields: ItemFormFields }) => {
+    mutationFn: async (vars: { id: string; rowVersion?: number; fields: ItemFormFields }) => {
       if (!activeCompanyId) throw new Error("no active company");
       return apiClient.itemsPUT(activeCompanyId, vars.id, {
+        rowVersion: vars.rowVersion,
         name: vars.fields.name,
         unit: vars.fields.unit,
         type: vars.fields.type,
@@ -300,7 +305,19 @@ export function Items() {
       toast.success(intl.formatMessage({ id: "toast.itemSaved" }));
       await refreshItems();
     },
-    onError: (err: unknown) => setEditError(getApiErrorMessage(err, intl.formatMessage({ id: "items.saveError" }))),
+    onError: (err: unknown, vars) => {
+      const message = getApiErrorMessage(err, intl.formatMessage({ id: "items.saveError" }));
+      setEditError(message);
+      if (isConcurrencyConflict(err)) {
+        toastConcurrencyConflict(message, intl.formatMessage({ id: "errors.reload" }), () => {
+          setEditError(null);
+          setDirty(false);
+          setEditingId(null);
+          void queryClient.invalidateQueries({ queryKey: ["items", activeCompanyId] });
+          void queryClient.invalidateQueries({ queryKey: ["item", activeCompanyId, vars.id] });
+        });
+      }
+    },
   });
 
   const handleAddBarcode = useCallback(
@@ -367,7 +384,7 @@ export function Items() {
     [activeCompanyId, intl, refreshItems],
   );
 
-  const items = itemsQuery.data?.items ?? [];
+  const items = useMemo(() => itemsQuery.data?.items ?? [], [itemsQuery.data]);
   const total = itemsQuery.data?.total ?? 0;
 
   // Fetch stock on hand for tracked items on the current page.
@@ -381,7 +398,7 @@ export function Items() {
     enabled: !!activeCompanyId && !!editingId && !itemsQuery.isPending && !pageItem,
     retry: false,
   });
-  const editingItem = pageItem ?? (editingId ? linkedItemQuery.data : undefined);
+  const editingItem = !mayWrite ? undefined : pageItem ?? (editingId ? linkedItemQuery.data : undefined);
   const hasStockTab = showStock && !!editingItem?.trackInventory;
   // P2 variants: any item but a variant itself can carry variants (generating turns it into a template).
   const hasVariantsTab = !!editingItem && !editingItem.variantOfItemId;
@@ -500,54 +517,47 @@ export function Items() {
           <BarcodeCell item={row.original} onAdd={handleAddBarcode} onRemove={handleRemoveBarcode} />
         ),
       },
-      {
-        id: "actions",
-        header: "",
-        enableSorting: false,
-        enableColumnFilter: false,
-        enableGrouping: false,
-        enableHiding: false,
-        cell: ({ row }) => (
-          <div className="flex items-center gap-1">
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-6 text-xs"
-              onClick={() => {
-                setEditingId(row.original.id);
-                setCreateOpen(false);
-                setEditError(null);
-                setDirty(false);
-              }}
-            >
-              {intl.formatMessage({ id: "common.edit" })}
-            </Button>
-            {row.original.isInUse ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 text-xs"
-                onClick={() => handleToggleActive(row.original)}
-              >
-                {row.original.isActive
-                  ? intl.formatMessage({ id: "common.deactivate" })
-                  : intl.formatMessage({ id: "common.reactivate" })}
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 text-xs text-destructive"
-                onClick={() => handleDelete(row.original.id)}
-              >
-                {intl.formatMessage({ id: "common.delete" })}
-              </Button>
-            )}
-          </div>
-        ),
-      },
     ] as ColumnDef<ItemResponse>[]).map((col) => ({ ...col, enableColumnFilter: false })),
-    [intl, handleAddBarcode, handleRemoveBarcode, taxes, accounts, stockOnHand, setEditingId, handleToggleActive, handleDelete],
+    [intl, handleAddBarcode, handleRemoveBarcode, taxes, accounts, stockOnHand],
+  );
+
+  const rowActions = (item: ItemResponse) => (
+    <div className="flex items-center gap-1">
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-6 text-xs"
+        onClick={() => {
+          setEditingId(item.id);
+          setCreateOpen(false);
+          setEditError(null);
+          setDirty(false);
+        }}
+      >
+        {intl.formatMessage({ id: "common.edit" })}
+      </Button>
+      {item.isInUse ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-6 text-xs"
+          onClick={() => handleToggleActive(item)}
+        >
+          {item.isActive
+            ? intl.formatMessage({ id: "common.deactivate" })
+            : intl.formatMessage({ id: "common.reactivate" })}
+        </Button>
+      ) : (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-6 text-xs text-destructive"
+          onClick={() => handleDelete(item.id)}
+        >
+          {intl.formatMessage({ id: "common.delete" })}
+        </Button>
+      )}
+    </div>
   );
 
   if (!activeCompanyId) {
@@ -556,11 +566,6 @@ export function Items() {
 
   const loadError = itemsQuery.isError ? getApiErrorMessage(itemsQuery.error, intl.formatMessage({ id: "items.loadError" })) : null;
 
-  // `ItemsController` caps take at 200 (a per-request page-size limit), not total item count —
-  // a company can have more items than fit on one loaded page. Client-side filter/sort/group is
-  // only safe when the currently-loaded page genuinely is the whole dataset; otherwise stay on
-  // DataGrid's manual (server-driven) default so we don't silently re-hide/reorder rows that
-  // exist elsewhere in the catalog.
   const isFullyLoaded = items.length === total;
 
   return (
@@ -568,7 +573,7 @@ export function Items() {
       <PageHeader
         title={intl.formatMessage({ id: "items.title" })}
         description={intl.formatMessage({ id: "items.description" })}
-        actions={
+        actions={mayWrite ? (
           <>
             <Button variant="outline" size="sm" onClick={() => setAttributesOpen(true)}>
               {intl.formatMessage({ id: "items.attributes.manage" })}
@@ -577,11 +582,11 @@ export function Items() {
               {intl.formatMessage({ id: "items.import.title" })}
             </Button>
           </>
-        }
-        newAction={{
+        ) : undefined}
+        newAction={mayWrite ? {
           label: intl.formatMessage({ id: "items.addItem" }),
           onClick: () => { setCreateOpen(true); setEditingId(null); setCreateError(null); setDirty(false); setWizardStep(0); },
-        }}
+        } : undefined}
       />
       {attributesOpen && <ItemAttributesDialog onClose={() => setAttributesOpen(false)} />}
       {importOpen && <StockImportDialog open={importOpen} onOpenChange={setImportOpen} onComplete={() => refreshItems()} />}
@@ -621,11 +626,11 @@ export function Items() {
                 </Button>
               )}
               {wizardStep < totalWizardSteps - 1 ? (
-                <Button type="button" onClick={() => setWizardStep((s) => s + 1)}>
+                <Button key="wizard-next" type="button" onClick={(e) => { e.preventDefault(); setWizardStep((s) => s + 1); }}>
                   {intl.formatMessage({ id: "items.wizard.next" })}
                 </Button>
               ) : (
-                <Button type="submit" form="item-create-form" disabled={createMutation.isPending}>
+                <Button key="wizard-submit" type="submit" form="item-create-form" disabled={createMutation.isPending || !accountsComplete}>
                   {createMutation.isPending
                     ? intl.formatMessage({ id: "common.saving" })
                     : intl.formatMessage({ id: "items.addItem" })}
@@ -646,9 +651,14 @@ export function Items() {
           showStock={showStock}
           submitting={createMutation.isPending}
           error={createError}
-          onSubmit={(fields) => createMutation.mutate(fields)}
+          onSubmit={(fields) => {
+            if (createInFlight.current) return;
+            createInFlight.current = true;
+            createMutation.mutate(fields, { onSettled: () => { createInFlight.current = false; } });
+          }}
           onCancel={() => { setCreateOpen(false); setCreateError(null); setDirty(false); setWizardStep(0); }}
           onDirtyChange={setDirty}
+          onAccountsCompleteChange={setAccountsComplete}
           onCategoryCreated={() => queryClient.invalidateQueries({ queryKey: ["itemCategories", activeCompanyId] })}
           wizardStep={wizardStep}
           formId="item-create-form"
@@ -691,7 +701,7 @@ export function Items() {
               initial={editingItem}
               submitting={updateMutation.isPending}
               error={editError}
-              onSubmit={(fields) => updateMutation.mutate({ id: editingItem.id, fields })}
+              onSubmit={(fields) => updateMutation.mutate({ id: editingItem.id, rowVersion: editingItem.rowVersion, fields })}
               onCancel={() => { setEditingId(null); setEditError(null); setDirty(false); }}
               onDirtyChange={setDirty}
               onCategoryCreated={() => queryClient.invalidateQueries({ queryKey: ["itemCategories", activeCompanyId] })}
@@ -708,6 +718,7 @@ export function Items() {
       <DataGrid
         gridId={ITEMS_GRID_ID}
         columns={columns}
+        rowActions={mayWrite ? rowActions : undefined}
         data={items}
         rowCount={total}
         isLoading={itemsQuery.isPending}
@@ -722,7 +733,7 @@ export function Items() {
             : item.defaultUnitPrice == null ? "text-muted-foreground/70" : undefined
         }
         manualFiltering
-        manualSorting={!isFullyLoaded}
+        manualSorting
         manualGrouping={!isFullyLoaded}
       />
     </div>

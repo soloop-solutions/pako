@@ -19,6 +19,7 @@ import { useCompany } from "@/context/CompanyContext";
 import { useMyAccess } from "@/hooks/useMyAccess";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatNumber } from "@/lib/format";
 
 const attributesKey = (companyId: string | null) => ["itemAttributes", companyId] as const;
 
@@ -387,7 +388,7 @@ function VariantList({ variants, isLoading, onEdit }: { variants: ItemVariantRes
       { accessorKey: "label", header: t("items.variants.label") },
       { id: "barcodes", header: t("items.barcodes"), enableSorting: false, accessorFn: (v) => v.barcodes.join(", ") || "—" },
       { id: "price", header: t("items.defaultPrice"), meta: { numeric: true }, accessorFn: (v) => v.price, cell: ({ row }) => price(row.original.price) },
-      { accessorKey: "onHand", header: t("items.variants.onHand"), meta: { numeric: true }, cell: ({ row }) => intl.formatNumber(row.original.onHand) },
+      { accessorKey: "onHand", header: t("items.variants.onHand"), meta: { numeric: true }, cell: ({ row }) => formatNumber(row.original.onHand) },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [intl],
@@ -446,7 +447,7 @@ function VariantMatrix({ rows, columns, variants, onEdit }: { rows: ItemAttribut
                       <span className="text-muted-foreground">#{v.code}{v.barcodes.length > 0 && ` · ${v.barcodes.join(", ")}`}</span>
                       <span className="flex justify-between gap-2">
                         <span className="font-semibold">{price(v.price)}</span>
-                        <span title={t("items.variants.onHand")}>{intl.formatNumber(v.onHand)}</span>
+                        <span title={t("items.variants.onHand")}>{formatNumber(v.onHand)}</span>
                       </span>
                     </div>
                   ) : (

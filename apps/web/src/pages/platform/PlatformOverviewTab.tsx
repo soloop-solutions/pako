@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarList } from "@/pages/dashboard/charts";
 import { AccountantDialog } from "@/pages/platform/AccountantDialog";
+import { formatDate, formatNumber } from "@/lib/format";
 
 // Usage at a glance: totals, the busiest accountants, and one row per accountant with their
 // companies against their limit and what those companies have done.
@@ -21,8 +22,8 @@ export function PlatformOverviewTab({ onOpenRequests }: { onOpenRequests: () => 
   const [open, setOpen] = useState<AccountantUsageResponse | null>(null);
   const query = useQuery({ queryKey: ["platform", "overview"], queryFn: () => apiClient.getPlatformOverview() });
   const data = query.data;
-  const n = (v: number) => intl.formatNumber(v);
-  const date = (v: string | undefined) => (v ? intl.formatDate(new Date(v), { dateStyle: "medium" }) : "—");
+  const n = (v: number) => formatNumber(v);
+  const date = (v: string | undefined) => (v ? formatDate(new Date(v)) : "—");
 
   const columns = useMemo<ColumnDef<AccountantUsageResponse>[]>(
     () => [

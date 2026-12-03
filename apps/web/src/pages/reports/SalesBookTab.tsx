@@ -17,6 +17,7 @@ import { ExportButton, LockNotice } from "./shared";
 import { isOnOrBeforeLock } from "./helpers";
 import type { useSalesBookReport } from "./useSalesBookReport";
 import { formatReportAmount } from "@/lib/amount";
+import { formatDate, formatRate } from "@/lib/format";
 
 export function SalesBookTab({ report, companyName, taxLockDate }: { report: ReturnType<typeof useSalesBookReport>; companyName: string; taxLockDate: string | undefined }) {
   const intl = useIntl();
@@ -83,13 +84,13 @@ export function SalesBookTab({ report, companyName, taxLockDate }: { report: Ret
                   {salesBook.lines.map((line, index) => (
                     <LinkedRow key={`${line.invoiceId}-${line.vatCode}-${index}`} to={entityPath({ kind: line.sourceKind, id: line.sourceId })}>
                       <TableCell>{line.invoiceNumber ?? "-"}</TableCell>
-                      <TableCell className="tabular-nums">{line.issueDate}</TableCell>
+                      <TableCell className="tabular-nums">{formatDate(line.issueDate)}</TableCell>
                       <TableCell>{line.documentType}</TableCell>
                       <TableCell><MaybeEntityLink to={partnerPath(line.partnerId, "customer")}>{line.partnerName}</MaybeEntityLink></TableCell>
                       <TableCell>{line.partnerTaxNumber ?? "-"}</TableCell>
                       <TableCell>{line.partnerFiscalNumber ?? "-"}</TableCell>
                       <TableCell>{line.vatCode}</TableCell>
-                      <TableCell className="text-right tabular-nums">{(line.rate * 100).toFixed(0)}%</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatRate(line.rate)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatReportAmount(line.netAmount)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatReportAmount(line.vatAmount)}</TableCell>
                       <TableCell className="text-right tabular-nums">{formatReportAmount(line.grossAmount)}</TableCell>

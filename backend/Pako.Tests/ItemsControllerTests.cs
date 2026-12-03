@@ -274,4 +274,20 @@ public class ItemsControllerTests : IAsyncLifetime
         Assert.Single(response.Items);
         Assert.Equal("Left-Handed Widget", response.Items[0].Name);
     }
+
+    [Fact]
+    public async Task List_SortByName_IsCaseInsensitiveAndAccentAware()
+    {
+        var (db, companyId) = await SeedCompanyAsync();
+        var controller = NewController(db);
+        foreach (var n in new[] { "P-alfa", "P-Beta", "P-charlie", "P-\u00C7elik", "P-Delta", "P-Zeta", "P-zulu" }.Reverse())
+            await controller.Create(companyId, NewItem(n, "pcs"));
+
+        var asc = await controller.List(companyId, search: "P", sort: "name");
+        var desc = await controller.List(companyId, search: "P", sort: "-name");
+
+        var expected = new[] { "P-alfa", "P-Beta", "P-charlie", "P-\u00C7elik", "P-Delta", "P-Zeta", "P-zulu" };
+        Assert.Equal(expected, Assert.IsType<PaginatedResponse<ItemResponse>>(Assert.IsType<OkObjectResult>(asc.Result).Value).Items.Select(x => x.Name));
+        Assert.Equal(expected.Reverse(), Assert.IsType<PaginatedResponse<ItemResponse>>(Assert.IsType<OkObjectResult>(desc.Result).Value).Items.Select(x => x.Name));
+    }
 }

@@ -27,6 +27,7 @@ import {
 import { AdjustmentForm } from "@/pages/payroll/AdjustmentForm";
 import { CommissionBasisDialog } from "@/pages/payroll/CommissionBasisDialog";
 import { useConfirm } from "@/components/ui/confirm-context";
+import { formatNumber } from "@/lib/format";
 
 const GRID_ID = "payrollAdjustments";
 
@@ -156,7 +157,7 @@ export function PayrollAdjustments({ companyId, month, onMonthChange }: PayrollA
         meta: { numeric: true },
         cell: ({ row, getValue }) =>
           isHourBasedKind(row.original.kind) && typeof getValue() === "number"
-            ? intl.formatNumber(getValue() as number, { maximumFractionDigits: 2 })
+            ? formatNumber(getValue() as number, { maxFractionDigits: 2 })
             : "—",
       },
       {
@@ -165,7 +166,7 @@ export function PayrollAdjustments({ companyId, month, onMonthChange }: PayrollA
         meta: { numeric: true },
         cell: ({ row, getValue }) =>
           isHourBasedKind(row.original.kind) && typeof getValue() === "number"
-            ? `× ${intl.formatNumber(getValue() as number, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            ? `× ${formatNumber(getValue() as number, { minFractionDigits: 2, maxFractionDigits: 2 })}`
             : "—",
       },
       {

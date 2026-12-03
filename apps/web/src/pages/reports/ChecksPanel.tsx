@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 
 import { formatAmount } from "./helpers";
 import { useReportPeriod } from "./useReportPeriod";
+import { formatDate } from "@/lib/format";
 
 export function ChecksPanel({ companyId }: { companyId: string }) {
   const intl = useIntl();
@@ -38,7 +39,7 @@ export function ChecksPanel({ companyId }: { companyId: string }) {
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="text-base">{intl.formatMessage({ id: "reports.checksTitle" })}</CardTitle>
-        <CardDescription>{intl.formatMessage({ id: "reports.checksDescription" }, { from, to })}</CardDescription>
+        <CardDescription>{intl.formatMessage({ id: "reports.checksDescription" }, { from: formatDate(from), to: formatDate(to) })}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end gap-4">

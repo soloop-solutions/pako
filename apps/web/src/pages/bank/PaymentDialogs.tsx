@@ -199,6 +199,10 @@ export function NewPaymentDialog({ companyId, open, onOpenChange }: { companyId:
       setError(t("directPayment.required"));
       return;
     }
+    if (!date) {
+      setError(t("recordPayment.dateError"));
+      return;
+    }
     setError(null);
     create.mutate();
   }

@@ -28,6 +28,7 @@ import { posRegistersKey, posStoresKey, usePosRegisters, usePosStores } from "@/
 import { useItemSearch, useWarehouses } from "@/hooks/useStock";
 import { BARCODE_RULE_KINDS, BarcodeRuleKind, FiscalMode, REGISTER_PROFILES, RegisterProfile, barcodeRuleKindKey, fiscalModeKey, registerProfileKey } from "@/lib/pos-enums";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatDate } from "@/lib/format";
 
 // docs/POS_PLAN.md §12: the shops (each an ATK branch) and their tills.
 export function PosSetup() {
@@ -123,7 +124,7 @@ export function PosSetup() {
           row.original.fiscalMode !== FiscalMode.Sef
             ? "—"
             : row.original.certificateNotAfter
-              ? t("pos.register.certificate.until", { date: intl.formatDate(row.original.certificateNotAfter) })
+              ? t("pos.register.certificate.until", { date: formatDate(row.original.certificateNotAfter) })
               : <span className="text-destructive">{t("pos.register.certificate.missing")}</span>,
       },
     ],
@@ -566,7 +567,7 @@ function RegisterDialog({ register, stores, onClose, onSaved }: {
           />
         </Field>
         {Number(mode) === FiscalMode.Sef && register?.certificateNotAfter && (
-          <p className="text-sm text-muted-foreground">{intl.formatMessage({ id: "pos.register.certificate.until" }, { date: intl.formatDate(register.certificateNotAfter) })}</p>
+          <p className="text-sm text-muted-foreground">{intl.formatMessage({ id: "pos.register.certificate.until" }, { date: formatDate(register.certificateNotAfter) })}</p>
         )}
         {register && (
           <label className="flex items-center gap-2 text-sm">
@@ -628,7 +629,7 @@ function AtkOnboardingPanel({ register, onCertificateInstalled }: { register: Re
 
       {step === "done" && register.certificateNotAfter && (
         <p className="text-sm text-success-foreground">
-          {t("atk.onboarding.done", { date: intl.formatDate(register.certificateNotAfter) })}
+          {t("atk.onboarding.done", { date: formatDate(register.certificateNotAfter) })}
         </p>
       )}
 

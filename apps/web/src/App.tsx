@@ -144,18 +144,18 @@ export function App() {
                           }
                         />
                       ))}
-                      <Route path="/invoicing/new" element={<ModuleGate module="sales"><InvoiceEditorPage kind="invoice" /></ModuleGate>} />
-                      <Route path="/proforma/new" element={<ModuleGate module="sales"><InvoiceEditorPage kind="proforma" /></ModuleGate>} />
-                      <Route path="/sales-returns/new" element={<ModuleGate module="sales"><InvoiceEditorPage kind="salesReturn" /></ModuleGate>} />
-                      <Route path="/invoicing/:id/edit" element={<ModuleGate module="sales"><InvoiceEditorRoute kind="invoice" /></ModuleGate>} />
-                      <Route path="/sales-returns/:id/edit" element={<ModuleGate module="sales"><InvoiceEditorRoute kind="salesReturn" /></ModuleGate>} />
+                      <Route path="/invoicing/new" element={<ModuleGate module="sales" write><InvoiceEditorPage kind="invoice" /></ModuleGate>} />
+                      <Route path="/proforma/new" element={<ModuleGate module="sales" write><InvoiceEditorPage kind="proforma" /></ModuleGate>} />
+                      <Route path="/sales-returns/new" element={<ModuleGate module="sales" write><InvoiceEditorPage kind="salesReturn" /></ModuleGate>} />
+                      <Route path="/invoicing/:id/edit" element={<ModuleGate module="sales" write><InvoiceEditorRoute kind="invoice" /></ModuleGate>} />
+                      <Route path="/sales-returns/:id/edit" element={<ModuleGate module="sales" write><InvoiceEditorRoute kind="salesReturn" /></ModuleGate>} />
                       <Route path="/invoicing/:id" element={<ModuleGate module="sales"><InstanceRoute Component={InvoiceDetail} /></ModuleGate>} />
                       <Route path="/bank-statements/:id" element={<ModuleGate module="accounting"><InstanceRoute Component={BankStatementDetail} /></ModuleGate>} />
                       <Route path="/sales-returns/:id" element={<ModuleGate module="sales"><InstanceRoute Component={InvoiceDetail} /></ModuleGate>} />
-                      <Route path="/bills/new" element={<ModuleGate module="purchases"><BillEditorPage kind="bill" /></ModuleGate>} />
-                      <Route path="/purchase-returns/new" element={<ModuleGate module="purchases"><BillEditorPage kind="purchaseReturn" /></ModuleGate>} />
-                      <Route path="/bills/:id/edit" element={<ModuleGate module="purchases"><BillEditorRoute kind="bill" /></ModuleGate>} />
-                      <Route path="/purchase-returns/:id/edit" element={<ModuleGate module="purchases"><BillEditorRoute kind="purchaseReturn" /></ModuleGate>} />
+                      <Route path="/bills/new" element={<ModuleGate module="purchases" write><BillEditorPage kind="bill" /></ModuleGate>} />
+                      <Route path="/purchase-returns/new" element={<ModuleGate module="purchases" write><BillEditorPage kind="purchaseReturn" /></ModuleGate>} />
+                      <Route path="/bills/:id/edit" element={<ModuleGate module="purchases" write><BillEditorRoute kind="bill" /></ModuleGate>} />
+                      <Route path="/purchase-returns/:id/edit" element={<ModuleGate module="purchases" write><BillEditorRoute kind="purchaseReturn" /></ModuleGate>} />
                       <Route path="/bills/:id" element={<ModuleGate module="purchases"><InstanceRoute Component={BillDetail} /></ModuleGate>} />
                       <Route path="/purchase-returns/:id" element={<ModuleGate module="purchases"><InstanceRoute Component={BillDetail} /></ModuleGate>} />
                       <Route path="/payroll/:id" element={<ModuleGate module="payroll"><InstanceRoute Component={PayrollRunDetail} /></ModuleGate>} />

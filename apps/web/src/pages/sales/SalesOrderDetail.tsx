@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiException, type ItemResponse, type SalesOrderResponse, type SaveSalesOrderRequest } from "@pako/shared";
+import { useTabMeta } from "@/context/TabsContext";
 import { ArrowLeft, FileText, PackageCheck, Plus, X } from "lucide-react";
 import { useIntl } from "react-intl";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -30,6 +31,7 @@ import { WarehouseField } from "@/pages/inventory/StockFields";
 import { CreditStatusPanel } from "@/pages/sales/CreditStatusPanel";
 import { SalesOrderStateBadge, SalesProgressBadge } from "@/pages/sales/SalesOrderBadges";
 import { SalesOrderPrint } from "@/pages/sales/SalesOrderPrint";
+import { formatNumber } from "@/lib/format";
 
 interface Line {
   itemId: string;
@@ -131,6 +133,7 @@ export function SalesOrderDetail() {
   }, [order]);
 
   const state = order?.state ?? SalesOrderState.Draft;
+  useTabMeta({ title: order ? `${t(state >= SalesOrderState.Confirmed ? "so.title" : "so.quoteTitle")} ${order.number ?? order.quoteNumber ?? ""}`.trim() : undefined });
   const editable = (isNew || state === SalesOrderState.Draft || state === SalesOrderState.Quoted) && canWrite("sales");
 
   // Prices come from the server's price lists (the customer's list first, volume tiers by the
@@ -322,7 +325,7 @@ export function SalesOrderDetail() {
   const busy = save.isPending || quote.isPending || confirm.isPending || reopen.isPending;
   const canDeliver = confirmed && canWrite("inventory") && (order?.lines ?? []).some((l) => l.tracked && l.toDeliver > 0);
   const canInvoice = confirmed && canWrite("sales") && (order?.lines ?? []).some((l) => l.toInvoice > 0);
-  const qty = (v: number) => intl.formatNumber(v);
+  const qty = (v: number) => formatNumber(v);
   const number = order?.number ?? order?.quoteNumber;
 
   return (
@@ -336,7 +339,7 @@ export function SalesOrderDetail() {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle className="flex flex-wrap items-center gap-2">
+            <CardTitle role="heading" aria-level={1} className="flex flex-wrap items-center gap-2">
               {t(state >= SalesOrderState.Confirmed ? "so.title" : "so.quoteTitle")} {number ?? ""}
               <SalesOrderStateBadge state={state} />
               {order?.source === 1 && <Badge variant="outline">{t("so.source.portal")}</Badge>}
