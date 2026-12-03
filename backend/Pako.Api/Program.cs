@@ -160,7 +160,7 @@ builder.Services.AddScoped<Pako.Api.Services.InvoiceDocumentService>();
 // ATK endpoint, application id and fiscal key; docs/ATK_CERTIFICATION_AUDIT.md "Security".
 var strictFiscalConfig = builder.Environment.IsProduction() && !desktop.Enabled;
 var atkOptions = Pako.Api.Services.Fiscal.AtkOptions.From(builder.Configuration, strictFiscalConfig);
-var fiscalKeyProtector = Pako.Api.Services.Fiscal.FiscalKeyProtector.From(builder.Configuration, allowDevFallback: !builder.Environment.IsProduction());
+var fiscalKeyProtector = Pako.Api.Services.Fiscal.FiscalKeyProtector.From(builder.Configuration, allowDevFallback: builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"));
 if (strictFiscalConfig && !fiscalKeyProtector.HasKey)
 {
     throw new InvalidOperationException("PAKO_FISCAL_KEY is required in Production: a base64-encoded 32-byte key that encrypts the fiscal private keys at rest.");
@@ -174,6 +174,7 @@ builder.Services.AddHttpClient<Pako.Fiscal.Xk.AtkFiscalClient>(client =>
 }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
 {
     PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    AllowAutoRedirect = false,
     SslOptions = new System.Net.Security.SslClientAuthenticationOptions
     {
         EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13,
@@ -279,7 +280,11 @@ using (var scope = app.Services.CreateScope())
         }
     }
     db.Database.Migrate();
-    if (fiscalKeyProtector.HasKey)
+    if (!fiscalKeyProtector.HasKey)
+    {
+        app.Logger.LogWarning("PAKO_FISCAL_KEY is not set: fiscal onboarding and server-side coupon signing are unavailable until it is configured.");
+    }
+    else
     {
         await Pako.Api.Services.Fiscal.FiscalKeyMigration.RunAsync(db, fiscalKeyProtector, app.Logger);
     }

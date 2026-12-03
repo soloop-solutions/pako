@@ -53,11 +53,23 @@ public class PosService
         _clock = clock ?? TimeProvider.System;
     }
 
-    private void EnsureSaleTimeWithinBounds(DateTime at, string errorKey)
+    public static DateTime ToUtc(DateTime value) => value.Kind switch
     {
-        var now = _clock.GetUtcNow().UtcDateTime;
-        var utc = DateTime.SpecifyKind(at, DateTimeKind.Utc);
-        if (utc > now + SaleTimeFutureSkew || utc < now - SaleTimeMaxAge) throw Fail(errorKey);
+        DateTimeKind.Local => value.ToUniversalTime(),
+        DateTimeKind.Utc => value,
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+    };
+
+    private DateTime ServerNow => _clock.GetUtcNow().UtcDateTime;
+
+    private void EnsureNotInTheFuture(DateTime utc, string errorKey)
+    {
+        if (utc > ServerNow + SaleTimeFutureSkew) throw Fail(errorKey);
+    }
+
+    private void EnsureNotTooOld(DateTime utc, string errorKey)
+    {
+        if (utc < ServerNow - SaleTimeMaxAge) throw Fail(errorKey);
     }
 
     // Kosovo's clock (CET/CEST): the business day and the coupon's daily number follow it, not UTC.
@@ -193,7 +205,9 @@ public class PosService
             return new SubmitResult(existing, doc, true);
         }
 
-        EnsureSaleTimeWithinBounds(request.OrderedAt, "PosOrderTimeInvalid");
+        var requestedAt = ToUtc(request.OrderedAt);
+        EnsureNotInTheFuture(requestedAt, "PosOrderTimeInvalid");
+        if (request.Fiscal is null) EnsureNotTooOld(requestedAt, "PosOrderTimeInvalid");
         if (session.RegisterId != register.Id) throw Fail("PosSessionNotOpen");
         // An order rung up offline before the till was retired still has to be recorded.
         if ((!register.IsActive || !store.IsActive) && !request.CreatedOffline) throw Fail("PosRegisterInactive");
@@ -333,7 +347,7 @@ public class PosService
         var order = new PosOrder
         {
             Id = Guid.NewGuid(), CompanyId = company.Id, ClientUuid = request.ClientUuid, SessionId = session.Id, RegisterId = register.Id,
-            StoreId = store.Id, Kind = request.Kind, OrderedAt = DateTime.SpecifyKind(request.OrderedAt, DateTimeKind.Utc),
+            StoreId = store.Id, Kind = request.Kind, OrderedAt = register.FiscalMode == FiscalMode.Sef && request.Fiscal is null && !request.CreatedOffline ? ServerNow : requestedAt,
             OperatorUserId = userId, OperatorName = operatorName, OperatorCode = operatorCode, CustomerId = customer?.Id, OriginalOrderId = original?.Id,
             Reason = request.Reason?.Trim(), Total = pricing.Total, TotalTax = pricing.TotalTax, TotalDiscount = pricing.TotalDiscount,
             CreatedOffline = request.CreatedOffline, Lines = lines, Payments = payments,
@@ -343,7 +357,7 @@ public class PosService
         foreach (var line in order.Lines) line.OrderId = order.Id;
         foreach (var payment in order.Payments) payment.OrderId = order.Id;
 
-        var fiscal = await FiscalizeAsync(company, register, store, order, original, request.Fiscal, methods);
+        var fiscal = await FiscalizeAsync(company, register, store, order, original, request.Fiscal, methods, userId);
         _db.PosOrders.Add(order);
         _db.FiscalDocuments.Add(fiscal);
         if (request.Kind == PosOrderKind.Cancel) original!.State = PosOrderState.Cancelled;
@@ -1094,7 +1108,7 @@ public class PosService
     }
 
     private async Task<FiscalDocument> FiscalizeAsync(Company company, PosRegister register, Store store, PosOrder order, PosOrder? original,
-        PosFiscalRequest? fiscal, Dictionary<Guid, PaymentMethod> methods)
+        PosFiscalRequest? fiscal, Dictionary<Guid, PaymentMethod> methods, Guid userId)
     {
         var originalDoc = original is null ? null : await _db.FiscalDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.OrderId == original.Id);
         var type = order.Kind switch
@@ -1140,8 +1154,9 @@ public class PosService
         if (fiscal is null)
         {
             if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) throw Fail("PosFiscalRequired");
+            var serverIssuedAt = ServerNow;
             var couponId = await NextCouponIdAsync(company.Id, store.FiscalBranchNumber, register.FiscalPosNumber);
-            var request = CouponRequest(order, register, store, businessId, (ulong)couponId, RandomVerificationNo(), order.OrderedAt,
+            var request = CouponRequest(order, register, store, businessId, (ulong)couponId, RandomVerificationNo(), serverIssuedAt,
                 originalDoc?.CouponId, type, methods, null, _atkApplicationId, itemCategories);
             var built = CouponBuilder.Build(request);
             using var key = ECDsa.Create();
@@ -1164,10 +1179,10 @@ public class PosService
             var serverDoc = new FiscalDocument
             {
                 Id = Guid.NewGuid(), CompanyId = company.Id, RegisterId = register.Id, OrderId = order.Id, Type = (FiscalDocumentType)type,
-                CouponId = couponId, DailyNumber = await DailyNumberAsync(register.Id, order.OrderedAt), ReferenceCouponId = originalDoc?.CouponId,
-                VerificationNo = request.VerificationNo, IssuedAt = order.OrderedAt, PosCouponDetails = signed.Details, Signature = signed.Signature,
+                CouponId = couponId, DailyNumber = await DailyNumberAsync(register.Id, serverIssuedAt), ReferenceCouponId = originalDoc?.CouponId,
+                VerificationNo = request.VerificationNo, IssuedAt = serverIssuedAt, PosCouponDetails = signed.Details, Signature = signed.Signature,
                 QrCode = signer.QrCode(built.Citizen), AtkStatus = AtkStatus.Pending,
-                SendBy = order.OrderedAt + OfflineDeadline,
+                SendBy = serverIssuedAt + OfflineDeadline,
             };
             await TrySendToAtkAsync(serverDoc);
             return serverDoc;
@@ -1176,8 +1191,13 @@ public class PosService
 
         // The till signed the coupon; check the signature with the certificate ATK issued for it, and
         // that the coupon says exactly what the server computes for this order.
-        var issuedAt = DateTime.SpecifyKind(fiscal.IssuedAt, DateTimeKind.Utc);
-        EnsureSaleTimeWithinBounds(issuedAt, "PosFiscalIssuedAtInvalid");
+        var issuedAt = ToUtc(fiscal.IssuedAt);
+        EnsureNotInTheFuture(issuedAt, "PosFiscalIssuedAtInvalid");
+        if (fiscal.CouponId < CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 1)
+            || fiscal.CouponId > CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 9_999_999_999L))
+        {
+            throw Fail("PosFiscalCouponIdOutOfRange");
+        }
         var (publicKey, notBefore, notAfter, _) = FiscalPki.ReadCertificate(register.CertificatePem);
         using (publicKey)
         {
@@ -1201,24 +1221,23 @@ public class PosService
             }
         }
 
-        var accepted = fiscal.SentToAtk && fiscal.AtkTransactionNo is > 0;
         var doc = new FiscalDocument
         {
             Id = Guid.NewGuid(), CompanyId = company.Id, RegisterId = register.Id, OrderId = order.Id, Type = (FiscalDocumentType)type,
             CouponId = fiscal.CouponId, DailyNumber = fiscal.DailyNumber, ReferenceCouponId = originalDoc?.CouponId,
             VerificationNo = fiscal.VerificationNo, IssuedAt = issuedAt,
             PosCouponDetails = fiscal.Details, Signature = fiscal.Signature, QrCode = fiscal.QrCode,
-            // Sent only counts with ATK's transaction number to show for it.
-            AtkStatus = accepted ? AtkStatus.Accepted : AtkStatus.Pending, AtkTransactionNo = fiscal.AtkTransactionNo,
-            SentAt = accepted ? DateTime.UtcNow : null,
-            SendBy = accepted ? null : issuedAt + OfflineDeadline,
+            AtkStatus = AtkStatus.Pending, SendBy = issuedAt + OfflineDeadline,
         };
 
-        // If the till didn't already send it, try sending to ATK now.
-        if (!accepted)
+        if (issuedAt < ServerNow - SaleTimeMaxAge)
         {
-            await TrySendToAtkAsync(doc);
+            _logger.LogWarning("Late offline coupon {CouponId} accepted: issued {IssuedAt:O}, past the 48-hour deadline", doc.CouponId, issuedAt);
+            Pako.Api.Controllers.AuditController.Stage(_db, company.Id, "FiscalDocument", doc.Id.ToString(), "LateOfflineCoupon", userId.ToString(),
+                $"couponId={doc.CouponId}; issuedAt={issuedAt:O}; receivedAt={ServerNow:O}");
         }
+
+        await TrySendToAtkAsync(doc);
         return doc;
     }
 
@@ -1246,15 +1265,19 @@ public class PosService
         catch (AtkUnavailableException ex)
         {
             // ATK is down — stay Pending, the background job will retry within the 48h deadline.
-            doc.AtkError = ex.Message;
+            doc.AtkError = Truncate(ex.Message);
             doc.SendBy ??= doc.IssuedAt + OfflineDeadline;
         }
         catch (AtkRejectedException ex)
         {
             doc.AtkStatus = AtkStatus.Rejected;
-            doc.AtkError = ex.Error;
+            doc.AtkError = Truncate(ex.Error);
         }
     }
+
+    private const int AtkErrorMaxLength = 1000;
+
+    private static string? Truncate(string? value) => value is { Length: > AtkErrorMaxLength } ? value[..AtkErrorMaxLength] : value;
 
     public static ulong BusinessIdOf(Company company)
     {

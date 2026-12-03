@@ -11081,13 +11081,13 @@ namespace Pako.Infrastructure.Migrations
                     b.HasOne("Pako.Domain.Companies.Company", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Pako.Domain.Pos.PosRegister", null)
                         .WithMany()
                         .HasForeignKey("RegisterId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

@@ -60,8 +60,8 @@ public class PosRegisterCertificateHistoryConfiguration : IEntityTypeConfigurati
         builder.Property(h => h.CertificatePem).IsRequired();
         builder.Property(h => h.CertificateThumbprint).HasMaxLength(64);
         builder.HasIndex(h => new { h.CompanyId, h.RegisterId, h.ReplacedAt });
-        builder.HasOne<PosRegister>().WithMany().HasForeignKey(h => h.RegisterId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<Company>().WithMany().HasForeignKey(h => h.CompanyId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<PosRegister>().WithMany().HasForeignKey(h => h.RegisterId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Company>().WithMany().HasForeignKey(h => h.CompanyId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

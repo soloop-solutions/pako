@@ -21,6 +21,7 @@ public sealed class FiscalKeyProtector : IFiscalKeyProtector
     private const string ConfigPrefix = "PAKO_FISCAL_KEY";
     private const string ActiveKey = "PAKO_FISCAL_KEY_ACTIVE";
     private const string DefaultKeyId = "v1";
+    private static readonly System.Text.RegularExpressions.Regex KeyIdPattern = new("^[A-Za-z0-9]{1,16}$", System.Text.RegularExpressions.RegexOptions.Compiled);
     private const int NonceSize = 12;
     private const int TagSize = 16;
 
@@ -45,12 +46,11 @@ public sealed class FiscalKeyProtector : IFiscalKeyProtector
         foreach (var pair in config.AsEnumerable())
         {
             if (string.IsNullOrWhiteSpace(pair.Value)) continue;
-            if (!pair.Key.StartsWith(ConfigPrefix, StringComparison.OrdinalIgnoreCase)) continue;
-            if (pair.Key.Equals(ActiveKey, StringComparison.OrdinalIgnoreCase)) continue;
-            var id = pair.Key.Equals(ConfigPrefix, StringComparison.OrdinalIgnoreCase)
-                ? DefaultKeyId
-                : pair.Key.StartsWith(ConfigPrefix + "_", StringComparison.OrdinalIgnoreCase) ? pair.Key[(ConfigPrefix.Length + 1)..].ToLowerInvariant() : null;
-            if (id is null || id.Length == 0 || !id.All(char.IsAsciiLetterOrDigit)) continue;
+            string? id;
+            if (pair.Key.Equals(ConfigPrefix, StringComparison.OrdinalIgnoreCase)) id = DefaultKeyId;
+            else if (pair.Key.StartsWith(ConfigPrefix + "_", StringComparison.OrdinalIgnoreCase)) id = pair.Key[(ConfigPrefix.Length + 1)..].ToLowerInvariant();
+            else continue;
+            if (id == "active" || !KeyIdPattern.IsMatch(id)) continue;
             if (keys.ContainsKey(id)) throw new InvalidOperationException($"Fiscal key '{id}' is configured twice.");
             keys[id] = Parse(pair.Key, pair.Value);
         }

@@ -32,13 +32,13 @@ namespace Pako.Infrastructure.Migrations
                         column: x => x.CompanyId,
                         principalTable: "companies",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_pos_register_certificate_history_pos_registers_RegisterId",
                         column: x => x.RegisterId,
                         principalTable: "pos_registers",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateIndex(
@@ -83,11 +83,53 @@ namespace Pako.Infrastructure.Migrations
                 CREATE TRIGGER trg_fiscal_documents_write_once
                 BEFORE UPDATE OR DELETE ON fiscal_documents
                 FOR EACH ROW EXECUTE FUNCTION fiscal_documents_write_once();");
+
+            migrationBuilder.Sql(@"
+                CREATE FUNCTION fiscal_tables_no_truncate() RETURNS trigger AS $$
+                BEGIN
+                    RAISE EXCEPTION '% is protected: TRUNCATE is not allowed', TG_TABLE_NAME
+                        USING ERRCODE = 'integrity_constraint_violation';
+                END;
+                $$ LANGUAGE plpgsql;");
+
+            migrationBuilder.Sql(@"
+                CREATE TRIGGER trg_fiscal_documents_no_truncate
+                BEFORE TRUNCATE ON fiscal_documents
+                FOR EACH STATEMENT EXECUTE FUNCTION fiscal_tables_no_truncate();");
+
+            migrationBuilder.Sql(@"
+                CREATE TRIGGER trg_audit_entries_no_truncate
+                BEFORE TRUNCATE ON audit_entries
+                FOR EACH STATEMENT EXECUTE FUNCTION fiscal_tables_no_truncate();");
+
+            migrationBuilder.Sql(@"
+                CREATE TRIGGER trg_pos_register_certificate_history_no_truncate
+                BEFORE TRUNCATE ON pos_register_certificate_history
+                FOR EACH STATEMENT EXECUTE FUNCTION fiscal_tables_no_truncate();");
+
+            migrationBuilder.Sql(@"
+                CREATE FUNCTION pos_register_certificate_history_write_once() RETURNS trigger AS $$
+                BEGIN
+                    RAISE EXCEPTION 'pos_register_certificate_history is write-once: % is not allowed', TG_OP
+                        USING ERRCODE = 'integrity_constraint_violation';
+                END;
+                $$ LANGUAGE plpgsql;");
+
+            migrationBuilder.Sql(@"
+                CREATE TRIGGER trg_pos_register_certificate_history_write_once
+                BEFORE UPDATE OR DELETE ON pos_register_certificate_history
+                FOR EACH ROW EXECUTE FUNCTION pos_register_certificate_history_write_once();");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DROP TRIGGER IF EXISTS trg_pos_register_certificate_history_write_once ON pos_register_certificate_history;");
+            migrationBuilder.Sql("DROP FUNCTION IF EXISTS pos_register_certificate_history_write_once();");
+            migrationBuilder.Sql("DROP TRIGGER IF EXISTS trg_pos_register_certificate_history_no_truncate ON pos_register_certificate_history;");
+            migrationBuilder.Sql("DROP TRIGGER IF EXISTS trg_audit_entries_no_truncate ON audit_entries;");
+            migrationBuilder.Sql("DROP TRIGGER IF EXISTS trg_fiscal_documents_no_truncate ON fiscal_documents;");
+            migrationBuilder.Sql("DROP FUNCTION IF EXISTS fiscal_tables_no_truncate();");
             migrationBuilder.Sql("DROP TRIGGER IF EXISTS trg_fiscal_documents_write_once ON fiscal_documents;");
             migrationBuilder.Sql("DROP FUNCTION IF EXISTS fiscal_documents_write_once();");
 

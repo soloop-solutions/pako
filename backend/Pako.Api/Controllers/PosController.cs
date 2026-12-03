@@ -3,6 +3,8 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Npgsql;
 using Microsoft.Extensions.Localization;
 using Pako.Api.Authorization;
@@ -151,6 +153,11 @@ public class PosController : ControllerBase
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
         if (await ValidateRegisterAsync(companyId, registerId, request) is { } error) return BadRequest(error);
+        if (register.FiscalMode != FiscalMode.Training && request.FiscalMode == FiscalMode.Training
+            && await _db.FiscalDocuments.AnyAsync(d => d.RegisterId == registerId && d.Type != FiscalDocumentType.Training))
+        {
+            return BadRequest(_localizer["PosFiscalModeLocked"].Value);
+        }
         // The fiscal identity of a till can't move while a session is open.
         if ((register.StoreId != request.StoreId || register.FiscalPosNumber != request.FiscalPosNumber || register.FiscalMode != request.FiscalMode)
             && await _db.PosSessions.AnyAsync(s => s.RegisterId == registerId && s.State == PosSessionState.Open))
@@ -163,7 +170,9 @@ public class PosController : ControllerBase
         {
             return BadRequest(_localizer["PosFiscalIdentityLocked"].Value);
         }
+        var modeChange = register.FiscalMode != request.FiscalMode ? $"{register.FiscalMode} -> {request.FiscalMode}" : null;
         Apply(register, request);
+        if (modeChange is not null) StageFiscalEvent(register, "FiscalModeChanged", modeChange);
         await _db.SaveChangesAsync();
         return Ok(await RegisterResponseAsync(register));
     }
@@ -171,27 +180,93 @@ public class PosController : ControllerBase
     // The certificate ATK's CA signed for the till (Art. 34). Only its public part is kept here.
     [HttpPut("registers/{registerId:guid}/certificate", Name = "SavePosRegisterCertificate")]
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
-    public async Task<ActionResult<RegisterResponse>> SaveCertificate(Guid companyId, Guid registerId, SaveRegisterCertificateRequest request)
+    public async Task<ActionResult<RegisterResponse>> SaveCertificate(Guid companyId, Guid registerId, SaveRegisterCertificateRequest request,
+        [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector)
     {
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
         if (request.CertificatePem.Contains("PRIVATE KEY", StringComparison.OrdinalIgnoreCase)) return BadRequest(_localizer["PosPrivateKeyRefused"].Value);
+        var holdsKey = !string.IsNullOrEmpty(register.EncryptedPrivateKeyPem);
+        if (atkOptions.Strict && atkOptions.CaRoots.Count == 0 && !holdsKey) return BadRequest(_localizer["PosCertificateUploadDisabled"].Value);
+
+        X509Certificate2 certificate;
         try
         {
-            var (key, _, notAfter, thumbprint) = FiscalPki.ReadCertificate(request.CertificatePem);
-            key.Dispose();
-            if (register.CertificatePem is not null && register.CertificateThumbprint != thumbprint) ArchiveCertificate(register);
-            register.CertificatePem = request.CertificatePem.Trim();
-            register.CertificateThumbprint = thumbprint;
-            register.CertificateNotAfter = notAfter;
-            StageFiscalEvent(register, "CertificateSaved", $"thumbprint={thumbprint}; notAfter={notAfter:O}");
+            certificate = X509Certificate2.CreateFromPem(request.CertificatePem);
         }
-        catch (Exception ex) when (ex is FiscalCouponException or System.Security.Cryptography.CryptographicException or ArgumentException)
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or ArgumentException)
         {
             return BadRequest(_localizer["PosCertificateInvalid"].Value);
         }
+        using (certificate)
+        {
+            try
+            {
+                var (publicKey, _, notAfter, thumbprint) = FiscalPki.ReadCertificate(request.CertificatePem);
+                publicKey.Dispose();
+
+                var store = await _db.PosStores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == register.StoreId);
+                var company = await _db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == companyId);
+                if (store is null || company is null) return NotFound();
+                if (!SubjectMatches(certificate, PosService.BusinessIdOf(company), (ulong)store.FiscalBranchNumber, (ulong)register.FiscalPosNumber))
+                {
+                    return BadRequest(_localizer["PosCertificateSubjectMismatch"].Value);
+                }
+
+                var keyMatches = false;
+                if (holdsKey)
+                {
+                    try
+                    {
+                        using var held = ECDsa.Create();
+                        held.ImportFromPem(keyProtector.Unprotect(register.EncryptedPrivateKeyPem!, register.Id));
+                        using var presented = certificate.GetECDsaPublicKey();
+                        if (presented is null || !held.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(presented.ExportSubjectPublicKeyInfo()))
+                        {
+                            return BadRequest(_localizer["PosCertificateKeyMismatch"].Value);
+                        }
+                        keyMatches = true;
+                    }
+                    catch (Exception ex) when (ex is FiscalKeyNotConfiguredException or FiscalKeyUnreadableException)
+                    {
+                        return BadRequest(_localizer["PosFiscalKeyUnavailable"].Value);
+                    }
+                }
+
+                var trusted = false;
+                if (atkOptions.CaRoots.Count > 0)
+                {
+                    if (!atkOptions.ChainsToCaRoot(certificate)) return BadRequest(_localizer["PosCertificateNotTrusted"].Value);
+                    trusted = true;
+                }
+
+                var replacing = register.CertificatePem is not null && register.CertificateThumbprint != thumbprint;
+                if (replacing && register.CertificateNotAfter > DateTime.UtcNow && !keyMatches && !trusted)
+                {
+                    return BadRequest(_localizer["PosCertificateReplacementRefused"].Value);
+                }
+                if (replacing) ArchiveCertificate(register);
+                register.CertificatePem = request.CertificatePem.Trim();
+                register.CertificateThumbprint = thumbprint;
+                register.CertificateNotAfter = notAfter;
+                StageFiscalEvent(register, "CertificateSaved", $"thumbprint={thumbprint}; notAfter={notAfter:O}");
+            }
+            catch (Exception ex) when (ex is FiscalCouponException or System.Security.Cryptography.CryptographicException or ArgumentException)
+            {
+                return BadRequest(_localizer["PosCertificateInvalid"].Value);
+            }
+        }
         await _db.SaveChangesAsync();
         return Ok(await RegisterResponseAsync(register));
+    }
+
+    private static bool SubjectMatches(X509Certificate2 certificate, ulong nui, ulong branch, ulong pos)
+    {
+        string? Value(string oid) => certificate.SubjectName.EnumerateRelativeDistinguishedNames()
+            .Where(r => r.GetSingleElementType().Value == oid).Select(r => r.GetSingleElementValue()).FirstOrDefault();
+        return ulong.TryParse(Value("2.5.4.10"), out var o) && o == nui && nui != 0
+            && ulong.TryParse(Value("2.5.4.11"), out var ou) && ou == pos
+            && ulong.TryParse(Value("2.5.4.7"), out var l) && l == branch;
     }
 
     // ATK onboarding step 1: verify the business and get a verification code.
@@ -245,7 +320,7 @@ public class PosController : ControllerBase
         var applicationId = atkOptions.ApplicationId;
 
         if (register.CertificatePem is not null
-            && await _db.FiscalDocuments.AnyAsync(d => d.RegisterId == registerId && (d.AtkStatus == AtkStatus.Pending || d.AtkStatus == AtkStatus.Rejected)))
+            && await _db.FiscalDocuments.AnyAsync(d => d.RegisterId == registerId && d.AtkStatus == AtkStatus.Pending))
         {
             return BadRequest(_localizer["PosReonboardPendingCoupons"].Value);
         }
@@ -253,6 +328,16 @@ public class PosController : ControllerBase
         // Generate ECDSA P-256 key and CSR.
         using var key = FiscalPki.GenerateKey();
         var csr = FiscalPki.CreateCsr(key, nui, (ulong)store.FiscalBranchNumber, (ulong)register.FiscalPosNumber, request.BusinessName);
+
+        string protectedKey;
+        try
+        {
+            protectedKey = keyProtector.Protect(key.ExportECPrivateKeyPem(), register.Id);
+        }
+        catch (FiscalKeyNotConfiguredException)
+        {
+            return StatusCode(503, _localizer["PosFiscalKeyUnavailable"].Value);
+        }
 
         try
         {
@@ -263,16 +348,6 @@ public class PosController : ControllerBase
             // Store the certificate (public part).
             var (pubKey, _, notAfter, thumbprint) = FiscalPki.ReadCertificate(signedCert.SignedCertificate);
             pubKey.Dispose();
-            string protectedKey;
-            try
-            {
-                protectedKey = keyProtector.Protect(key.ExportECPrivateKeyPem(), register.Id);
-            }
-            catch (FiscalKeyNotConfiguredException)
-            {
-                return StatusCode(503, _localizer["PosFiscalKeyUnavailable"].Value);
-            }
-
             if (register.CertificatePem is not null) ArchiveCertificate(register);
             register.CertificatePem = signedCert.SignedCertificate.Trim();
             register.CertificateThumbprint = thumbprint;

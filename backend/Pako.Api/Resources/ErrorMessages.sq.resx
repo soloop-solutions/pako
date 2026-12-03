@@ -2112,6 +2112,27 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
     <value>Koha e shitjes është jashtë afatit të lejuar: duhet të jetë brenda 48 orëve të fundit dhe jo në të ardhmen.</value>
   </data>
   <data name="PosFiscalIssuedAtInvalid" xml:space="preserve">
-    <value>Koha e lëshimit të kuponit është jashtë afatit të lejuar: duhet të jetë brenda 48 orëve të fundit dhe jo në të ardhmen.</value>
+    <value>Koha e lëshimit të kuponit është në të ardhmen.</value>
+  </data>
+  <data name="PosFiscalCouponIdOutOfRange" xml:space="preserve">
+    <value>Numri i kuponit është jashtë intervalit të rezervuar për këtë arkë.</value>
+  </data>
+  <data name="PosFiscalModeLocked" xml:space="preserve">
+    <value>Kjo arkë ka lëshuar kupona fiskalë dhe nuk mund të kthehet më në Trajnim.</value>
+  </data>
+  <data name="PosCertificateSubjectMismatch" xml:space="preserve">
+    <value>Certifikata nuk është lëshuar për këtë biznes, degë dhe pikë shitjeje.</value>
+  </data>
+  <data name="PosCertificateKeyMismatch" xml:space="preserve">
+    <value>Certifikata nuk përputhet me çelësin privat të ruajtur për këtë arkë.</value>
+  </data>
+  <data name="PosCertificateNotTrusted" xml:space="preserve">
+    <value>Certifikata nuk është lëshuar nga autoriteti i konfiguruar i ATK-së.</value>
+  </data>
+  <data name="PosCertificateUploadDisabled" xml:space="preserve">
+    <value>Ngarkimi manual i certifikatës është i çaktivizuar. Regjistroni arkën përmes ATK-së.</value>
+  </data>
+  <data name="PosCertificateReplacementRefused" xml:space="preserve">
+    <value>Kjo arkë ka tashmë një certifikatë të vlefshme; mund të zëvendësohet vetëm me një që përputhet me çelësin e saj ose që vjen nga autoriteti i ATK-së.</value>
   </data>
 </root>

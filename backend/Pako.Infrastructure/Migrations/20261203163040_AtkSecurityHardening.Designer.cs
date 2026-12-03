@@ -12,7 +12,7 @@ using Pako.Infrastructure;
 namespace Pako.Infrastructure.Migrations
 {
     [DbContext(typeof(PakoDbContext))]
-    [Migration("20261203160530_AtkSecurityHardening")]
+    [Migration("20261203163040_AtkSecurityHardening")]
     partial class AtkSecurityHardening
     {
         /// <inheritdoc />
@@ -11084,13 +11084,13 @@ namespace Pako.Infrastructure.Migrations
                     b.HasOne("Pako.Domain.Companies.Company", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Pako.Domain.Pos.PosRegister", null)
                         .WithMany()
                         .HasForeignKey("RegisterId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

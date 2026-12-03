@@ -2112,6 +2112,27 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
     <value>The sale time is outside the allowed window: it must be within the last 48 hours and not in the future.</value>
   </data>
   <data name="PosFiscalIssuedAtInvalid" xml:space="preserve">
-    <value>The coupon's issue time is outside the allowed window: it must be within the last 48 hours and not in the future.</value>
+    <value>The coupon's issue time is in the future.</value>
+  </data>
+  <data name="PosFiscalCouponIdOutOfRange" xml:space="preserve">
+    <value>The coupon number is outside the range reserved for this register.</value>
+  </data>
+  <data name="PosFiscalModeLocked" xml:space="preserve">
+    <value>This register has issued fiscal coupons and can no longer be switched back to Training.</value>
+  </data>
+  <data name="PosCertificateSubjectMismatch" xml:space="preserve">
+    <value>The certificate was not issued for this business, branch and point of sale.</value>
+  </data>
+  <data name="PosCertificateKeyMismatch" xml:space="preserve">
+    <value>The certificate does not match the private key held for this register.</value>
+  </data>
+  <data name="PosCertificateNotTrusted" xml:space="preserve">
+    <value>The certificate was not issued by the configured ATK certificate authority.</value>
+  </data>
+  <data name="PosCertificateUploadDisabled" xml:space="preserve">
+    <value>Manual certificate upload is disabled. Onboard the register through ATK instead.</value>
+  </data>
+  <data name="PosCertificateReplacementRefused" xml:space="preserve">
+    <value>This register already has a valid certificate; it can only be replaced by one that matches its key or chains to the ATK authority.</value>
   </data>
 </root>
