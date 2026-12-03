@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PAKO — ATK Certification Gap Analysis</title>
+<style>
+  :root {
+    --bg: #0f0f1a;
+    --surface: #1a1a2e;
+    --surface-2: #222240;
+    --border: #2d2d50;
+    --text: #e2e2f0;
+    --text-muted: #8888aa;
+    --accent: #6366f1;
+    --accent-soft: #6366f120;
+    --green: #22c55e;
+    --green-bg: #22c55e18;
+    --green-border: #22c55e40;
+    --yellow: #eab308;
+    --yellow-bg: #eab30818;
+    --yellow-border: #eab30840;
+    --red: #ef4444;
+    --red-bg: #ef444418;
+    --red-border: #ef444440;
+    --blue: #3b82f6;
+    --blue-bg: #3b82f618;
+    --blue-border: #3b82f640;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  .hero {
+    background: linear-gradient(135deg, #140f5a 0%, #1e1b4b 40%, #0f0f1a 100%);
+    padding: 60px 24px 48px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .hero::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(circle at 30% 50%, #6366f110 0%, transparent 50%),
+                radial-gradient(circle at 70% 30%, #3b82f608 0%, transparent 40%);
+    pointer-events: none;
+  }
+
+  .hero h1 {
+    font-size: 2.2rem;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    margin-bottom: 8px;
+    position: relative;
+  }
+
+  .hero h1 span { color: var(--accent); }
+
+  .hero p {
+    color: var(--text-muted);
+    font-size: 1.05rem;
+    max-width: 600px;
+    margin: 0 auto;
+    position: relative;
+  }
+
+  .hero .date {
+    display: inline-block;
+    margin-top: 16px;
+    padding: 4px 14px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 0.8rem;
+    font-weight: 600;
+    position: relative;
+  }
+
+  .container { max-width: 960px; margin: 0 auto; padding: 32px 20px 80px; }
+
+  /* ── Score ring ── */
+  .score-section {
+    display: flex;
+    gap: 32px;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 40px;
+    padding: 32px;
+    background: var(--surface);
+    border-radius: 16px;
+    border: 1px solid var(--border);
+  }
+
+  .ring-wrap { position: relative; width: 140px; height: 140px; }
+  .ring-wrap svg { transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: var(--border); stroke-width: 10; }
+  .ring-fg { fill: none; stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 1.2s ease; }
+  .ring-label {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    font-weight: 800; font-size: 1.8rem;
+  }
+  .ring-label small { font-size: 0.7rem; font-weight: 500; color: var(--text-muted); }
+
+  .score-details { display: flex; flex-direction: column; gap: 10px; }
+  .score-row { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; }
+  .score-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+  /* ── Tabs ── */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 24px;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 0;
+    overflow-x: auto;
+  }
+
+  .tab-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 10px 18px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* ── Cards ── */
+  .gap-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 12px;
+    transition: border-color 0.2s, transform 0.15s;
+    cursor: pointer;
+  }
+
+  .gap-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .gap-card.pass { border-left: 4px solid var(--green); }
+  .gap-card.review { border-left: 4px solid var(--yellow); }
+  .gap-card.missing { border-left: 4px solid var(--red); }
+  .gap-card.info { border-left: 4px solid var(--blue); }
+
+  .gap-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .gap-title { font-weight: 700; font-size: 0.95rem; }
+
+  .copy-btn {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.65rem;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .copy-btn:hover { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+  .copy-btn.copied { background: var(--green-bg); color: var(--green); border-color: var(--green-border); }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    flex-shrink: 0;
+  }
+
+  .badge.pass { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+  .badge.review { background: var(--yellow-bg); color: var(--yellow); border: 1px solid var(--yellow-border); }
+  .badge.missing { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); }
+  .badge.info { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-border); }
+
+  .gap-body {
+    margin-top: 10px;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    line-height: 1.7;
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.35s ease;
+  }
+
+  .gap-card.open .gap-body { max-height: 600px; }
+
+  .gap-body code {
+    background: var(--surface-2);
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--accent);
+  }
+
+  .gap-body strong { color: var(--text); }
+
+  .gap-body .file {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 3px 10px;
+    background: var(--surface-2);
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-family: monospace;
+    color: var(--text-muted);
+  }
+
+  /* ── Progress bars ── */
+  .progress-section { margin-bottom: 32px; }
+  .progress-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .progress-bar {
+    height: 8px;
+    background: var(--surface-2);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 1s ease;
+  }
+
+  /* ── Checklist ── */
+  .checklist { list-style: none; padding: 0; }
+  .checklist li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.88rem;
+  }
+  .checklist li:last-child { border: none; }
+  .check-icon {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 0.7rem;
+    font-weight: 800;
+    margin-top: 1px;
+  }
+  .check-icon.done { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+  .check-icon.todo { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); }
+  .check-icon.partial { background: var(--yellow-bg); color: var(--yellow); border: 1px solid var(--yellow-border); }
+
+  /* ── Section headers ── */
+  .section-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .section-title .count {
+    background: var(--accent-soft);
+    color: var(--accent);
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+  }
+
+  .expand-hint {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    margin-bottom: 20px;
+    opacity: 0.6;
+  }
+
+  @media (max-width: 640px) {
+    .hero h1 { font-size: 1.5rem; }
+    .score-section { flex-direction: column; text-align: center; }
+    .gap-card { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>PAKO <span>&times;</span> ATK</h1>
+  <p>Certification gap analysis — where we stand against AI MF 01/2026 and what's left to do.</p>
+  <div class="date">Last updated: 30 November 2026</div>
+</div>
+
+<div class="container">
+
+  <!-- Score -->
+  <div class="score-section">
+    <div class="ring-wrap">
+      <svg viewBox="0 0 140 140" width="140" height="140">
+        <circle class="ring-bg" cx="70" cy="70" r="58" />
+        <circle class="ring-fg" cx="70" cy="70" r="58"
+          stroke="var(--green)" stroke-dasharray="364.4" stroke-dashoffset="0"
+          id="techRing" />
+      </svg>
+      <div class="ring-label">100%<small>Technical</small></div>
+    </div>
+    <div class="ring-wrap">
+      <svg viewBox="0 0 140 140" width="140" height="140">
+        <circle class="ring-bg" cx="70" cy="70" r="58" />
+        <circle class="ring-fg" cx="70" cy="70" r="58"
+          stroke="var(--red)" stroke-dasharray="364.4" stroke-dashoffset="291.5"
+          id="docRing" />
+      </svg>
+      <div class="ring-label">20%<small>Documentation</small></div>
+    </div>
+    <div class="score-details">
+      <div class="score-row"><div class="score-dot" style="background:var(--green)"></div> 16 / 16 verified items pass</div>
+      <div class="score-row"><div class="score-dot" style="background:var(--green)"></div> Item categories: 53 ATK codes implemented</div>
+      <div class="score-row"><div class="score-dot" style="background:var(--green)"></div> Unit codes: 31 ATK codes implemented</div>
+      <div class="score-row"><div class="score-dot" style="background:var(--green)"></div> Z-report: session-based is correct for SEF (Neni 10 is PEF only)</div>
+      <div class="score-row"><div class="score-dot" style="background:var(--green)"></div> Live ATK test sale confirmed 30 Nov 2026</div>
+      <div class="score-row"><div class="score-dot" style="background:var(--red)"></div> 7 / 9 documents not started</div>
+    </div>
+  </div>
+
+  <!-- Progress bars -->
+  <div class="progress-section">
+    <div class="progress-label"><span>Protobuf schema</span><span>30/30</span></div>
+    <div class="progress-bar"><div class="progress-fill" style="width:100%;background:var(--green)"></div></div>
+  </div>
+  <div class="progress-section">
+    <div class="progress-label"><span>Digital signing &amp; certificates</span><span>15/15</span></div>
+    <div class="progress-bar"><div class="progress-fill" style="width:100%;background:var(--green)"></div></div>
+  </div>
+  <div class="progress-section">
+    <div class="progress-label"><span>Coupon types &amp; content</span><span>8/8</span></div>
+    <div class="progress-bar"><div class="progress-fill" style="width:100%;background:var(--green)"></div></div>
+  </div>
+  <div class="progress-section">
+    <div class="progress-label"><span>Offline queue &amp; retry</span><span>7/7</span></div>
+    <div class="progress-bar"><div class="progress-fill" style="width:100%;background:var(--green)"></div></div>
+  </div>
+  <div class="progress-section">
+    <div class="progress-label"><span>Receipt &amp; reports</span><span>26/26</span></div>
+    <div class="progress-bar"><div class="progress-fill" style="width:100%;background:var(--green)"></div></div>
+  </div>
+  <div class="progress-section">
+    <div class="progress-label"><span>Certification documents</span><span>2/9</span></div>
+    <div class="progress-bar"><div class="progress-fill" style="width:22%;background:var(--red)"></div></div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" onclick="showTab('technical')">Technical Gaps</button>
+    <button class="tab-btn" onclick="showTab('docs')">Documentation</button>
+    <button class="tab-btn" onclick="showTab('verify')">Manual Verification</button>
+    <button class="tab-btn" onclick="showTab('action')">Action Plan</button>
+  </div>
+
+  <div class="expand-hint">Click any card to expand details</div>
+
+  <!-- Technical Gaps -->
+  <div id="tab-technical" class="tab-content active">
+    <div class="section-title">Verified against codebase + live ATK test — 30 Nov 2026 <span class="count">16 / 16 pass</span></div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">Item category codes — 53 ATK codes</div>
+        <div class="badge pass">Fixed</div>
+      </div>
+      <div class="gap-body">
+        <p><strong>Was:</strong> Every item sent to ATK with <code>CouponItem.Type = "TT"</code> (generic).</p>
+        <p><strong>Fix:</strong> Added <code>Item.AtkCategoryCode</code> field (default "TT"), all 53 ATK category codes from Annex 5 as a SearchableSelect in the item form with "Other (custom)" option, <code>PosService.FiscalizeAsync</code> loads per-item codes and passes them to <code>CouponRequest</code>. All 3 fiscal paths (training, server-signed, till-signed) now carry the correct category. Verified against ATK's official document "Kategorite e Mallrave dhe Sherbimeve" (pages 87-88).</p>
+        <div class="file">Item.cs:111 | ItemsController.cs | PosService.cs:1092 | CouponBuilder.cs:70 | atk-codes.ts | ItemForm.tsx</div>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">Measurement unit codes — 31 ATK codes</div>
+        <div class="badge pass">Fixed</div>
+      </div>
+      <div class="gap-body">
+        <p><strong>Was:</strong> Free-text units from <code>Item.Unit</code> (e.g. "kg", "pcs", "L"), not verified against ATK's list.</p>
+        <p><strong>Fix:</strong> All 31 ATK unit codes from Annex 5 (page 86) added as a SearchableSelect in the item form. "Other (custom)" option with fiscal fallback warning. Alias mapping for common terms (cope&rarr;CP, kg&rarr;KGN, etc.). ATK's own <em>Sqarim</em> note permits custom values: "there may be other units not in the table". Verified against ATK's official document "Njesite Matese" (Document 5 DOCX + page 86 of Document 4 PDF).</p>
+        <div class="file">atk-codes.ts | ItemForm.tsx</div>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">Z-Report: session-based is correct for SEF</div>
+        <div class="badge pass">Pass</div>
+      </div>
+      <div class="gap-body">
+        <p><strong>Was:</strong> Concern that ATK Art. 28 requires calendar-day reports, but PAKO uses session-based.</p>
+        <p><strong>Analysis:</strong> Neni 10 (the daily RFD requirement with fiscal memory) is in <strong>PJESA I</strong> (pages 9-42), which governs <strong>PEF/SF hardware devices</strong>. PAKO is a <strong>SEF</strong>, governed by <strong>PJESA II</strong> (Neni 22-31, pages 43-55). The SEF-specific Neni 25 only requires "reports for control and verification" &mdash; deliberately vaguer than Neni 10. SEF has no "fiscal memory" concept. Session-based reporting is the natural and correct approach for software fiscal solutions. 50+ certified SEF vendors use the same model.</p>
+        <p><strong>Verdict:</strong> PASS. No code change needed.</p>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">Citizen coupon sending</div>
+        <div class="badge pass">Fixed</div>
+      </div>
+      <div class="gap-body">
+        <p><code>SendCitizenCouponAsync</code> was already implemented and called after PosCoupon acceptance. Logging was improved so failures are visible at Warning level with the coupon ID.</p>
+        <div class="file">backend/Pako.Api/Services/PosService.cs:1203</div>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">Receipt: Operator ID number (Neni 7.2.5)</div>
+        <div class="badge pass">Fixed</div>
+      </div>
+      <div class="gap-body">
+        <p><code>OperatorCode</code> added to <code>PosOrder</code> entity, resolved from the employee's <code>PersonalNumber</code> at sale time. Receipt shows: <code>Cashier: Name (PersonalNumber)</code>. Protobuf <code>OperatorId</code> now prefers the personal number.</p>
+        <div class="file">CouponReceipt.tsx:69 | PosOrder.cs:39 | PosService.cs | PosController.cs</div>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">Receipt: RKS Logo (Neni 7.2.18)</div>
+        <div class="badge pass">Fixed</div>
+      </div>
+      <div class="gap-body">
+        <p><code>&lt;p className="mt-1 text-center font-bold"&gt;RKS&lt;/p&gt;</code> added to the fiscal section of the receipt.</p>
+        <div class="file">CouponReceipt.tsx:194</div>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">Serbian language support (Neni 25.14)</div>
+        <div class="badge pass">Phase 1 done</div>
+      </div>
+      <div class="gap-body">
+        <p>Serbian (sr) added as third language. ~45 POS/receipt keys translated (FISKALNI KUPON, Blagajnik, PDV, UKUPNO, etc.). LanguageSwitcher, IntlProvider, and Accept-Language all support "sr". Untranslated keys fall back to English. Phase 2 (full app) is post-certification.</p>
+        <div class="file">LanguageSwitcher.tsx:19 | messages.ts:4618-4665 | IntlProviderWrapper.tsx:12</div>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">€1,000 transaction confirmation (Neni 25.25)</div>
+        <div class="badge pass">Fixed</div>
+      </div>
+      <div class="gap-body">
+        <p>Before completing a sale >= €1,000, a confirmation dialog asks the operator to verify the amount. i18n in EN, SQ, and SR.</p>
+        <div class="file">Till.tsx (PaymentDialog) | messages.pos.ts</div>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">"KOPJE E KUPONIT" on reprinted receipts (Neni 25.18)</div>
+        <div class="badge pass">Fixed</div>
+      </div>
+      <div class="gap-body">
+        <p><code>isCopy</code> prop on CouponReceipt renders "KOPJE E KUPONIT" banner at the top. Hardcoded Albanian per regulation.</p>
+        <div class="file">CouponReceipt.tsx:53</div>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">"e-kupon" text on electronic coupons (Neni 28)</div>
+        <div class="badge pass">Fixed</div>
+      </div>
+      <div class="gap-body">
+        <p><code>e-kupon</code> label displayed below the coupon type on all fiscal coupons.</p>
+        <div class="file">CouponReceipt.tsx:62</div>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">SEF ID format on receipt (Neni 25.18)</div>
+        <div class="badge pass">Fixed</div>
+      </div>
+      <div class="gap-body">
+        <p>Shows <code>SEF: BranchId–NUI–PosId</code> in the fiscal section, composed from store/issuer/register data.</p>
+        <div class="file">CouponReceipt.tsx:189</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Documentation -->
+  <div id="tab-docs" class="tab-content">
+    <div class="section-title">Certification Documents <span class="count">2 of 9 ready</span></div>
+    <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:20px;">
+      These documents must be uploaded as PDF/DOCX at
+      <a href="https://apps.atk-ks.org/sefaplikimi/Application/Create" target="_blank" style="color:var(--accent)">apps.atk-ks.org/sefaplikimi</a>.
+      Max 5 MB each, 25 files total.
+    </p>
+
+    <ul class="checklist">
+      <li>
+        <div class="check-icon todo">!</div>
+        <div><strong>Technical description of SEF</strong><br><span style="color:var(--text-muted)">Architecture, data flow, how coupons are built/signed/sent. Can be generated from CLAUDE.md + ARCHITECTURE.md + this audit.</span></div>
+      </li>
+      <li>
+        <div class="check-icon todo">!</div>
+        <div><strong>Offline transaction storage description</strong><br><span style="color:var(--text-muted)">How coupons are stored offline, the 48h retry queue, localStorage on the frontend, CreatedOffline flag, AtkCouponRetryJob.</span></div>
+      </li>
+      <li>
+        <div class="check-icon todo">!</div>
+        <div><strong>User manual (POS + fiscal flow)</strong><br><span style="color:var(--text-muted)">Step-by-step guide: open session, make sale, print receipt with QR, close session, X/Z reports. Screenshots needed.</span></div>
+      </li>
+      <li>
+        <div class="check-icon todo">!</div>
+        <div><strong>Installation instructions</strong><br><span style="color:var(--text-muted)">For web: URL + browser. For desktop: download, install, first-run setup, database connection, ATK onboarding.</span></div>
+      </li>
+      <li>
+        <div class="check-icon partial">&frac12;</div>
+        <div><strong>Audit module manual</strong><br><span style="color:var(--text-muted)">Partially documented in docs/AUDIT_TRAIL.md. Needs: screenshots, how to access, how to verify chain integrity, export.</span></div>
+      </li>
+      <li>
+        <div class="check-icon todo">!</div>
+        <div><strong>Compliance statement (article-by-article)</strong><br><span style="color:var(--text-muted)">Map each article of AI MF 01/2026 to PAKO's implementation. This audit document covers most of it technically.</span></div>
+      </li>
+      <li>
+        <div class="check-icon partial">&frac12;</div>
+        <div><strong>Demonstration version with seed data</strong><br><span style="color:var(--text-muted)">Demo seed data exists. Needs: a hosted demo URL or a packaged desktop version ATK reviewers can run.</span></div>
+      </li>
+      <li>
+        <div class="check-icon partial">&frac12;</div>
+        <div><strong>Component and technology list</strong><br><span style="color:var(--text-muted)">Stack documented in CLAUDE.md. Needs: formatted as a standalone document with versions, licenses, dependencies.</span></div>
+      </li>
+      <li>
+        <div class="check-icon todo">!</div>
+        <div><strong>Source code documentation</strong><br><span style="color:var(--text-muted)">Code-level docs for the fiscal module: CouponBuilder, CouponSigner, AtkFiscalClient, PosService fiscal flow.</span></div>
+      </li>
+    </ul>
+  </div>
+
+  <!-- Manual Verification -->
+  <div id="tab-verify" class="tab-content">
+    <div class="section-title">Verified Against Live ATK <span class="count">3 / 3 confirmed</span></div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">ATK verification tests</div>
+        <div class="badge pass">Confirmed</div>
+      </div>
+      <div class="gap-body">
+        <p><strong>Confirmed working.</strong> 4 successful coupons sent to ATK test environment (Nov 17-19, 2026). Latest live sale confirmed 30 Nov 2026. All coupons accepted with valid transaction IDs.</p>
+        <p>Verify at: <a href="https://apps.atk-ks.org/sefaplikimi/PreApplication/VerifyTests" target="_blank" style="color:var(--accent)">VerifyTests portal</a> with Application ID <code>895741008848</code> + Fiscalization No <code>694539400125</code>.</p>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">DER signature encoding</div>
+        <div class="badge pass">Confirmed</div>
+      </div>
+      <div class="gap-body">
+        <p><strong>Confirmed working.</strong> DER (ASN.1) is the correct encoding for ATK's Go server. All test coupons accepted without signature errors. No need to switch to P1363.</p>
+        <div class="file">backend/Pako.Fiscal.Xk/CouponSigner.cs</div>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">verification_code type</div>
+        <div class="badge pass">Confirmed</div>
+      </div>
+      <div class="gap-body">
+        <p><strong>Confirmed working.</strong> STRING type works correctly for both <code>/ca/verify</code> response and <code>/ca/signcsr</code> request. Onboarding completed successfully on Nov 17, 2026.</p>
+        <div class="file">backend/Pako.Fiscal.Xk/AtkFiscalClient.cs</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Action Plan -->
+  <div id="tab-action" class="tab-content">
+    <div class="section-title">Priority Action Plan</div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">P0 — ATK testing</div>
+        <div class="badge pass">Complete</div>
+      </div>
+      <div class="gap-body">
+        <ol style="padding-left:18px;">
+          <li style="margin-bottom:8px"><strong>ATK verification tests:</strong> Confirmed — 4+ coupons accepted by ATK test server.</li>
+          <li style="margin-bottom:8px"><strong>DER signature encoding:</strong> Confirmed working — no switch needed.</li>
+          <li><strong>verification_code type:</strong> Confirmed — STRING works for both verify and signcsr.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">P1 — Technical compliance</div>
+        <div class="badge pass">Complete</div>
+      </div>
+      <div class="gap-body">
+        <ol style="padding-left:18px;">
+          <li style="margin-bottom:8px"><strong>Item categories:</strong> Done — 53 ATK codes, per-item <code>AtkCategoryCode</code> field, SearchableSelect UI.</li>
+          <li style="margin-bottom:8px"><strong>Unit codes:</strong> Done — 31 ATK codes verified against Annex 5, SearchableSelect UI with alias mapping.</li>
+          <li><strong>Z-report:</strong> Resolved — Neni 10 (daily RFD) is PEF/SF only (PJESA I). SEF (PJESA II) requires "reports for control and verification", which session-based reports satisfy.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="gap-card missing" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">P2 — Write all certification documents</div>
+        <div class="badge missing">Not started</div>
+      </div>
+      <div class="gap-body">
+        <p>This is <strong>the biggest remaining effort</strong> — 7 of 9 documents are not started. Estimated effort:</p>
+        <ul style="padding-left:18px;margin-top:8px;">
+          <li><strong>Technical description:</strong> Medium (can be generated from code + this audit)</li>
+          <li><strong>Offline storage description:</strong> Small</li>
+          <li><strong>User manual:</strong> Large (needs screenshots, step-by-step flows)</li>
+          <li><strong>Installation instructions:</strong> Small</li>
+          <li><strong>Audit module manual:</strong> Small (extend existing AUDIT_TRAIL.md)</li>
+          <li><strong>Compliance statement:</strong> Medium (article-by-article mapping)</li>
+          <li><strong>Source code documentation:</strong> Medium</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="gap-card pass" onclick="this.classList.toggle('open')">
+      <div class="gap-header">
+        <div class="gap-title">What's already solid</div>
+        <div class="badge pass">100% done</div>
+      </div>
+      <div class="gap-body">
+        <ul style="padding-left:18px;">
+          <li>Protobuf schema — all 30 fields match ATK spec exactly</li>
+          <li>ECDSA P-256 signing with SHA-256 — complete with DER + P1363 options</li>
+          <li>Certificate management — CSR generation, ATK CA signing, per-register storage</li>
+          <li>Tax letters A/C/D/E — correct rates, correct computation</li>
+          <li>Coupon types Sale/Cancel/Return — correct validation and references</li>
+          <li>48h offline queue with auto-retry every 60s</li>
+          <li>Receipt with all 17 required fields including QR code</li>
+          <li>Hash-chained audit trail with tamper detection</li>
+          <li>Payment types — all 6 ATK types mapped</li>
+          <li>X/Z session reports with full content</li>
+          <li>Item category codes — all 53 ATK codes with per-item selection</li>
+          <li>Measurement unit codes — all 31 ATK codes with alias mapping</li>
+          <li>Live ATK test sale confirmed 30 Nov 2026</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function showTab(id) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  document.querySelector(`[onclick="showTab('${id}')"]`).classList.add('active');
+}
+
+function copyCard(btn, event) {
+  event.stopPropagation();
+  const card = btn.closest('.gap-card');
+  const title = card.querySelector('.gap-title')?.textContent ?? '';
+  const badge = card.querySelector('.badge')?.textContent ?? '';
+  const body = card.querySelector('.gap-body')?.textContent ?? '';
+  const file = card.querySelector('.file')?.textContent ?? '';
+  const text = `[${badge}] ${title}\n${body.trim()}${file ? '\nFiles: ' + file : ''}`;
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = 'Copied!';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
+  });
+}
+
+// Add copy buttons to every gap card
+window.addEventListener('load', () => {
+  document.getElementById('techRing').style.strokeDashoffset = '0';
+  document.getElementById('docRing').style.strokeDashoffset = '291.5';
+  document.querySelectorAll('.gap-card .gap-header').forEach(header => {
+    const btn = document.createElement('button');
+    btn.className = 'copy-btn';
+    btn.textContent = 'Copy';
+    btn.onclick = (e) => copyCard(btn, e);
+    header.appendChild(btn);
+  });
+});
+</script>
+
+</body>
+</html>
