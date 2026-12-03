@@ -83,6 +83,8 @@ export const companyTypesEn: Record<string, string> = {
   "company.featureOff.back": "Back to the dashboard",
   "company.moduleOff.title": "This area isn't available",
   "company.moduleOff.description": "This area is switched off for the company or isn't part of your role. Ask a company administrator if you need it.",
+  "company.moduleReadOnly.title": "Read-only access",
+  "company.moduleReadOnly.description": "Your role can view this area but not create or change anything in it. Ask a company administrator if you need to.",
 
   // Platform administration
   "platform.col.businessType": "Business type",
@@ -165,6 +167,8 @@ export const companyTypesSq: Record<string, string> = {
   "company.featureOff.back": "Kthehu te paneli",
   "company.moduleOff.title": "Kjo zonë nuk është e disponueshme",
   "company.moduleOff.description": "Kjo zonë është e çaktivizuar për kompaninë ose nuk është pjesë e rolit tuaj. Pyesni administratorin e kompanisë nëse ju duhet.",
+  "company.moduleReadOnly.title": "Qasje vetëm për lexim",
+  "company.moduleReadOnly.description": "Roli juaj mund ta shohë këtë zonë, por nuk mund të krijojë apo ndryshojë asgjë në të. Pyesni administratorin e kompanisë nëse ju duhet.",
 
   // Platform administration
   "platform.col.businessType": "Lloji i biznesit",

@@ -1,3 +1,4 @@
+using Pako.Domain.Shared;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
@@ -105,7 +106,7 @@ public class DashboardController : ControllerBase
         [FromQuery] DateOnly? compareTo = null,
         [FromQuery] string? granularity = null)
     {
-        if (from > to || to.DayNumber - from.DayNumber > 3660
+        if (!DateRules.IsValid(from) || !DateRules.IsValid(to) || from > to || to.DayNumber - from.DayNumber > 3660
             || (compareFrom is { } cf && compareTo is { } ct && (cf > ct || ct.DayNumber - cf.DayNumber > 3660)))
         {
             return BadRequest(_localizer["DashboardInvalidPeriod"].Value);
@@ -125,7 +126,7 @@ public class DashboardController : ControllerBase
         [FromQuery] DateOnly? compareTo = null,
         [FromQuery] string? granularity = null)
     {
-        if (from > to || to.DayNumber - from.DayNumber > 3660
+        if (!DateRules.IsValid(from) || !DateRules.IsValid(to) || from > to || to.DayNumber - from.DayNumber > 3660
             || (compareFrom is { } cf && compareTo is { } ct && (cf > ct || ct.DayNumber - cf.DayNumber > 3660)))
         {
             return BadRequest(new { error = _localizer["DashboardInvalidPeriod"].Value });

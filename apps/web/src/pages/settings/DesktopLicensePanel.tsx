@@ -3,6 +3,7 @@ import { useIntl } from "react-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CopyButton } from "@/pages/desktop/CopyButton";
 import { daysUntil, useDesktopLicense } from "@/pages/desktop/useDesktopLicense";
+import { formatDate } from "@/lib/format";
 
 export function DesktopLicensePanel() {
   const intl = useIntl();
@@ -11,7 +12,7 @@ export function DesktopLicensePanel() {
   const expires =
     daysUntil(data.expiresAt) === null
       ? intl.formatMessage({ id: "desktop.license.noExpiry" })
-      : intl.formatDate(data.expiresAt!, { dateStyle: "medium", timeZone: "UTC" });
+      : formatDate(data.expiresAt!, { timeZone: "UTC" });
 
   return (
     <Card>

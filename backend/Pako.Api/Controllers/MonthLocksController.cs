@@ -198,6 +198,8 @@ public class MonthLocksController : ControllerBase
         if (year.HasValue)
             query = query.Where(e => e.Year == year.Value);
 
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 200);
         var total = await query.CountAsync();
 
         var events = await query

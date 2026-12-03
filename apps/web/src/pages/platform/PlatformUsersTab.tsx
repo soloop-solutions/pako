@@ -10,6 +10,7 @@ import { useDataGridUrlState } from "@/components/data-grid/useDataGridUrlState"
 import { FormDialog } from "@/components/shared/FormDialog";
 import { Badge } from "@/components/ui/badge";
 import { UserAccessForm } from "@/pages/platform/UserAccessForm";
+import { formatDate, formatNumber } from "@/lib/format";
 
 const GRID_ID = "platform-users";
 
@@ -26,7 +27,7 @@ export function PlatformUsersTab() {
     queryFn: () => apiClient.listPlatformUsers(grid.globalFilter || undefined, grid.page, grid.pageSize),
     placeholderData: keepPreviousData,
   });
-  const date = (v: string | undefined) => (v ? intl.formatDate(new Date(v), { dateStyle: "medium" }) : "—");
+  const date = (v: string | undefined) => (v ? formatDate(new Date(v)) : "—");
 
   const rows = query.data?.items ?? [];
 
@@ -60,8 +61,8 @@ export function PlatformUsersTab() {
         meta: { numeric: true },
         cell: ({ row }) => {
           const { companiesCreated, companyLimit, isPlatformAdmin } = row.original;
-          const used = intl.formatNumber(companiesCreated);
-          return companyLimit == null || isPlatformAdmin ? t("platform.ofUnlimited", { used }) : t("platform.ofLimit", { used, limit: intl.formatNumber(companyLimit) });
+          const used = formatNumber(companiesCreated);
+          return companyLimit == null || isPlatformAdmin ? t("platform.ofUnlimited", { used }) : t("platform.ofLimit", { used, limit: formatNumber(companyLimit) });
         },
       },
       { accessorKey: "companyAccessCount", header: t("platform.col.access"), meta: { numeric: true } },

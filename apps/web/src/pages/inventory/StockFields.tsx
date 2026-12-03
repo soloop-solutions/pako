@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { useWarehouses } from "@/hooks/useStock";
 import { cn } from "@/lib/utils";
+import { formatNumber } from "@/lib/format";
 
 // The warehouse a document's stock-tracked lines move in or out of. Hidden while the company has
 // only one warehouse (that one is used); "" = the company's default warehouse.
@@ -33,9 +34,9 @@ export function LineUnitSelect({ item, value, onChange, className = "h-7 text-xs
   const intl = useIntl();
   if (!item || (!item.purchaseUnit && !item.salesUnit)) return null;
   const options = [{ value: "", label: item.unit }];
-  if (item.purchaseUnit) options.push({ value: item.purchaseUnit, label: `${item.purchaseUnit} (${intl.formatNumber(item.purchaseUnitFactor ?? 1)})` });
+  if (item.purchaseUnit) options.push({ value: item.purchaseUnit, label: `${item.purchaseUnit} (${formatNumber(item.purchaseUnitFactor ?? 1)})` });
   if (item.salesUnit && item.salesUnit !== item.purchaseUnit) {
-    options.push({ value: item.salesUnit, label: `${item.salesUnit} (${intl.formatNumber(item.salesUnitFactor ?? 1)})` });
+    options.push({ value: item.salesUnit, label: `${item.salesUnit} (${formatNumber(item.salesUnitFactor ?? 1)})` });
   }
   return (
     <Select className={cn("w-full", className)} value={value} onValueChange={onChange} aria-label={intl.formatMessage({ id: "items.lineUnit" })} options={options} />
@@ -50,7 +51,7 @@ export function OnHandHint({ onHand, requested, warnWhenShort, className }: { on
   const short = warnWhenShort && requested > onHand;
   return (
     <span className={cn("text-[11px] tnum", className, short ? "font-semibold text-destructive" : "text-muted-foreground")} role={short ? "alert" : undefined}>
-      {intl.formatMessage({ id: short ? "stock.onHand.short" : "stock.onHand" }, { qty: intl.formatNumber(onHand) })}
+      {intl.formatMessage({ id: short ? "stock.onHand.short" : "stock.onHand" }, { qty: formatNumber(onHand) })}
     </span>
   );
 }

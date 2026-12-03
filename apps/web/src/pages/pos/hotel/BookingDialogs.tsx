@@ -20,6 +20,7 @@ import { ConfirmDialog, DepositCardNote, ErrorAlert, Field, FolioView } from "@/
 import {
   BOOKING_BADGE, addDays, hotelBookingKey, hotelCalendarKey, isIsoDate, isoDate, money, roomTypesKey, tabKey, tabTillUrl, useTabTill,
 } from "@/pages/pos/hotel/hotel-utils";
+import { formatDate } from "@/lib/format";
 
 const NO_ROOM = "none";
 
@@ -322,7 +323,7 @@ export function BookingDetailsDialog({ bookingId, onClose }: { bookingId: string
               <BedDouble className="size-4" /> {booking.roomTypeName} · {booking.roomNumber ?? t("hotel.booking.room.none")}
             </span>
             <span className="tabular-nums">
-              {intl.formatDate(booking.arrival)} → {intl.formatDate(booking.departure)} · {t("hotel.booking.nights", { count: booking.nights })}
+              {formatDate(booking.arrival)} → {formatDate(booking.departure)} · {t("hotel.booking.nights", { count: booking.nights })}
             </span>
             <span>{t("hotel.booking.party", { adults: booking.adults, children: booking.children })}</span>
           </div>
@@ -332,7 +333,7 @@ export function BookingDetailsDialog({ bookingId, onClose }: { bookingId: string
             {booking.phone && <span>{booking.phone}</span>}
             {booking.email && <span>{booking.email}</span>}
             {company && <span>{t("hotel.booking.company")}: {company.name}</span>}
-            {booking.postedThrough && <span>{t("hotel.booking.postedThrough", { date: intl.formatDate(booking.postedThrough) })}</span>}
+            {booking.postedThrough && <span>{t("hotel.booking.postedThrough", { date: formatDate(booking.postedThrough) })}</span>}
           </div>
           {booking.notes && <p className="whitespace-pre-line text-sm">{booking.notes}</p>}
           <ErrorAlert message={error} />
@@ -355,7 +356,7 @@ export function BookingDetailsDialog({ bookingId, onClose }: { bookingId: string
                     <span className="font-medium">{g.fullName}</span>
                     {g.nationality && <span>{g.nationality}</span>}
                     {g.documentNumber && <span className="text-muted-foreground">{g.documentType ? `${g.documentType} ` : ""}{g.documentNumber}</span>}
-                    {g.birthDate && <span className="text-muted-foreground">{intl.formatDate(g.birthDate)}</span>}
+                    {g.birthDate && <span className="text-muted-foreground">{formatDate(g.birthDate)}</span>}
                   </li>
                 ))}
               </ul>

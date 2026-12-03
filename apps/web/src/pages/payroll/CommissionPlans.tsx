@@ -18,6 +18,7 @@ import { useCompany } from "@/context/CompanyContext";
 import { useMyAccess } from "@/hooks/useMyAccess";
 import { formatAmount } from "@/lib/payroll-enums";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatNumber } from "@/lib/format";
 
 // Mirrors CommissionBasis (numeric on the wire).
 // PosServicesNet (POS P4): the net of services the employee performed at the till.
@@ -92,7 +93,7 @@ export function CommissionPlans() {
         accessorKey: "rate",
         header: intl.formatMessage({ id: "commission.plan.rate" }),
         meta: { numeric: true },
-        cell: ({ getValue }) => `${intl.formatNumber((getValue() as number) * 100, { maximumFractionDigits: 4 })}%`,
+        cell: ({ getValue }) => `${formatNumber((getValue() as number) * 100, { maxFractionDigits: 4 })}%`,
       },
       {
         accessorKey: "minThreshold",

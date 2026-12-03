@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { ExportButton } from "@/pages/reports/shared";
 import { useReportExport } from "@/pages/reports/useReportExport";
 import { TabButton } from "@/components/ui/tabs";
+import { formatDate, formatNumber, formatRate } from "@/lib/format";
 
 const TABS = ["valuation", "margin", "grni", "lots"] as const;
 
@@ -83,8 +84,8 @@ function ValuationTab() {
     () => [
       { accessorKey: "itemCode", header: t("stock.col.code"), meta: { numeric: true } },
       { accessorKey: "itemName", header: t("stock.col.item") },
-      { accessorKey: "quantity", header: t("stock.col.quantity"), meta: { numeric: true }, cell: ({ row }) => `${intl.formatNumber(row.original.quantity)} ${row.original.unit}` },
-      { accessorKey: "averageCost", header: t("stock.col.averageCost"), meta: { numeric: true }, cell: ({ getValue }) => intl.formatNumber(getValue() as number, { maximumFractionDigits: 4 }) },
+      { accessorKey: "quantity", header: t("stock.col.quantity"), meta: { numeric: true }, cell: ({ row }) => `${formatNumber(row.original.quantity)} ${row.original.unit}` },
+      { accessorKey: "averageCost", header: t("stock.col.averageCost"), meta: { numeric: true }, cell: ({ getValue }) => formatNumber(getValue() as number, { maxFractionDigits: 4 }) },
       { accessorKey: "value", header: t("stock.col.value"), meta: { numeric: true }, cell: ({ getValue }) => formatAmount(getValue() as number) },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -181,13 +182,13 @@ function MarginTab() {
     placeholderData: keepPreviousData,
   });
   const data = query.data;
-  const percent = (v: number | undefined) => (v == null ? "—" : intl.formatNumber(v / 100, { style: "percent", maximumFractionDigits: 1 }));
+  const percent = (v: number | undefined) => (v == null ? "—" : formatRate(v / 100, 1));
 
   const columns = useMemo<ColumnDef<MarginRowResponse>[]>(
     () => [
       { accessorKey: "label", header: t(`stock.report.groupBy.${groupBy}`) },
       ...(groupBy === "item"
-        ? [{ accessorKey: "quantity", header: t("stock.col.quantity"), meta: { numeric: true }, cell: ({ getValue }) => intl.formatNumber(getValue() as number) } as ColumnDef<MarginRowResponse>]
+        ? [{ accessorKey: "quantity", header: t("stock.col.quantity"), meta: { numeric: true }, cell: ({ getValue }) => formatNumber(getValue() as number) } as ColumnDef<MarginRowResponse>]
         : []),
       { accessorKey: "netSales", header: t("stock.report.netSales"), meta: { numeric: true }, cell: ({ getValue }) => formatAmount(getValue() as number) },
       { accessorKey: "cost", header: t("stock.report.cost"), meta: { numeric: true }, cell: ({ getValue }) => formatAmount(getValue() as number) },
@@ -268,13 +269,13 @@ function GrniTab() {
   const data = query.data;
   const columns = useMemo<ColumnDef<GrniRowResponse>[]>(
     () => [
-      { accessorKey: "date", header: t("stock.card.date"), cell: ({ getValue }) => intl.formatDate(new Date(`${getValue() as string}T00:00`), { dateStyle: "medium" }) },
+      { accessorKey: "date", header: t("stock.card.date"), cell: ({ getValue }) => formatDate(new Date(`${getValue() as string}T00:00`)) },
       { accessorKey: "receiptNumber", header: t("stock.doc.number") },
       { accessorKey: "partnerName", header: t("po.col.vendor") },
       { accessorKey: "itemName", header: t("stock.col.item"), cell: ({ row }) => `${row.original.itemCode} ${row.original.itemName}` },
-      { accessorKey: "received", header: t("stock.grni.received"), meta: { numeric: true }, cell: ({ getValue }) => intl.formatNumber(getValue() as number) },
-      { accessorKey: "billed", header: t("po.col.billed"), meta: { numeric: true }, cell: ({ getValue }) => intl.formatNumber(getValue() as number) },
-      { accessorKey: "open", header: t("stock.grni.open"), meta: { numeric: true }, cell: ({ getValue }) => intl.formatNumber(getValue() as number) },
+      { accessorKey: "received", header: t("stock.grni.received"), meta: { numeric: true }, cell: ({ getValue }) => formatNumber(getValue() as number) },
+      { accessorKey: "billed", header: t("po.col.billed"), meta: { numeric: true }, cell: ({ getValue }) => formatNumber(getValue() as number) },
+      { accessorKey: "open", header: t("stock.grni.open"), meta: { numeric: true }, cell: ({ getValue }) => formatNumber(getValue() as number) },
       { accessorKey: "openValue", header: t("stock.grni.openValue"), meta: { numeric: true }, cell: ({ getValue }) => formatAmount(getValue() as number) },
       { accessorKey: "ageDays", header: t("stock.grni.age"), meta: { numeric: true } },
     ],
@@ -339,7 +340,7 @@ function LotsTab() {
         header: t("stock.lot.expiry"),
         cell: ({ row }) => {
           const d = row.original.daysToExpiry;
-          const date = row.original.expiryDate ? intl.formatDate(new Date(`${row.original.expiryDate}T00:00`), { dateStyle: "medium" }) : "—";
+          const date = row.original.expiryDate ? formatDate(new Date(`${row.original.expiryDate}T00:00`)) : "—";
           return <span className={cn(d != null && d < 0 && "font-semibold text-destructive", d != null && d >= 0 && d <= 30 && "text-warning-foreground")}>{date}</span>;
         },
       },
@@ -347,7 +348,7 @@ function LotsTab() {
       { accessorKey: "lotNumber", header: t("stock.lot.number") },
       { accessorKey: "itemName", header: t("stock.col.item"), cell: ({ row }) => `${row.original.itemCode} ${row.original.itemName}` },
       { accessorKey: "warehouseName", header: t("stock.warehouse") },
-      { accessorKey: "quantity", header: t("stock.col.quantity"), meta: { numeric: true }, cell: ({ row }) => `${intl.formatNumber(row.original.quantity)} ${row.original.unit}` },
+      { accessorKey: "quantity", header: t("stock.col.quantity"), meta: { numeric: true }, cell: ({ row }) => `${formatNumber(row.original.quantity)} ${row.original.unit}` },
       { accessorKey: "value", header: t("stock.col.value"), meta: { numeric: true }, cell: ({ getValue }) => formatAmount(getValue() as number) },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps

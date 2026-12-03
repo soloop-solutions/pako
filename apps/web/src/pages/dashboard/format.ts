@@ -1,8 +1,9 @@
-import { useIntl, type IntlShape } from "react-intl";
+import type { IntlShape } from "react-intl";
 
 import { formatMoney } from "@/lib/amount";
 import type { Format } from "@/pages/dashboard/charts";
 import { parseIso } from "@/pages/dashboard/period";
+import { formatCompact, formatDateRange, formatInteger, formatPercent } from "@/lib/format";
 
 // Display formatting for the dashboard. Numbers render exactly as the API sent them.
 
@@ -14,23 +15,22 @@ export interface Formatters {
 }
 
 export function useFormatters(): Formatters {
-  const intl = useIntl();
   return {
     money: (v) => formatMoney(v),
-    compact: (v) => intl.formatNumber(v, { notation: "compact", maximumFractionDigits: 1 }),
-    count: (v) => intl.formatNumber(v, { maximumFractionDigits: 0 }),
-    percent: (v) => `${intl.formatNumber(v, { maximumFractionDigits: 1 })}%`,
+    compact: (v) => formatCompact(v),
+    count: (v) => formatInteger(v),
+    percent: (v) => formatPercent(v, 1),
   };
 }
 
-// A bucket's axis label: "12 Oct" for days and weeks, "Oct 26" for months, "Q3 26" for quarters.
-export function bucketLabel(intl: IntlShape, start: string, granularity: string): string {
+export function bucketLabel(_intl: IntlShape, start: string, granularity: string): string {
   const date = parseIso(start) ?? new Date(start);
   const y = date.getFullYear();
   const m = date.getMonth() + 1;
-  if (granularity === "month") return intl.formatDate(date, { month: "short", year: "2-digit" });
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (granularity === "month") return `${pad(m)}.${y}`;
   if (granularity === "quarter") return `Q${Math.floor((m - 1) / 3) + 1} ${String(y).slice(2)}`;
-  return intl.formatDate(date, { day: "numeric", month: "short" });
+  return `${pad(date.getDate())}.${pad(m)}`;
 }
 
 export function rangeLabel(intl: IntlShape, from: string, to: string): string {
@@ -47,5 +47,5 @@ export function rangeLabel(intl: IntlShape, from: string, to: string): string {
       return `Q${a.getMonth() / 3 + 1} ${a.getFullYear()}`;
     }
   }
-  return intl.formatDateTimeRange(a, b, { day: "numeric", month: "short", year: "numeric" });
+  return formatDateRange(a, b);
 }

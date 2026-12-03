@@ -2,6 +2,7 @@ import type { IntlShape } from "react-intl";
 
 import { accountPath, entityPath, itemPath, partnerPath } from "@/lib/entityLinks";
 import { formatDisplayDate } from "@/lib/dates";
+import { formatMoney } from "@/lib/format";
 
 export const AUDIT_ENTITY_TYPES = [
   "Company",
@@ -89,7 +90,7 @@ export function formatAuditValue(intl: IntlShape, field: string, value: string |
   if (ISO_DATE_TIME.test(value)) return formatAuditDateTime(value);
   if (ISO_DATE.test(value)) return formatDisplayDate(value);
   if (NUMBER.test(value) && MONEY_FIELD.test(field)) {
-    return intl.formatNumber(Number(value), { style: "currency", currency: "EUR" });
+    return `${formatMoney(Number(value))} €`;
   }
   return value;
 }

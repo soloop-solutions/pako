@@ -1,3 +1,4 @@
+using Pako.Domain.Shared;
 using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -61,7 +62,7 @@ public class InvoicesController : ControllerBase
     public async Task<ActionResult<List<InvoiceResponse>>> List(Guid companyId)
     {
         var invoices = await _db.Invoices.AsNoTracking().VisibleTo(_access)
-            .Include(i => i.Lines)
+            .Include(i => i.Lines.OrderBy(l => l.Id))
             .Where(i => i.CompanyId == companyId)
             .OrderByDescending(i => i.IssueDate)
             .ToListAsync();
@@ -243,7 +244,7 @@ public class InvoicesController : ControllerBase
         Guid? partnerId, DateOnly? issuedFrom, DateOnly? issuedTo, string? paymentStatus, Guid? warehouseId = null, Guid? createdById = null)
     {
         var query = _db.Invoices.AsNoTracking().VisibleTo(_access)
-            .Include(i => i.Lines)
+            .Include(i => i.Lines.OrderBy(l => l.Id))
             .Where(i => i.CompanyId == companyId);
 
         if (!string.IsNullOrWhiteSpace(state))
@@ -305,8 +306,8 @@ public class InvoicesController : ControllerBase
             "duedate" => descending ? query.OrderByDescending(i => i.DueDate) : query.OrderBy(i => i.DueDate),
             "state" => descending ? query.OrderByDescending(i => i.State) : query.OrderBy(i => i.State),
             "customer" => descending
-                ? query.OrderByDescending(i => _db.Partners.Where(p => p.Id == i.PartnerId).Select(p => p.Name).FirstOrDefault())
-                : query.OrderBy(i => _db.Partners.Where(p => p.Id == i.PartnerId).Select(p => p.Name).FirstOrDefault()),
+                ? query.OrderByDescending(i => EF.Functions.Collate(_db.Partners.Where(p => p.Id == i.PartnerId).Select(p => p.Name).FirstOrDefault()!, "sq-x-icu"))
+                : query.OrderBy(i => EF.Functions.Collate(_db.Partners.Where(p => p.Id == i.PartnerId).Select(p => p.Name).FirstOrDefault()!, "sq-x-icu")),
             "issuedate" => descending ? query.OrderByDescending(i => i.IssueDate) : query.OrderBy(i => i.IssueDate),
             _ => query.OrderByDescending(i => i.IssueDate).ThenByDescending(i => i.CreatedAt)
         }).ThenBy(i => i.Id);
@@ -318,7 +319,7 @@ public class InvoicesController : ControllerBase
     public async Task<ActionResult<InvoiceResponse>> Get(Guid companyId, Guid id)
     {
         var invoice = await _db.Invoices.AsNoTracking().VisibleTo(_access)
-            .Include(i => i.Lines)
+            .Include(i => i.Lines.OrderBy(l => l.Id))
             .FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == companyId);
 
         if (invoice is null)
@@ -440,6 +441,7 @@ public class InvoicesController : ControllerBase
 
         var lines = new List<InvoiceLine>();
         var total = 0m;
+        var lineClock = DateTimeOffset.UtcNow;
         foreach (var line in requestLines)
         {
             var item = line.ItemId is { } itemId && itemsById.TryGetValue(itemId, out var foundItem) ? foundItem : null;
@@ -447,6 +449,11 @@ public class InvoicesController : ControllerBase
             if (line.Quantity <= 0)
             {
                 return (null, 0m, BadRequest(_localizer["LineQuantityMustBePositive"].Value));
+            }
+
+            if (line.Quantity > 1_000_000_000m || line.UnitPrice > 1_000_000_000m)
+            {
+                return (null, 0m, BadRequest(_localizer["ValueOutOfRange"].Value));
             }
 
             if (line.UnitPrice < 0)
@@ -520,7 +527,7 @@ public class InvoicesController : ControllerBase
 
             lines.Add(new InvoiceLine
             {
-                Id = Guid.NewGuid(),
+                Id = Guid.CreateVersion7(lineClock.AddMilliseconds(lines.Count)),
                 Description = line.Description,
                 Quantity = line.Quantity,
                 UnitPrice = line.UnitPrice,
@@ -618,6 +625,16 @@ public class InvoicesController : ControllerBase
         return null;
     }
 
+    private ActionResult? ValidateDates(DateOnly issueDate, DateOnly? dueDate)
+    {
+        if (!DateRules.IsValid(issueDate) || !DateRules.IsValid(dueDate))
+        {
+            return BadRequest(_localizer["DateNotValid"].Value);
+        }
+
+        return dueDate is { } due && due < issueDate ? BadRequest(_localizer["DueDateBeforeIssueDate"].Value) : null;
+    }
+
     [HttpPost]
     [RequireCompanyAccess(writeAccess: true, module: AccessModule.Sales)]
     [ProducesResponseType(typeof(InvoiceResponse), StatusCodes.Status201Created)]
@@ -627,6 +644,11 @@ public class InvoicesController : ControllerBase
         if (company is null)
         {
             return NotFound();
+        }
+
+        if (ValidateDates(request.IssueDate, request.DueDate) is { } dateError)
+        {
+            return dateError;
         }
 
         if (!_access.CanSeePartner(request.PartnerId))
@@ -817,11 +839,16 @@ public class InvoicesController : ControllerBase
     [RequireCompanyAccess(writeAccess: true, module: AccessModule.Sales)]
     public async Task<ActionResult<InvoiceResponse>> Update(Guid companyId, Guid id, UpdateInvoiceRequest request)
     {
-        var invoice = await _db.Invoices.VisibleTo(_access).Include(i => i.Lines)
+        var invoice = await _db.Invoices.VisibleTo(_access).Include(i => i.Lines.OrderBy(l => l.Id))
             .FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == companyId);
         if (invoice is null)
         {
             return NotFound();
+        }
+
+        if (request.RowVersion is { } expectedVersion)
+        {
+            _db.Entry(invoice).Property(i => i.RowVersion).OriginalValue = expectedVersion;
         }
 
         if (invoice.State == InvoiceState.Cancelled)
@@ -848,6 +875,11 @@ public class InvoicesController : ControllerBase
         if (company is null)
         {
             return NotFound();
+        }
+
+        if (ValidateDates(request.IssueDate, request.DueDate) is { } dateError)
+        {
+            return dateError;
         }
 
         if (!_access.CanSeePartner(request.PartnerId))
@@ -898,6 +930,7 @@ public class InvoicesController : ControllerBase
         invoice.PartnerId = request.PartnerId;
         invoice.IssueDate = request.IssueDate;
         invoice.DueDate = request.DueDate ?? request.IssueDate;
+        _db.Entry(invoice).Property(i => i.InternalNotes).IsModified = true;
         invoice.DocumentType = request.DocumentType;
         invoice.OriginalInvoiceId = request.OriginalInvoiceId;
         invoice.InternalNotes = request.InternalNotes;
@@ -976,7 +1009,7 @@ public class InvoicesController : ControllerBase
     [RequireCompanyAccess(module: AccessModule.Sales, approve: true)]
     public async Task<ActionResult<InvoiceResponse>> EditPosted(Guid companyId, Guid id, EditPostedInvoiceRequest request)
     {
-        var invoice = await _db.Invoices.VisibleTo(_access).Include(i => i.Lines)
+        var invoice = await _db.Invoices.VisibleTo(_access).Include(i => i.Lines.OrderBy(l => l.Id))
             .FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == companyId);
         if (invoice is null)
         {
@@ -990,6 +1023,11 @@ public class InvoicesController : ControllerBase
 
         try { await MonthLockService.EnsureMonthOpenAsync(_db, companyId, invoice.IssueDate); }
         catch (MonthLockViolationException ex) { return BadRequest(ex.Message); }
+
+        if (ValidateDates(invoice.IssueDate, request.DueDate) is { } dateError)
+        {
+            return dateError;
+        }
 
         var dueDateChanged = invoice.DueDate != request.DueDate;
         var notesChanged = invoice.InternalNotes != request.InternalNotes;
@@ -1414,7 +1452,7 @@ public class InvoicesController : ControllerBase
         var company = await _db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == companyId);
         if (company is null) return NotFound();
 
-        var invoice = await _db.Invoices.AsNoTracking().Include(i => i.Lines)
+        var invoice = await _db.Invoices.AsNoTracking().Include(i => i.Lines.OrderBy(l => l.Id))
             .FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == companyId);
         if (invoice is null) return NotFound();
 
@@ -1550,7 +1588,7 @@ public class InvoicesController : ControllerBase
     [ProducesResponseType(typeof(InvoiceResponse), StatusCodes.Status201Created)]
     public async Task<ActionResult<InvoiceResponse>> ConvertToInvoice(Guid companyId, Guid id)
     {
-        var proforma = await _db.Invoices.AsNoTracking().VisibleTo(_access).Include(i => i.Lines)
+        var proforma = await _db.Invoices.AsNoTracking().VisibleTo(_access).Include(i => i.Lines.OrderBy(l => l.Id))
             .FirstOrDefaultAsync(i => i.Id == id && i.CompanyId == companyId);
         if (proforma is null)
         {
@@ -1628,7 +1666,7 @@ public class InvoicesController : ControllerBase
             var currentExposure = await _db.JournalEntryLines.AsNoTracking()
                 .Include(l => l.JournalEntry)
                 .Where(l => l.JournalEntry!.CompanyId == company.Id
-                    && l.JournalEntry.State == JournalEntryState.Posted
+                    && l.JournalEntry.State != JournalEntryState.Draft
                     && l.AccountId == receivableAccountId2
                     && l.PartnerId == invoice.PartnerId)
                 .SumAsync(l => l.Debit - l.Credit);
@@ -2046,6 +2084,7 @@ public class InvoicesController : ControllerBase
             i.CreatedByUserId is { } creator ? userNames?.GetValueOrDefault(creator) : null,
             totals,
             breakdown,
-            totals is not null && currency is not null ? AmountInWords.ToWords(totals.GrossAmount, currency, CultureInfo.CurrentUICulture) : null);
+            totals is not null && currency is not null ? AmountInWords.ToWords(totals.GrossAmount, currency, CultureInfo.CurrentUICulture) : null,
+            i.RowVersion);
     }
 }

@@ -23,6 +23,7 @@ import {
   lockDateLabel,
   type SoftLockDateKey,
 } from "@/lib/lock-dates";
+import { formatDate } from "@/lib/format";
 
 interface LockDatesSettingsProps {
   companyId: string;
@@ -329,7 +330,7 @@ export function LockDatesSettings({ companyId }: LockDatesSettingsProps) {
                     <TableRow key={exception.id} className={!exception.isLive ? "text-muted-foreground" : undefined}>
                       <TableCell className={revoked ? "line-through" : undefined}>{memberEmail(exception.userId)}</TableCell>
                       <TableCell className={revoked ? "line-through" : undefined}>{lockDateLabel(fieldKey, intl)}</TableCell>
-                      <TableCell className={`tabular-nums ${revoked ? "line-through" : ""}`}>{exception.lockDate}</TableCell>
+                      <TableCell className={`tabular-nums ${revoked ? "line-through" : ""}`}>{formatDate(exception.lockDate)}</TableCell>
                       <TableCell className={revoked ? "line-through" : undefined}>{exception.reason}</TableCell>
                       <TableCell className={`tabular-nums ${revoked ? "line-through" : ""}`}>{exception.endsAt.slice(0, 10)}</TableCell>
                       <TableCell className={revoked ? "line-through" : undefined}>{memberEmail(exception.grantedByUserId)}</TableCell>

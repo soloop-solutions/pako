@@ -19,6 +19,7 @@ import { Select } from "@/components/ui/select";
 import { useConfirm } from "@/components/ui/confirm-context";
 import { getDesktopBridge } from "@/lib/desktopBridge";
 import { CopyButton } from "@/pages/desktop/CopyButton";
+import { formatDate, formatDateTime } from "@/lib/format";
 
 const statusVariant: Record<string, "success" | "cancelled" | "warning" | "outline"> = {
   Active: "success",
@@ -174,9 +175,9 @@ export function UsersTab({ companyId, canManage }: { companyId: string; canManag
         accessorFn: (row) => row.lastLoginAt ?? row.invitedAt,
         cell: ({ row }) =>
           row.original.lastLoginAt
-            ? intl.formatDate(row.original.lastLoginAt, { dateStyle: "medium", timeStyle: "short", hour12: false })
+            ? formatDateTime(row.original.lastLoginAt)
             : row.original.invitedAt
-              ? intl.formatMessage({ id: "admin.users.invitedOn" }, { date: intl.formatDate(row.original.invitedAt, { dateStyle: "medium" }) })
+              ? intl.formatMessage({ id: "admin.users.invitedOn" }, { date: formatDate(row.original.invitedAt) })
               : "—",
       },
       {

@@ -16,6 +16,7 @@ import { ExportButton, LockNotice } from "./shared";
 import { isOnOrBeforeLock } from "./helpers";
 import type { useVatReport } from "./useVatReport";
 import { formatReportAmount } from "@/lib/amount";
+import { formatRate } from "@/lib/format";
 
 export function VatTab({ report, companyName, taxLockDate }: { report: ReturnType<typeof useVatReport>; companyName: string; taxLockDate: string | undefined }) {
   const intl = useIntl();
@@ -86,7 +87,7 @@ export function VatTab({ report, companyName, taxLockDate }: { report: ReturnTyp
                   {vatReturn.outputVat.map((line) => (
                     <TableRow key={line.taxDefinitionId}>
                       <TableCell>{line.name}</TableCell>
-                      <TableCell className="text-right">{(line.rate * 100).toFixed(0)}%</TableCell>
+                      <TableCell className="text-right">{formatRate(line.rate)}</TableCell>
                       <TableCell className="text-right">{formatReportAmount(line.amount)}</TableCell>
                     </TableRow>
                   ))}
@@ -107,7 +108,7 @@ export function VatTab({ report, companyName, taxLockDate }: { report: ReturnTyp
                   {vatReturn.inputVat.map((line) => (
                     <TableRow key={line.taxDefinitionId}>
                       <TableCell>{line.name}</TableCell>
-                      <TableCell className="text-right">{(line.rate * 100).toFixed(0)}%</TableCell>
+                      <TableCell className="text-right">{formatRate(line.rate)}</TableCell>
                       <TableCell className="text-right">{formatReportAmount(line.amount)}</TableCell>
                     </TableRow>
                   ))}

@@ -17,6 +17,7 @@ import { usePosStores } from "@/hooks/usePos";
 import { useUrlParam } from "@/hooks/useUrlParam";
 import { ErrorAlert } from "@/pages/pos/hotel/hotel-shared";
 import { isIsoDate, isoDate } from "@/pages/pos/hotel/hotel-utils";
+import { formatDate } from "@/lib/format";
 
 const date = (v: string | undefined, format: (d: string) => string) => (v ? format(v) : "");
 
@@ -47,13 +48,13 @@ export function GuestRegister() {
     () => [
       { accessorKey: "bookingNumber", header: t("hotel.booking.number") },
       { accessorKey: "roomNumber", header: t("hotel.room.number") },
-      { id: "arrival", header: t("hotel.booking.arrival"), accessorFn: (r) => date(r.arrival, (d) => intl.formatDate(d)) },
-      { id: "departure", header: t("hotel.booking.departure"), accessorFn: (r) => date(r.departure, (d) => intl.formatDate(d)) },
+      { id: "arrival", header: t("hotel.booking.arrival"), accessorFn: (r) => date(r.arrival, (d) => formatDate(d)) },
+      { id: "departure", header: t("hotel.booking.departure"), accessorFn: (r) => date(r.departure, (d) => formatDate(d)) },
       { accessorKey: "fullName", header: t("hotel.guest.fullName") },
       { id: "nationality", header: t("hotel.guest.nationality"), accessorFn: (r) => r.nationality ?? "" },
       { id: "documentType", header: t("hotel.guest.documentType"), accessorFn: (r) => r.documentType ?? "" },
       { id: "documentNumber", header: t("hotel.guest.documentNumber"), accessorFn: (r) => r.documentNumber ?? "" },
-      { id: "birthDate", header: t("hotel.guest.birthDate"), accessorFn: (r) => date(r.birthDate, (d) => intl.formatDate(d)) },
+      { id: "birthDate", header: t("hotel.guest.birthDate"), accessorFn: (r) => date(r.birthDate, (d) => formatDate(d)) },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [intl],

@@ -29,6 +29,7 @@ import { useListFilters } from "@/components/list/useListFilters";
 
 const ORDER_FILTERS = ["from", "to", "registerId", "kind"] as const;
 import { SessionReportView } from "@/pages/pos/Till";
+import { formatDate, formatTime } from "@/lib/format";
 
 const money = (v: number) => formatMoney(v);
 
@@ -81,8 +82,8 @@ export function PosHome() {
     () => [
       { accessorKey: "registerCode", header: t("pos.register.code") },
       { accessorKey: "number", header: t("pos.session.number") },
-      { id: "date", header: t("common.date"), cell: ({ row }) => intl.formatDate(row.original.businessDate) },
-      { id: "opened", header: t("pos.session.openedAt"), cell: ({ row }) => intl.formatTime(row.original.openedAt) },
+      { id: "date", header: t("common.date"), cell: ({ row }) => formatDate(row.original.businessDate) },
+      { id: "opened", header: t("pos.session.openedAt"), cell: ({ row }) => formatTime(row.original.openedAt) },
       {
         id: "state",
         header: t("common.type"),
@@ -105,7 +106,7 @@ export function PosHome() {
   const orderColumns = useMemo<ColumnDef<PosOrderSummaryResponse>[]>(
     () => [
       { accessorKey: "number", header: t("common.reference") },
-      { id: "at", header: t("common.date"), cell: ({ row }) => `${intl.formatDate(row.original.orderedAt)} ${intl.formatTime(row.original.orderedAt)}` },
+      { id: "at", header: t("common.date"), cell: ({ row }) => `${formatDate(row.original.orderedAt)} ${formatTime(row.original.orderedAt)}` },
       { accessorKey: "registerCode", header: t("pos.register.code") },
       { id: "kind", header: t("common.type"), cell: ({ row }) => t(`pos.order.kind.${posOrderKindKey(row.original.kind)}`) },
       { accessorKey: "operatorName", header: t("coupon.operator") },

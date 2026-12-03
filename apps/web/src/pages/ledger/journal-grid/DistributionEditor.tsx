@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { sumAllocationUnits } from "@/pages/ledger/journal-grid/distribution";
 import { optionLabel, type PickerOption } from "@/pages/ledger/journal-grid/pickerMatch";
 import type { CostCenterAllocation } from "@/pages/ledger/journal-grid/types";
+import { formatMoney } from "@/lib/format";
 
 interface DistributionEditorProps {
   allocations: CostCenterAllocation[];
@@ -31,7 +32,7 @@ interface DistributionEditorProps {
 export function DistributionEditor({ allocations, options, onChange, onAddId, onClose }: DistributionEditorProps) {
   const intl = useIntl();
   const sumUnits = sumAllocationUnits(allocations);
-  const sumDisplay = (sumUnits / 100).toFixed(2);
+  const sumDisplay = formatMoney(sumUnits / 100);
   const hasIncompleteAllocation = allocations.some((allocation) => !allocation.costCenterId);
   const isComplete = allocations.length === 0 || (!hasIncompleteAllocation && sumUnits === 100_00);
 

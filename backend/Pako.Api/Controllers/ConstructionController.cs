@@ -362,7 +362,7 @@ public class ConstructionController : ControllerBase
     private async Task<SiteProgressResponse> ProgressAsync(ConstructionSite site)
     {
         var tagged = await _db.JournalEntryLines.AsNoTracking()
-            .Where(l => l.ProjectId == site.ProjectId && l.JournalEntry!.State == JournalEntryState.Posted)
+            .Where(l => l.ProjectId == site.ProjectId && l.JournalEntry!.State != JournalEntryState.Draft)
             .Select(l => new { Code = _db.Accounts.Where(a => a.Id == l.AccountId).Select(a => a.Code).First(), l.Debit, l.Credit })
             .ToListAsync();
         var actual = tagged.Where(t => t.Code.StartsWith('5') || t.Code.StartsWith('6')).Sum(t => t.Debit - t.Credit);

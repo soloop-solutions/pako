@@ -7,7 +7,7 @@ public class BillLine
     public Guid BillId { get; set; }
     public string Description { get; set; } = string.Empty;
     public decimal Quantity { get; set; }
-    public decimal UnitPrice { get; set; }
+    public decimal UnitPrice { get => field; set => field = Math.Round(value, 2, MidpointRounding.AwayFromZero); }
     public decimal DiscountPercent { get; set; }
     public Guid? TaxDefinitionId { get; set; }
     public Guid ExpenseAccountId { get; set; }

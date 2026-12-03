@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { useCompany } from "@/context/CompanyContext";
 import { deviceConnectUrl } from "@/lib/posDevice";
 import { useTillNetwork } from "@/lib/tillNetwork";
+import { formatDateTime } from "@/lib/format";
 
 const devicesKey = (companyId: string | null) => ["posDevices", companyId];
 
@@ -80,7 +81,7 @@ export function PosDevicesCard() {
         header: t("pos.devices.lastSeen"),
         cell: ({ row }) =>
           row.original.lastSeenAt ? (
-            <span className="tabular-nums">{intl.formatDate(row.original.lastSeenAt, { dateStyle: "short", timeStyle: "short" })}</span>
+            <span className="tabular-nums">{formatDateTime(row.original.lastSeenAt)}</span>
           ) : (
             "—"
           ),
@@ -279,7 +280,7 @@ function LinkDialogBody({ link, baseUrl, onClose }: { link: PosDeviceLinkRespons
           </div>
         )}
         <p className="text-xs text-muted-foreground">
-          {t("pos.devices.link.expires", { at: intl.formatDate(link.expiresAt, { dateStyle: "short", timeStyle: "short" }) })}
+          {t("pos.devices.link.expires", { at: formatDateTime(link.expiresAt) })}
         </p>
         <div className="flex justify-end">
           <Button autoFocus onClick={onClose}>{t("common.close")}</Button>

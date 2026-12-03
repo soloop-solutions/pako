@@ -20,7 +20,7 @@ public class TaxReportService(PakoDbContext db, CompanyAccessContext access)
 
         var taxedLines = await db.JournalEntryLines.AsNoTracking()
             .Where(l => l.JournalEntry!.CompanyId == companyId
-                && l.JournalEntry.State == JournalEntryState.Posted
+                && l.JournalEntry.State != JournalEntryState.Draft
                 && l.JournalEntry.Date >= from && l.JournalEntry.Date <= to
                 && l.TaxId != null)
             .Select(l => new { TaxId = l.TaxId!.Value, l.AccountId, l.Debit, l.Credit })

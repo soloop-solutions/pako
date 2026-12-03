@@ -58,7 +58,7 @@ describe("Discount rules", () => {
     renderPage();
     expect(await screen.findByText("Pije verore")).toBeInTheDocument();
     expect(screen.getByText("Market Arbeni")).toBeInTheDocument();
-    expect(screen.getByText("7.50%")).toBeInTheDocument();
+    expect(screen.getByText("7.5%")).toBeInTheDocument();
     expect(screen.getByText("Active")).toBeInTheDocument();
     expect(api.listDiscountRules).toHaveBeenCalledWith("c1", undefined);
   });

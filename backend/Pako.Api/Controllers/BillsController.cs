@@ -1,3 +1,4 @@
+using Pako.Domain.Shared;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -49,7 +50,7 @@ public class BillsController : ControllerBase
     public async Task<ActionResult<List<BillResponse>>> List(Guid companyId)
     {
         var bills = await _db.Bills.AsNoTracking().VisibleTo(_access)
-            .Include(b => b.Lines)
+            .Include(b => b.Lines.OrderBy(l => l.Id))
             .Where(b => b.CompanyId == companyId)
             .OrderByDescending(b => b.IssueDate)
             .ToListAsync();
@@ -231,7 +232,7 @@ public class BillsController : ControllerBase
         Guid? partnerId, DateOnly? issuedFrom, DateOnly? issuedTo, string? paymentStatus, Guid? warehouseId = null, Guid? createdById = null)
     {
         var query = _db.Bills.AsNoTracking().VisibleTo(_access)
-            .Include(b => b.Lines)
+            .Include(b => b.Lines.OrderBy(l => l.Id))
             .Where(b => b.CompanyId == companyId);
 
         if (!string.IsNullOrWhiteSpace(state))
@@ -293,8 +294,8 @@ public class BillsController : ControllerBase
             "duedate" => descending ? query.OrderByDescending(b => b.DueDate) : query.OrderBy(b => b.DueDate),
             "state" => descending ? query.OrderByDescending(b => b.State) : query.OrderBy(b => b.State),
             "vendor" => descending
-                ? query.OrderByDescending(b => _db.Partners.Where(p => p.Id == b.PartnerId).Select(p => p.Name).FirstOrDefault())
-                : query.OrderBy(b => _db.Partners.Where(p => p.Id == b.PartnerId).Select(p => p.Name).FirstOrDefault()),
+                ? query.OrderByDescending(b => EF.Functions.Collate(_db.Partners.Where(p => p.Id == b.PartnerId).Select(p => p.Name).FirstOrDefault()!, "sq-x-icu"))
+                : query.OrderBy(b => EF.Functions.Collate(_db.Partners.Where(p => p.Id == b.PartnerId).Select(p => p.Name).FirstOrDefault()!, "sq-x-icu")),
             "issuedate" => descending ? query.OrderByDescending(b => b.IssueDate) : query.OrderBy(b => b.IssueDate),
             _ => query.OrderByDescending(b => b.IssueDate).ThenByDescending(b => b.CreatedAt)
         }).ThenBy(b => b.Id);
@@ -306,7 +307,7 @@ public class BillsController : ControllerBase
     public async Task<ActionResult<BillResponse>> Get(Guid companyId, Guid id)
     {
         var bill = await _db.Bills.AsNoTracking().VisibleTo(_access)
-            .Include(b => b.Lines)
+            .Include(b => b.Lines.OrderBy(l => l.Id))
             .FirstOrDefaultAsync(b => b.Id == id && b.CompanyId == companyId);
 
         if (bill is null)
@@ -418,6 +419,7 @@ public class BillsController : ControllerBase
 
         var lines = new List<BillLine>();
         var total = 0m;
+        var lineClock = DateTimeOffset.UtcNow;
         foreach (var line in requestLines)
         {
             var item = line.ItemId is { } itemId && itemsById.TryGetValue(itemId, out var foundItem) ? foundItem : null;
@@ -425,6 +427,11 @@ public class BillsController : ControllerBase
             if (line.Quantity <= 0)
             {
                 return (null, 0m, BadRequest(_localizer["LineQuantityMustBePositive"].Value));
+            }
+
+            if (line.Quantity > 1_000_000_000m || line.UnitPrice > 1_000_000_000m)
+            {
+                return (null, 0m, BadRequest(_localizer["ValueOutOfRange"].Value));
             }
 
             if (line.UnitPrice < 0)
@@ -494,7 +501,7 @@ public class BillsController : ControllerBase
 
             lines.Add(new BillLine
             {
-                Id = Guid.NewGuid(),
+                Id = Guid.CreateVersion7(lineClock.AddMilliseconds(lines.Count)),
                 Description = line.Description,
                 Quantity = line.Quantity,
                 UnitPrice = line.UnitPrice,
@@ -543,6 +550,16 @@ public class BillsController : ControllerBase
         return null;
     }
 
+    private ActionResult? ValidateDates(DateOnly issueDate, DateOnly? dueDate)
+    {
+        if (!DateRules.IsValid(issueDate) || !DateRules.IsValid(dueDate))
+        {
+            return BadRequest(_localizer["DateNotValid"].Value);
+        }
+
+        return dueDate is { } due && due < issueDate ? BadRequest(_localizer["DueDateBeforeIssueDate"].Value) : null;
+    }
+
     [HttpPost]
     [RequireCompanyAccess(writeAccess: true, module: AccessModule.Purchases)]
     [ProducesResponseType(typeof(BillResponse), StatusCodes.Status201Created)]
@@ -552,6 +569,11 @@ public class BillsController : ControllerBase
         if (company is null)
         {
             return NotFound();
+        }
+
+        if (ValidateDates(request.IssueDate, request.DueDate) is { } dateError)
+        {
+            return dateError;
         }
 
         if (!_access.CanSeePartner(request.PartnerId))
@@ -676,11 +698,16 @@ public class BillsController : ControllerBase
     [RequireCompanyAccess(writeAccess: true, module: AccessModule.Purchases)]
     public async Task<ActionResult<BillResponse>> Update(Guid companyId, Guid id, UpdateBillRequest request)
     {
-        var bill = await _db.Bills.VisibleTo(_access).Include(b => b.Lines)
+        var bill = await _db.Bills.VisibleTo(_access).Include(b => b.Lines.OrderBy(l => l.Id))
             .FirstOrDefaultAsync(b => b.Id == id && b.CompanyId == companyId);
         if (bill is null)
         {
             return NotFound();
+        }
+
+        if (request.RowVersion is { } expectedVersion)
+        {
+            _db.Entry(bill).Property(b => b.RowVersion).OriginalValue = expectedVersion;
         }
 
         if (bill.State == BillState.Cancelled)
@@ -706,6 +733,11 @@ public class BillsController : ControllerBase
         if (company is null)
         {
             return NotFound();
+        }
+
+        if (ValidateDates(request.IssueDate, request.DueDate) is { } dateError)
+        {
+            return dateError;
         }
 
         if (!_access.CanSeePartner(request.PartnerId))
@@ -751,6 +783,7 @@ public class BillsController : ControllerBase
         bill.VendorReference = request.VendorReference;
         bill.IssueDate = request.IssueDate;
         bill.DueDate = request.DueDate ?? request.IssueDate;
+        _db.Entry(bill).Property(b => b.InternalNotes).IsModified = true;
         bill.DocumentType = request.DocumentType;
         bill.OriginalBillId = request.OriginalBillId;
         bill.InternalNotes = request.InternalNotes;
@@ -810,7 +843,7 @@ public class BillsController : ControllerBase
     [RequireCompanyAccess(module: AccessModule.Purchases, approve: true)]
     public async Task<ActionResult<BillResponse>> EditPosted(Guid companyId, Guid id, EditPostedBillRequest request)
     {
-        var bill = await _db.Bills.VisibleTo(_access).Include(b => b.Lines)
+        var bill = await _db.Bills.VisibleTo(_access).Include(b => b.Lines.OrderBy(l => l.Id))
             .FirstOrDefaultAsync(b => b.Id == id && b.CompanyId == companyId);
         if (bill is null)
         {
@@ -824,6 +857,11 @@ public class BillsController : ControllerBase
 
         try { await MonthLockService.EnsureMonthOpenAsync(_db, companyId, bill.IssueDate); }
         catch (MonthLockViolationException ex) { return BadRequest(ex.Message); }
+
+        if (ValidateDates(bill.IssueDate, request.DueDate) is { } dateError)
+        {
+            return dateError;
+        }
 
         var dueDateChanged = bill.DueDate != request.DueDate;
         var notesChanged = bill.InternalNotes != request.InternalNotes;
@@ -1076,7 +1114,7 @@ public class BillsController : ControllerBase
         var company = await _db.Companies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == companyId);
         if (company is null) return NotFound();
 
-        var bill = await _db.Bills.AsNoTracking().Include(b => b.Lines)
+        var bill = await _db.Bills.AsNoTracking().Include(b => b.Lines.OrderBy(l => l.Id))
             .FirstOrDefaultAsync(b => b.Id == id && b.CompanyId == companyId);
         if (bill is null) return NotFound();
 
@@ -1570,5 +1608,6 @@ public class BillsController : ControllerBase
         b.CreatedByUserId,
         b.CreatedByUserId is { } creator ? userNames?.GetValueOrDefault(creator) : null,
         totals,
-        breakdown);
+        breakdown,
+        b.RowVersion);
 }

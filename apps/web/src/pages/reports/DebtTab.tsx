@@ -17,6 +17,7 @@ import { ExportButton, LockNotice } from "./shared";
 import { isOnOrBeforeLock } from "./helpers";
 import type { useDebtReport } from "./useDebtReport";
 import { formatReportAmount } from "@/lib/amount";
+import { formatDate } from "@/lib/format";
 
 export function DebtTab({ report, accountingLockDate }: { report: ReturnType<typeof useDebtReport>; accountingLockDate: string | undefined }) {
   const intl = useIntl();
@@ -84,7 +85,7 @@ export function DebtTab({ report, accountingLockDate }: { report: ReturnType<typ
                           <LinkedRow key={line.invoiceId} to={entityPath({ kind: line.sourceKind, id: line.sourceId })}>
                             <TableCell>{line.invoiceNumber ?? "-"}</TableCell>
                             <TableCell><MaybeEntityLink to={partnerPath(line.partnerId, "customer")}>{debtPartnerName(line.partnerId)}</MaybeEntityLink></TableCell>
-                            <TableCell>{line.dueDate}</TableCell>
+                            <TableCell>{formatDate(line.dueDate)}</TableCell>
                             <TableCell className="text-right">{formatReportAmount(line.outstanding)}</TableCell>
                           </LinkedRow>
                         ))}

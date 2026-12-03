@@ -15,6 +15,7 @@ import { vxKeys } from "@/hooks/useVerticals";
 import { cn } from "@/lib/utils";
 import { ErrorAlert, Field, Tile } from "@/pages/verticals/shared";
 import { amount, parseNum, usePercent, useT } from "@/pages/verticals/verticals-utils";
+import { formatNumber } from "@/lib/format";
 
 // docs/ERP_VERTICALS_PLAN.md §1 — costs and percentage of completion (shkalla e përfundimit): budget
 // vs actual per cost code, earned revenue vs billed (over/under billing), retention held and its
@@ -110,7 +111,7 @@ export function SiteCostsTab({ site }: { site: SiteResponse }) {
         <CardHeader>
           <CardTitle>{t("vx.retention.title")}</CardTitle>
           <CardDescription>
-            {t("vx.retention.hint", { percent: intl.formatNumber(site.retentionPercent), released: amount(site.retentionReleased) })}
+            {t("vx.retention.hint", { percent: formatNumber(site.retentionPercent), released: amount(site.retentionReleased) })}
           </CardDescription>
         </CardHeader>
         <CardContent>

@@ -190,7 +190,7 @@ public class GeneralLedgerReportController : ControllerBase
             join partner in _db.Partners.AsNoTracking() on line.PartnerId equals partner.Id into partners
             from partner in partners.DefaultIfEmpty()
             where entry.CompanyId == companyId
-                && entry.State == JournalEntryState.Posted
+                && entry.State != JournalEntryState.Draft
                 && entry.Date >= @from && entry.Date <= to
             select new Row { Line = line, Entry = entry, Account = account, Partner = partner, JournalType = journal.Type };
 

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Pako.Domain.Attachments;
 using Pako.Domain.Bills;
 using Pako.Domain.Documents;
@@ -227,6 +228,7 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         ValidateImmutability();
+        ValidateStringLengths();
         StampCreator();
         var captured = AuditCapture.Capture(this, _auditContext);
         var pending = PendingAuditEntries();
@@ -275,6 +277,7 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         await ValidateImmutabilityAsync(cancellationToken);
+        ValidateStringLengths();
         StampCreator();
         var captured = AuditCapture.Capture(this, _auditContext);
         var pending = PendingAuditEntries();
@@ -323,6 +326,41 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
             if (transaction is not null)
             {
                 await transaction.DisposeAsync();
+            }
+        }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<IEntityType, IProperty[]> StringLimitCache = new();
+
+    private static IProperty[] LimitedStringProperties(IEntityType type) => StringLimitCache.GetOrAdd(type, t =>
+        t.GetProperties().Where(p => p.ClrType == typeof(string) && p.GetMaxLength() is not null).ToArray());
+
+    private void ValidateStringLengths()
+    {
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified)) continue;
+            var added = entry.State == EntityState.Added;
+            if (entry.Entity is JournalEntry { Date: var entryDate }
+                && (added || entry.Property(nameof(JournalEntry.Date)).IsModified)
+                && DateOutOfRangeException.Outside(entryDate))
+            {
+                throw new DateOutOfRangeException(nameof(JournalEntry.Date));
+            }
+            if (entry.Entity is Pako.Domain.Payments.Payment { Date: var paymentDate }
+                && (added || entry.Property(nameof(Pako.Domain.Payments.Payment.Date)).IsModified)
+                && DateOutOfRangeException.Outside(paymentDate))
+            {
+                throw new DateOutOfRangeException(nameof(Pako.Domain.Payments.Payment.Date));
+            }
+            foreach (var metadata in LimitedStringProperties(entry.Metadata))
+            {
+                var property = entry.Property(metadata.Name);
+                if (!added && !property.IsModified) continue;
+                if (property.CurrentValue is string text && text.Length > metadata.GetMaxLength()!.Value)
+                {
+                    throw new FieldTooLongException(metadata.Name, metadata.GetMaxLength()!.Value);
+                }
             }
         }
     }

@@ -258,6 +258,12 @@ public class StockImportService
             if (string.IsNullOrWhiteSpace(row.Unit))
                 row.Errors.Add(_localizer["StockImportUnitRequired"].Value);
 
+            if (row.Name is { Length: > 256 })
+                row.Errors.Add(string.Format(_localizer["FieldTooLong"].Value, "Name", 256));
+
+            if (row.SalePrice is < 0 or > 1_000_000_000m)
+                row.Errors.Add(_localizer["ItemPriceNegative"].Value);
+
             row.RevenueAccountId = ResolveAccount(row, row.RevenueAccountCode, fallbackRevenueId, accounts, "Revenue");
             row.ExpenseAccountId = ResolveAccount(row, row.ExpenseAccountCode, fallbackExpenseId, accounts, "Expense");
             row.InventoryAccountId = ResolveAccount(row, row.InventoryAccountCode, fallbackInventoryId, accounts, "Inventory");

@@ -1,3 +1,4 @@
+using Pako.Domain.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -36,6 +37,8 @@ public class PaymentsController(PakoDbContext db, IStringLocalizer<ErrorMessages
 
         if (!MayPay(direction)) return Forbid();
         if (request.Amount <= 0) return BadRequest(localizer["AmountMustBePositive"].Value);
+        if (request.Amount > 1_000_000_000_000m) return BadRequest(localizer["ValueOutOfRange"].Value);
+        if (!DateRules.IsValid(request.Date)) return BadRequest(localizer["DateNotValid"].Value);
 
         var company = await db.Companies.FirstOrDefaultAsync(c => c.Id == companyId);
         if (company is null) return NotFound();
@@ -161,6 +164,8 @@ public class PaymentsController(PakoDbContext db, IStringLocalizer<ErrorMessages
             _ => query.OrderByDescending(p => p.Date).ThenByDescending(p => p.CreatedAt),
         };
 
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 200);
         var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         var responses = await ToResponsesAsync(companyId, items);
         return Ok(new PaymentListResponse(responses, total, page, pageSize));

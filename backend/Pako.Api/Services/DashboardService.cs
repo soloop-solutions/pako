@@ -83,7 +83,7 @@ public class DashboardService
             var start = compare is null || from <= compare.From ? from : compare.From;
             var end = compare is null || to >= compare.To ? to : compare.To;
             var daily = await _db.JournalEntryLines.AsNoTracking()
-                .Where(l => l.JournalEntry!.CompanyId == companyId && l.JournalEntry.State == JournalEntryState.Posted
+                .Where(l => l.JournalEntry!.CompanyId == companyId && l.JournalEntry.State != JournalEntryState.Draft
                     && l.JournalEntry.Date >= start && l.JournalEntry.Date <= end)
                 .GroupBy(l => new { l.AccountId, l.JournalEntry!.Date })
                 .Select(g => new { g.Key.AccountId, g.Key.Date, Debit = g.Sum(l => l.Debit), Credit = g.Sum(l => l.Credit) })
@@ -327,7 +327,7 @@ public class DashboardService
             ? 0
             : await _db.JournalEntryLines.AsNoTracking()
                 .Where(l => accountIds.Contains(l.AccountId) && l.JournalEntry!.CompanyId == companyId
-                    && l.JournalEntry.State == JournalEntryState.Posted && l.JournalEntry.Date <= asOf)
+                    && l.JournalEntry.State != JournalEntryState.Draft && l.JournalEntry.Date <= asOf)
                 .SumAsync(l => l.Debit - l.Credit);
 
     // Top RankLimit rows by the current amount; the rest fold into one "other" row.

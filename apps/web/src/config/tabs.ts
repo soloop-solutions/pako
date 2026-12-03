@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { FileText, LayoutDashboard, Receipt, UserRound, Users } from "lucide-react";
+import { ClipboardList, ClipboardPen, FileText, LayoutDashboard, Receipt, UserRound, Users } from "lucide-react";
 
 import { navItems } from "@/config/nav";
 
@@ -24,6 +24,8 @@ interface InstanceRoute {
 const instanceRoutes: InstanceRoute[] = [
   { pattern: /^\/invoicing\/[^/]+$/, icon: FileText, fallbackTitleKey: "invoiceDetail.draftInvoice" },
   { pattern: /^\/bills\/[^/]+$/, icon: Receipt, fallbackTitleKey: "billDetail.draftBill" },
+  { pattern: /^\/sales-orders\/(?!new$)[^/]+$/, icon: ClipboardPen, fallbackTitleKey: "so.title" },
+  { pattern: /^\/purchase-orders\/(?!new$)[^/]+$/, icon: ClipboardList, fallbackTitleKey: "po.title" },
   { pattern: /^\/payroll\/[^/]+$/, icon: Users, fallbackTitleKey: "payrollRunDetail.title" },
   { pattern: /^\/employees\/[^/]+$/, icon: UserRound, fallbackTitleKey: "employeeDetail.title" },
 ];

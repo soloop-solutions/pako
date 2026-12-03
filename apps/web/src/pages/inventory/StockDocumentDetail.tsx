@@ -35,6 +35,7 @@ import {
   stockDocumentTypeKey,
   writeOffReasonKey,
 } from "@/lib/stock-enums";
+import { formatNumber } from "@/lib/format";
 
 interface Line {
   itemId: string;
@@ -413,8 +414,8 @@ export function StockDocumentDetail() {
                           {postedLine?.averageCost != null && (
                             <span className="text-[11px] text-muted-foreground tnum">
                               {t("stock.doc.writeDownBasis", {
-                                qty: intl.formatNumber(postedLine.bookQuantity ?? 0),
-                                cost: intl.formatNumber(postedLine.averageCost, { maximumFractionDigits: 4 }),
+                                qty: formatNumber(postedLine.bookQuantity ?? 0),
+                                cost: formatNumber(postedLine.averageCost, { maxFractionDigits: 4 }),
                                 allowance: formatAmount(postedLine.allowanceAfter ?? 0),
                               })}
                             </span>
@@ -427,17 +428,17 @@ export function StockDocumentDetail() {
                           aria-label={t("stock.col.quantity")} onChange={(e) => setLine(index, { quantity: e.target.value })} />
                         {isReceipt && postedLine?.billed != null && (
                           <span className="text-[11px] text-muted-foreground tnum">
-                            {t("stock.doc.receiptBilled", { billed: intl.formatNumber(postedLine.billed) })}
+                            {t("stock.doc.receiptBilled", { billed: formatNumber(postedLine.billed) })}
                           </span>
                         )}
                         {isDelivery && postedLine?.billed != null && (
                           <span className="text-[11px] text-muted-foreground tnum">
-                            {t("dist.delivery.billed", { billed: intl.formatNumber(postedLine.billed) })}
+                            {t("dist.delivery.billed", { billed: formatNumber(postedLine.billed) })}
                           </span>
                         )}
                         {type === StockDocumentType.Count && (line.bookQuantity !== undefined || postedLine?.bookQuantity != null) && (
                           <span className="text-[11px] text-muted-foreground tnum">
-                            {t("stock.doc.book", { qty: intl.formatNumber(postedLine?.bookQuantity ?? line.bookQuantity ?? 0) })}
+                            {t("stock.doc.book", { qty: formatNumber(postedLine?.bookQuantity ?? line.bookQuantity ?? 0) })}
                           </span>
                         )}
                       </div>

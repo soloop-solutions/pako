@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { CloseSessionDialog, DoneDialog, ValuePrompt } from "@/pages/pos/Till";
 import { AttendantPinDialog } from "@/pages/pos/specialist/TillSpecialist";
 import { money } from "@/pages/pos/specialist/specialist-utils";
+import { formatNumber } from "@/lib/format";
 
 interface Line {
   key: string;
@@ -213,13 +214,13 @@ export function SelfCheckoutBody({ boot, sessionId, catalog }: { boot: PosBootst
                   </div>
                   <div className="flex items-center gap-2">
                     {l.weighed ? (
-                      <span className="text-muted-foreground tabular-nums">{intl.formatNumber(l.quantity)} {l.item.unit} × {money(l.item.price)}</span>
+                      <span className="text-muted-foreground tabular-nums">{formatNumber(l.quantity)} {l.item.unit} × {money(l.item.price)}</span>
                     ) : (
                       <>
                         <Button size="icon" variant="outline" className="size-11" aria-label="−1" onClick={() => setQuantity(l.key, l.quantity - 1)}>
                           <Minus className="size-5" />
                         </Button>
-                        <span className="w-10 text-center text-lg tabular-nums">{intl.formatNumber(l.quantity)}</span>
+                        <span className="w-10 text-center text-lg tabular-nums">{formatNumber(l.quantity)}</span>
                         <Button size="icon" variant="outline" className="size-11" aria-label="+1" onClick={() => setQuantity(l.key, l.quantity + 1)}>
                           <Plus className="size-5" />
                         </Button>

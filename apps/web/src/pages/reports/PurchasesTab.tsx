@@ -22,6 +22,7 @@ import {
   type PurchasesView,
   type usePurchasesReport,
 } from "./usePurchasesReport";
+import { formatNumber, formatQuantity } from "@/lib/format";
 
 const VIEW_LABELS: Record<PurchasesView, string> = {
   "by-vendor": "reports.purchasesByVendor",
@@ -65,7 +66,7 @@ export function PurchasesTab({ report, companyName, accountingLockDate }: { repo
         id: "quantity",
         header: intl.formatMessage({ id: "common.quantity" }),
         accessorFn: (row) => row.quantity,
-        cell: ({ row }) => row.original.quantity.toFixed(2),
+        cell: ({ row }) => formatQuantity(row.original.quantity),
         meta: { numeric: true },
       }),
       money<PurchaseByItemLine>("netAmount", intl.formatMessage({ id: "reports.purchasesNet" }), (row) => row.netAmount),
@@ -94,14 +95,14 @@ export function PurchasesTab({ report, companyName, accountingLockDate }: { repo
         id: "quantity",
         header: intl.formatMessage({ id: "common.quantity" }),
         accessorFn: (row) => row.quantity,
-        cell: ({ row }) => row.original.quantity.toFixed(2),
+        cell: ({ row }) => formatQuantity(row.original.quantity),
         meta: { numeric: true },
       }),
       staticColumn<PurchaseTransactionLine>({
         id: "unitPrice",
         header: intl.formatMessage({ id: "reports.purchasesUnitPrice" }),
         accessorFn: (row) => row.unitPrice,
-        cell: ({ row }) => String(row.original.unitPrice),
+        cell: ({ row }) => formatNumber(row.original.unitPrice, { minFractionDigits: 2, maxFractionDigits: 6 }),
         meta: { numeric: true },
       }),
       money<PurchaseTransactionLine>("net", intl.formatMessage({ id: "reports.purchasesNet" }), (row) => row.netAmount, PURCHASE_TRANSACTIONS_SORTABLE.has("net")),

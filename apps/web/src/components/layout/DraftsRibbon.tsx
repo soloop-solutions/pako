@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { useDrafts } from "@/context/DraftsContext";
+import { formatDateTime } from "@/lib/format";
 
 export function DraftsRibbon() {
   const intl = useIntl();
@@ -25,7 +26,7 @@ export function DraftsRibbon() {
       {drafts.map((draft) => (
         <span key={draft.id} className="flex items-center gap-1.5">
           <span className="font-medium">{draft.title}</span>
-          <span className="text-muted-foreground">{intl.formatDate(draft.savedAt, { dateStyle: "short", timeStyle: "short" })}</span>
+          <span className="text-muted-foreground">{formatDateTime(draft.savedAt)}</span>
           <Button
             type="button"
             size="sm"

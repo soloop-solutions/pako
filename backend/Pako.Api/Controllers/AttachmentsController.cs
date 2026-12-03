@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 using Pako.Api.Authorization;
 using Pako.Api.Contracts;
+using Pako.Api.Services;
 using Pako.Domain.Attachments;
 using Pako.Domain.Hr;
 using Pako.Infrastructure;
@@ -99,6 +100,12 @@ public class AttachmentsController : ControllerBase
         using var stream = new MemoryStream();
         await file.CopyToAsync(stream);
 
+        var content = stream.ToArray();
+        if (!AttachmentFileRules.IsAllowed(file.FileName, file.ContentType, content))
+        {
+            return BadRequest(_localizer["AttachmentTypeNotAllowed"].Value);
+        }
+
         var attachment = new Attachment
         {
             Id = Guid.NewGuid(),
@@ -108,7 +115,7 @@ public class AttachmentsController : ControllerBase
             FileName = file.FileName,
             ContentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType,
             SizeBytes = file.Length,
-            Content = stream.ToArray(),
+            Content = content,
             UploadedAtUtc = DateTime.UtcNow,
             UploadedByUserId = CurrentUserId
         };

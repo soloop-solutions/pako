@@ -60,7 +60,8 @@ public record UpdateInvoiceRequest(
     Guid? WarehouseId = null,
     Guid? ProjectId = null,
     // User-supplied invoice number override; when null the existing number is kept.
-    string? InvoiceNumber = null);
+    string? InvoiceNumber = null,
+    uint? RowVersion = null);
 
 // A5 (v2 release): the entire editable surface of a Posted invoice — see UpdateInvoiceRequest's
 // doc comment for why this is a separate, narrower type rather than reusing UpdateInvoiceRequest
@@ -119,7 +120,8 @@ public record InvoiceResponse(
     InvoiceAmountTotals? Totals = null,
     List<InvoiceTaxBreakdownLine>? TaxBreakdown = null,
     // Client request 2026-11-23: the grand total in words, in the request's language. Single GET only.
-    string? TotalInWords = null);
+    string? TotalInWords = null,
+    uint RowVersion = 0);
 
 public record InvoiceAmountTotals(decimal AmountBeforeDiscount, decimal DiscountAmount, decimal NetAmount, decimal TaxAmount, decimal GrossAmount);
 

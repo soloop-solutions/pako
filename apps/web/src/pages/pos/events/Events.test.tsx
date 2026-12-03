@@ -110,7 +110,7 @@ describe("Ticketed events and venues (P5)", () => {
     await waitFor(() => expect(verdict).toHaveAttribute("data-verdict", "used"));
     expect(verdict).toHaveTextContent("ALREADY USED");
     // 21:05 UTC is 22:05 in Prishtina.
-    expect(screen.getByTestId("scan-used-at")).toHaveTextContent("10:05:00 PM");
+    expect(screen.getByTestId("scan-used-at")).toHaveTextContent("22:05:00");
 
     await scan("FFFF");
     await waitFor(() => expect(verdict).toHaveAttribute("data-verdict", "invalid"));
@@ -190,7 +190,7 @@ describe("Ticketed events and venues (P5)", () => {
     expect(tickets[0]).toHaveTextContent("VIP");
     expect(tickets[0]).toHaveTextContent("AAAA1111");
     // 21:00 UTC on 31 Dec is 22:00 in Prishtina.
-    expect(tickets[0]).toHaveTextContent("10:00 PM");
+    expect(tickets[0]).toHaveTextContent("22:00");
     expect(await within(tickets[1]).findByRole("img", { name: "BBBB2222" })).toHaveAttribute("src", "data:image/png;base64,BBBB2222");
   });
 });

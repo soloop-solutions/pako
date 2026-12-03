@@ -326,7 +326,7 @@
     position: relative;
   }
   [data-tip]::after {
-    content: attr(data-tip);
+    content: attr(data-tip) / "";
     position: absolute;
     left: 50%;
     top: calc(100% + 6px);

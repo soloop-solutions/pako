@@ -60,6 +60,20 @@ describe("authorizedFetch refresh", () => {
     expect(refreshCalls).toHaveLength(1);
   });
 
+  it("keeps the session when a wrong confirm-password answer is refused with 401", async () => {
+    const fresh = `h.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }))}.s`;
+    setStoredAuth({ token: fresh, userId: "u1", email: "a@b.c", refreshToken: "r1" });
+    route((url, auth) => {
+      if (url.endsWith("/api/auth/refresh")) return json({ token: "new", userId: "u1", email: "a@b.c", refreshToken: "r2" });
+      if (url.endsWith("/api/auth/action-tokens")) return auth ? new Response(null, { status: 401 }) : new Response(null, { status: 401 });
+      return json([]);
+    });
+
+    await expect(apiClient.actionTokens({ password: "nope", action: "post", companyId: "c1", forSession: true })).rejects.toMatchObject({ status: 401 });
+
+    expect(expired).not.toHaveBeenCalled();
+  });
+
   it("signs the user out only when the refresh itself is refused", async () => {
     route((url) => (url.endsWith("/api/auth/refresh") ? new Response(null, { status: 401 }) : new Response(null, { status: 401 })));
 

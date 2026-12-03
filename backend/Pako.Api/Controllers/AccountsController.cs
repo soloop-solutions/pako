@@ -58,6 +58,16 @@ public class AccountsController : ControllerBase
             return BadRequest(_localizer["AccountNameRequired"].Value);
         }
 
+        if (ValidateShape(code, request.Class, request.Group, request.AccountType, request.AccountSubType, request.Statement, request.NormalBalance) is { } shapeError)
+        {
+            return BadRequest(shapeError);
+        }
+
+        if (request.ParentAccountId is { } parentId && !await _db.Accounts.AnyAsync(a => a.Id == parentId && a.CompanyId == companyId))
+        {
+            return BadRequest(_localizer["AccountParentNotFound"].Value);
+        }
+
         var codeTaken = await _db.Accounts.AsNoTracking()
             .AnyAsync(a => a.CompanyId == companyId && a.Code == code);
         if (codeTaken)
@@ -125,6 +135,17 @@ public class AccountsController : ControllerBase
             return BadRequest(_localizer["AccountCodeCannotBeChanged"].Value);
         }
 
+        if (ValidateShape(account.Code, request.Class, request.Group, request.AccountType, request.AccountSubType, request.Statement, request.NormalBalance) is { } shapeError)
+        {
+            return BadRequest(shapeError);
+        }
+
+        if (request.ParentAccountId is { } parentId
+            && (parentId == account.Id || !await _db.Accounts.AnyAsync(a => a.Id == parentId && a.CompanyId == companyId)))
+        {
+            return BadRequest(_localizer["AccountParentNotFound"].Value);
+        }
+
         account.Name = name;
         account.AccountType = request.AccountType;
         account.AccountSubType = request.AccountSubType;
@@ -172,6 +193,33 @@ public class AccountsController : ControllerBase
 
         var groups = await GetGroupsAsync(companyId);
         return Ok(ToResponse(account, groups));
+    }
+
+    private string? ValidateShape(string code, int? accountClass, int? group, AccountType type, AccountSubType subType, object? statement, object? normalBalance)
+    {
+        if (code.Length > 32)
+        {
+            return string.Format(_localizer["FieldTooLong"].Value, "Code", 32);
+        }
+
+        if (!Enum.IsDefined(type) || !Enum.IsDefined(subType)
+            || (statement is Enum s && !Enum.IsDefined(s.GetType(), s))
+            || (normalBalance is Enum n && !Enum.IsDefined(n.GetType(), n)))
+        {
+            return _localizer["ValueOutOfRange"].Value;
+        }
+
+        if (accountClass is { } c && (c < 0 || c > 9 || code.Length < 1 || code[0] != (char)('0' + c)))
+        {
+            return _localizer["AccountCodeClassMismatch"].Value;
+        }
+
+        if (group is { } g && (g < 0 || g > 99 || code.Length < 2 || code[..2] != g.ToString("D2")))
+        {
+            return _localizer["AccountCodeClassMismatch"].Value;
+        }
+
+        return null;
     }
 
     private async Task<List<AccountGroup>> GetGroupsAsync(Guid companyId) =>

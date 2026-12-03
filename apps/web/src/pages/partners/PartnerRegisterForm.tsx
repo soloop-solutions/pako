@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useIntl } from "react-intl";
 import type { AccountResponse, PartnerResponse } from "@pako/shared";
 
@@ -128,11 +128,13 @@ export function PartnerRegisterForm({ mode, accounts, initial, submitting, error
   const showVendorFields = role ? role === "vendor" : isVendor;
   const customerLists = (usePriceLists().data ?? []).filter((l) => l.isCustomerList && (l.isActive || l.id === initial?.priceListId));
 
+  const fieldsSignature = JSON.stringify([name, taxNumber, fiscalNumber, isCustomer, isVendor, isVatRegistered, vatNumber, receivableAccountId, payableAccountId, paymentTermDays, creditLimit, priceListId, priceTier, overdueBlockDays, entityType, email, phone, contactPerson, streetAddress, city, postalCode, country, defaultSaleTaxId, defaultPurchaseTaxId, defaultRevenueAccountId, defaultExpenseAccountId]);
+  const initialSignature = useRef(fieldsSignature);
+
   useEffect(() => {
-    onDirtyChange?.(true);
-  // only on field changes, not initial render
+    onDirtyChange?.(fieldsSignature !== initialSignature.current);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, taxNumber, fiscalNumber, isCustomer, isVendor, isVatRegistered, vatNumber, receivableAccountId, payableAccountId, paymentTermDays, creditLimit, priceListId, priceTier, overdueBlockDays, entityType, email, phone, contactPerson, streetAddress, city, postalCode, country, defaultSaleTaxId, defaultPurchaseTaxId, defaultRevenueAccountId, defaultExpenseAccountId]);
+  }, [fieldsSignature]);
 
   const { activeCompanyId } = useCompany();
   const taxes = useQuery({

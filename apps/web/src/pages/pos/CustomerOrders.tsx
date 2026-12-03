@@ -34,6 +34,7 @@ import {
   customerOrderStateKey,
 } from "@/lib/pos-enums";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/format";
 
 const GRID_ID = "pos-customer-orders";
 const ALL = "all";
@@ -87,7 +88,7 @@ export function CustomerOrders() {
           </Badge>
         ),
       },
-      { id: "dueDate", header: t("pos.customerOrder.dueDate"), accessorFn: (o) => (o.dueDate ? intl.formatDate(o.dueDate) : "—") },
+      { id: "dueDate", header: t("pos.customerOrder.dueDate"), accessorFn: (o) => (o.dueDate ? formatDate(o.dueDate) : "—") },
       { accessorKey: "total", header: t("pos.customerOrder.total"), meta: { numeric: true }, cell: ({ getValue }) => money(getValue() as number) },
       { accessorKey: "deposited", header: t("pos.customerOrder.deposited"), meta: { numeric: true }, cell: ({ getValue }) => money(getValue() as number) },
       { accessorKey: "remaining", header: t("pos.customerOrder.remaining"), meta: { numeric: true }, cell: ({ getValue }) => money(getValue() as number) },

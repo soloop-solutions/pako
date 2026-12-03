@@ -11,6 +11,7 @@ using Pako.Api.Services;
 using Pako.Domain.Companies;
 using Pako.Domain.Hr;
 using Pako.Domain.Pos;
+using Pako.Domain.Shared;
 using Pako.Fiscal.Xk;
 using Pako.Infrastructure;
 
@@ -846,6 +847,7 @@ public class PosController : ControllerBase
         [FromQuery] string? search = null, [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
         [FromQuery] Guid? registerId = null, [FromQuery] PosOrderKind? kind = null, [FromQuery] PosOrderState? state = null)
     {
+        if (!DateRules.IsValid(from) || !DateRules.IsValid(to)) return BadRequest(_localizer["DateNotValid"].Value);
         var query = FilteredOrders(companyId, sessionId, search, from, to, registerId, kind, state);
         var count = await query.CountAsync();
         var total = await query.SumAsync(o => (decimal?)(o.Kind == PosOrderKind.Sale ? o.Total : -o.Total)) ?? 0m;
@@ -890,6 +892,7 @@ public class PosController : ControllerBase
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 200);
+        if (!DateRules.IsValid(from) || !DateRules.IsValid(to)) return BadRequest(_localizer["DateNotValid"].Value);
         var query = FilteredOrders(companyId, sessionId, search, from, to, registerId, kind, state);
         var total = await query.CountAsync();
         var orders = await query.OrderByDescending(o => o.OrderedAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();

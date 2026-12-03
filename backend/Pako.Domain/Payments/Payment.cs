@@ -20,7 +20,7 @@ public class Payment
     public Guid CompanyId { get; set; }
     public PaymentDirection Direction { get; set; }
     public Guid PartnerId { get; set; }
-    public decimal Amount { get; set; }
+    public decimal Amount { get => field; set => field = Math.Round(value, 2, MidpointRounding.AwayFromZero); }
     public DateOnly Date { get; set; }
     public string? Reference { get; set; }
 

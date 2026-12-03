@@ -18,6 +18,7 @@ import { ErrorAlert } from "@/pages/pos/hotel/hotel-shared";
 import { MatchBadge, PartsSearchFields } from "@/pages/pos/specialist/PartsSearch";
 import { PrescriptionForm } from "@/pages/pos/specialist/PrescriptionForm";
 import { emptyPartsQuery, isPast, money, parseDecimal, qty, usePartsSearch, type PartsQuery } from "@/pages/pos/specialist/specialist-utils";
+import { formatDate, formatNumber } from "@/lib/format";
 
 // docs/POS_PLAN.md P7 at the till: prescriptions and substitutes (pharmacy), nozzles and fleet cards
 // (fuel station), the parts search (auto parts) and the attendant's check on a self-checkout lane.
@@ -81,12 +82,12 @@ export function TillPrescriptionDialog({ storeId, onPick, onClose }: {
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold tabular-nums">{p.number}</span>
                     <span>{p.patientName}</span>
-                    {p.payerName && <Badge variant="outline">{p.payerName} {intl.formatNumber(p.coveragePercent)}%</Badge>}
+                    {p.payerName && <Badge variant="outline">{p.payerName} {formatNumber(p.coveragePercent)}%</Badge>}
                     {p.state === PrescriptionState.PartlyDispensed && <Badge variant="secondary">{t("spec.rx.state.partlyDispensed")}</Badge>}
                     {isPast(p.validUntil) && <Badge variant="destructive">{t("spec.rx.expired")}</Badge>}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {t("spec.till.rx.byOn", { prescriber: p.prescriber, date: intl.formatDate(p.issuedOn) })}
+                    {t("spec.till.rx.byOn", { prescriber: p.prescriber, date: formatDate(p.issuedOn) })}
                   </span>
                   <span className="text-xs text-muted-foreground">
                     {p.lines.filter((l) => l.remaining > 0).map((l) => `${l.itemName} × ${qty(l.remaining)}`).join(" · ")}

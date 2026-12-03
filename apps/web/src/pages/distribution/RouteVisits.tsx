@@ -18,6 +18,7 @@ import { useCompanyMembers } from "@/hooks/usePosServices";
 import { useUrlParam } from "@/hooks/useUrlParam";
 import { formatAmount } from "@/lib/payroll-enums";
 import { RouteVisitOutcome, isoToday } from "@/lib/sales-order-enums";
+import { formatNumber, formatRate, formatTime } from "@/lib/format";
 
 const GRID_ID = "route-visits";
 
@@ -45,8 +46,8 @@ export function RouteVisits() {
         header: t("dist.visit.checkInAt"),
         cell: ({ row }) => (
           <span className="tnum">
-            {intl.formatTime(new Date(row.original.checkInAt), { timeStyle: "short" })}
-            {row.original.checkOutAt && ` – ${intl.formatTime(new Date(row.original.checkOutAt), { timeStyle: "short" })}`}
+            {formatTime(new Date(row.original.checkInAt))}
+            {row.original.checkOutAt && ` – ${formatTime(new Date(row.original.checkOutAt))}`}
           </span>
         ),
       },
@@ -87,7 +88,7 @@ export function RouteVisits() {
           <a className="text-primary underline-offset-2 hover:underline" target="_blank" rel="noreferrer"
             href={`https://www.google.com/maps?q=${row.original.latitude},${row.original.longitude}`}>
             {t("dist.visit.map")}
-            {row.original.accuracyMeters != null && ` (±${intl.formatNumber(Math.round(row.original.accuracyMeters))} m)`}
+            {row.original.accuracyMeters != null && ` (±${formatNumber(Math.round(row.original.accuracyMeters))} m)`}
           </a>
         ) : <span className="text-muted-foreground">{t("dist.visit.noPosition")}</span>),
       },
@@ -116,9 +117,9 @@ export function RouteVisits() {
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Kpi label={t("dist.kpi.visits")} value={summary ? intl.formatNumber(summary.visits) : "—"} />
-        <Kpi label={t("dist.kpi.withOrder")} value={summary ? intl.formatNumber(summary.withOrder) : "—"} />
-        <Kpi label={t("dist.kpi.strikeRate")} value={summary ? intl.formatNumber(summary.strikeRate, { style: "percent", maximumFractionDigits: 1 }) : "—"} />
+        <Kpi label={t("dist.kpi.visits")} value={summary ? formatNumber(summary.visits) : "—"} />
+        <Kpi label={t("dist.kpi.withOrder")} value={summary ? formatNumber(summary.withOrder) : "—"} />
+        <Kpi label={t("dist.kpi.strikeRate")} value={summary ? formatRate(summary.strikeRate, 1) : "—"} />
         <Kpi label={t("dist.kpi.dropSize")} value={summary ? formatAmount(summary.dropSize) : "—"} hint={summary ? `${t("dist.kpi.orderValue")}: ${formatAmount(summary.orderValue)}` : undefined} />
         <Kpi label={t("dist.kpi.collected")} value={summary ? formatAmount(summary.collected) : "—"} />
       </div>

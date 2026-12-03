@@ -7,6 +7,7 @@ import { useIntl, type IntlShape } from "react-intl";
 import { apiClient } from "@/api/client";
 import { DataGrid } from "@/components/data-grid/DataGrid";
 import { useDataGridUrlState } from "@/components/data-grid/useDataGridUrlState";
+import { formatDateTime } from "@/lib/format";
 
 const GRID_ID = "platform-activity";
 
@@ -63,7 +64,7 @@ export function PlatformActivityTab() {
       {
         accessorKey: "occurredAt",
         header: t("platform.activity.when"),
-        cell: ({ getValue }) => intl.formatDate(new Date(getValue() as string), { dateStyle: "medium", timeStyle: "short" }),
+        cell: ({ getValue }) => formatDateTime(new Date(getValue() as string)),
       },
       { accessorKey: "actorEmail", header: t("platform.activity.who"), cell: ({ getValue }) => (getValue() as string | undefined) ?? "—" },
       { accessorKey: "action", header: t("platform.activity.what"), cell: ({ getValue }) => t(`platform.activity.action.${getValue() as string}`) },

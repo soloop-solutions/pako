@@ -3,6 +3,7 @@ import type { ItemResponse } from "@pako/shared";
 import { useSearchParams } from "react-router-dom";
 
 import { apiClient } from "@/api/client";
+import { InvoiceDocumentType } from "@/lib/document-types";
 import { isoToday } from "@/lib/sales-order-enums";
 import { StockDocumentState, StockDocumentType } from "@/lib/stock-enums";
 import type { InvoicePrefill, InvoicePrefillLine } from "@/pages/invoicing/InvoiceForm";
@@ -38,6 +39,26 @@ export async function prefillFromSalesOrder(companyId: string, salesOrderId: str
         linkLabel: [draft.orderNumber, l.deliveryNumber].filter(Boolean).join(" · ") || undefined,
       };
     }),
+  };
+}
+
+export async function prefillFromInvoice(companyId: string, invoiceId: string, documentType: number): Promise<InvoicePrefill> {
+  const original = await apiClient.invoicesGET(companyId, invoiceId);
+  return {
+    partnerId: original.partnerId,
+    warehouseId: original.warehouseId ?? undefined,
+    documentType,
+    originalInvoiceId: original.id,
+    lines: original.lines.map((l): InvoicePrefillLine => ({
+      description: l.description,
+      quantity: String(l.quantity),
+      unitPrice: String(l.unitPrice),
+      discountPercent: String(l.discountPercent),
+      taxDefinitionId: l.taxDefinitionId ?? "",
+      itemId: l.itemId ?? "",
+      unitName: l.unitName ?? undefined,
+      revenueAccountId: l.revenueAccountId ?? "",
+    })),
   };
 }
 
@@ -81,12 +102,18 @@ export function useInvoicePrefill(companyId: string | null, nothingLeft: string)
   const salesOrderId = params.get("salesOrder");
   const undelivered = params.get("undelivered") === "1";
   const deliveryId = params.get("delivery");
-  const active = !!salesOrderId || !!deliveryId;
+  const returnOfId = params.get("returnOf");
+  const creditNoteOfId = params.get("creditNoteOf");
+  const active = !!salesOrderId || !!deliveryId || !!returnOfId || !!creditNoteOfId;
   const query = useQuery({
-    queryKey: ["invoicePrefill", companyId, salesOrderId, undelivered, deliveryId],
-    queryFn: () => (salesOrderId
-      ? prefillFromSalesOrder(companyId as string, salesOrderId, undelivered)
-      : prefillFromDelivery(companyId as string, deliveryId as string, nothingLeft)),
+    queryKey: ["invoicePrefill", companyId, salesOrderId, undelivered, deliveryId, returnOfId, creditNoteOfId],
+    queryFn: () => {
+      if (returnOfId) return prefillFromInvoice(companyId as string, returnOfId, InvoiceDocumentType.SalesReturn);
+      if (creditNoteOfId) return prefillFromInvoice(companyId as string, creditNoteOfId, InvoiceDocumentType.CreditNote);
+      return salesOrderId
+        ? prefillFromSalesOrder(companyId as string, salesOrderId, undelivered)
+        : prefillFromDelivery(companyId as string, deliveryId as string, nothingLeft);
+    },
     enabled: !!companyId && active,
     staleTime: 0,
     gcTime: 0,
@@ -94,7 +121,7 @@ export function useInvoicePrefill(companyId: string | null, nothingLeft: string)
   const clear = () =>
     setParams((prev) => {
       const next = new URLSearchParams(prev);
-      for (const key of ["salesOrder", "undelivered", "delivery"]) next.delete(key);
+      for (const key of ["salesOrder", "undelivered", "delivery", "returnOf", "creditNoteOf"]) next.delete(key);
       return next;
     }, { replace: true });
   return { active, prefill: query.data, error: query.error, isPending: active && query.isPending, clear };

@@ -24,7 +24,7 @@ public class SalesCreditService
             ?? Guid.Empty;
 
         var outstanding = Math.Max(0m, await _db.JournalEntryLines.AsNoTracking()
-            .Where(l => l.JournalEntry!.CompanyId == companyId && l.JournalEntry.State == JournalEntryState.Posted
+            .Where(l => l.JournalEntry!.CompanyId == companyId && l.JournalEntry.State != JournalEntryState.Draft
                 && l.AccountId == receivable && l.PartnerId == partnerId)
             .SumAsync(l => l.Debit - l.Credit));
 

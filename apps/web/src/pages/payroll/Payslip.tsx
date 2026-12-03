@@ -13,6 +13,7 @@ import {
   PayrollAdjustmentKind,
   payrollAdjustmentKindLabel,
 } from "@/lib/payroll-enums";
+import { formatNumber } from "@/lib/format";
 
 type PayslipProps = {
   companyName: string;
@@ -65,7 +66,7 @@ export function Payslip({ companyName, periodStart, periodEnd, line, className }
       label += ` (${intl.formatMessage(
         { id: "payroll.payslip.hoursTimes" },
         {
-          hours: intl.formatNumber(hours, { maximumFractionDigits: 2 }),
+          hours: formatNumber(hours, { maxFractionDigits: 2 }),
           multiplier: formatMoney(multiplier ?? 1),
         },
       )})`;

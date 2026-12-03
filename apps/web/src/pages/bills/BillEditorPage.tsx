@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useIntl } from "react-intl";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import type {
   AccountResponse,
   BillResponse,
@@ -50,6 +51,33 @@ export function BillEditorPage({ kind }: { kind: BillEditorKind }) {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const [params] = useSearchParams();
+  const returnOfId = !id ? params.get("returnOf") : null;
+  const creditNoteOfId = !id ? params.get("creditNoteOf") : null;
+  const originalId = returnOfId ?? creditNoteOfId;
+  const [prefill, setPrefill] = useState<{ partnerId: string; documentType: number; originalBillId: string } | null>(null);
+  const [prefillSettled, setPrefillSettled] = useState(!originalId);
+
+  useEffect(() => {
+    if (!companyId || !originalId) return;
+    let cancelled = false;
+    apiClient.billsGET(companyId, originalId)
+      .then((original) => {
+        if (cancelled) return;
+        setPrefill({
+          partnerId: original.partnerId,
+          documentType: returnOfId ? BillDocumentType.PurchaseReturn : BillDocumentType.CreditNote,
+          originalBillId: original.id,
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        toast.error(getApiErrorMessage(err, intl.formatMessage({ id: "billForm.createError" })));
+        navigate(returnOfId ? "/purchase-returns" : "/bills", { replace: true });
+      })
+      .finally(() => { if (!cancelled) setPrefillSettled(true); });
+    return () => { cancelled = true; };
+  }, [companyId, originalId, returnOfId, intl, navigate]);
 
   const refresh = useCallback(async () => {
     if (!companyId) return;
@@ -145,7 +173,7 @@ export function BillEditorPage({ kind }: { kind: BillEditorKind }) {
         </Alert>
       )}
 
-      {loaded && editable && (
+      {loaded && editable && prefillSettled && (
         <BillForm
           key={formKey}
           companyId={activeCompany.id}
@@ -157,8 +185,10 @@ export function BillEditorPage({ kind }: { kind: BillEditorKind }) {
           isVatRegistered={activeCompany.isVatRegistered}
           editingBill={bill ?? undefined}
           fixedDocumentType={fixedDocumentType}
+          prefill={prefill ?? undefined}
           onCreated={handleCreated}
           onSaved={() => bill && leave(detailPath(bill))}
+          onReload={() => { setFormKey((k) => k + 1); void refresh(); }}
           onCancel={() => leave(id && bill ? detailPath(bill) : listPath)}
           onPartnerCreated={() => void refresh()}
           onItemCreated={() => void refresh()}

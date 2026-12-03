@@ -1,3 +1,4 @@
+using Pako.Domain.Shared;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -99,6 +100,7 @@ public class StatutoryParametersController : ControllerBase
     public async Task<ActionResult<PayrollParameters>> ForCompany(Guid companyId, [FromQuery] DateOnly? date = null)
     {
         var on = date ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        if (!DateRules.IsValid(on)) return BadRequest();
         return Ok(await _parameters.ForCompanyAsync(companyId, on));
     }
 }

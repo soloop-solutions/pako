@@ -12,6 +12,7 @@ import { Select } from "@/components/ui/select";
 import { useCompany } from "@/context/CompanyContext";
 import { cn } from "@/lib/utils";
 import { VENUE_TIME_ZONE } from "@/pages/pos/hotel/hotel-utils";
+import { formatDateTime, formatTime } from "@/lib/format";
 
 /** How long a verdict stays on screen before the scanner is ready for the next guest. */
 const CLEAR_AFTER_MS = 3500;
@@ -177,7 +178,7 @@ export function TicketScanner() {
             placeholder={t("hotel.scan.pickEvent")}
             options={list.map((e) => ({
               value: e.id,
-              label: `${e.name} · ${intl.formatDate(e.startsAt, { timeZone: VENUE_TIME_ZONE, dateStyle: "short", timeStyle: "short" })}`,
+              label: `${e.name} · ${formatDateTime(e.startsAt, { timeZone: VENUE_TIME_ZONE })}`,
             }))}
           />
         </div>
@@ -249,7 +250,7 @@ export function TicketScanner() {
               {verdict.ticketType && <p className="text-2xl font-semibold">{verdict.ticketType}</p>}
               {verdict.usedAt && (
                 <p className="text-2xl" data-testid="scan-used-at">
-                  {t("hotel.scan.usedAt", { time: intl.formatTime(verdict.usedAt, { timeZone: VENUE_TIME_ZONE, hour: "2-digit", minute: "2-digit", second: "2-digit" }) })}
+                  {t("hotel.scan.usedAt", { time: formatTime(verdict.usedAt, { timeZone: VENUE_TIME_ZONE, seconds: true }) })}
                 </p>
               )}
             </>

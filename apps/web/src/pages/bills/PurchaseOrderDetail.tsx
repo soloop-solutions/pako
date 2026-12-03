@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PurchaseOrderResponse, SavePurchaseOrderRequest } from "@pako/shared";
+import { useTabMeta } from "@/context/TabsContext";
 import { ArrowLeft, FileText, PackageCheck, Plus, X } from "lucide-react";
 import { useIntl } from "react-intl";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -23,6 +24,7 @@ import { PurchaseOrderState } from "@/lib/purchase-order-enums";
 import { taxRatePercentLabel } from "@/lib/tax-enums";
 import { ProgressBadge, PurchaseOrderStateBadge } from "@/pages/bills/PurchaseOrderBadges";
 import { WarehouseField } from "@/pages/inventory/StockFields";
+import { formatDate, formatNumber } from "@/lib/format";
 
 interface Line {
   itemId: string;
@@ -73,6 +75,7 @@ export function PurchaseOrderDetail() {
   const taxOptions = taxes.filter((tx) => tx.scope !== 0).map((tx) => ({ value: tx.id, label: taxRatePercentLabel(tx) }));
 
   const order = orderQuery.data;
+  useTabMeta({ title: order ? `${intl.formatMessage({ id: "po.title" })} ${order.number ?? ""}`.trim() : undefined });
   const itemOptions = useMemo(() => {
     const options = items.map((i) => ({ value: i.id, label: `${i.code} · ${i.name}`, description: i.unit }));
     // An order line's item no search has returned yet keeps a label: the line's description.
@@ -235,7 +238,7 @@ export function PurchaseOrderDetail() {
     const item = items.find((i) => i.id === l.itemId);
     return !item || !!item.trackInventory;
   });
-  const qty = (v: number) => intl.formatNumber(v);
+  const qty = (v: number) => formatNumber(v);
 
   return (
     <div className="flex flex-col gap-4">
@@ -248,7 +251,7 @@ export function PurchaseOrderDetail() {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle className="flex items-center gap-2">
+            <CardTitle role="heading" aria-level={1} className="flex items-center gap-2">
               {t("po.title")} {order?.number ?? (nextNumber ? <span className="text-muted-foreground tabular-nums">{nextNumber}</span> : "")}
               {order ? <PurchaseOrderStateBadge state={order.state} /> : <Badge variant="outline" className="italic">{t("po.state.0")}</Badge>}
               {order && order.state !== PurchaseOrderState.Draft && <ProgressBadge progress={order.progress} />}
@@ -381,7 +384,7 @@ export function PurchaseOrderDetail() {
                   {order.bills.map((b) => (
                     <li key={b.billId}>
                       <Link className="underline underline-offset-2" to={`/bills/${b.billId}`}>
-                        {intl.formatDate(new Date(`${b.issueDate}T00:00`), { dateStyle: "medium" })} · {b.vendorReference ?? t("po.billNoReference")}
+                        {formatDate(new Date(`${b.issueDate}T00:00`))} · {b.vendorReference ?? t("po.billNoReference")}
                       </Link>{" "}
                       <span className="text-muted-foreground">({t(`po.billState.${b.state}`)})</span>
                     </li>

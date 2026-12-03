@@ -18,6 +18,7 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { downloadFileResponse } from "@/lib/download";
 import { splitRecipients } from "@/lib/invoice-email";
+import { formatDateTime } from "@/lib/format";
 
 // Email delivery (docs/EMAIL.md): the server-rendered PDF of an invoice, and sending it to the customer.
 // The PDF and the email carry the server's amounts; nothing here computes a figure.
@@ -93,7 +94,7 @@ export function InvoiceEmailCard({ companyId, invoiceId, documentLabel, number, 
         accessorKey: "createdAt",
         header: t("invoiceEmail.col.when"),
         enableSorting: false,
-        cell: ({ getValue }) => intl.formatDate(getValue() as string, { dateStyle: "short", timeStyle: "short" }),
+        cell: ({ getValue }) => formatDateTime(getValue() as string),
       },
       { accessorKey: "recipient", header: t("invoiceEmail.col.to"), enableSorting: false },
       {

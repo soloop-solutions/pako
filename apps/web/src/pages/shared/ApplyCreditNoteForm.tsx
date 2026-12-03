@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { formatMoney } from "@/lib/format";
 
 export type CreditNoteOption = { id: string; label: string; total: number };
 
@@ -100,7 +101,7 @@ export function ApplyCreditNoteForm({
             options={options.map((option) => ({
               value: option.id,
               label: option.label,
-              description: `${intl.formatMessage({ id: "applyCreditNote.available" })} ${option.total.toFixed(2)}`,
+              description: `${intl.formatMessage({ id: "applyCreditNote.available" })} ${formatMoney(option.total)}`,
             }))}
           />
         </FormField>

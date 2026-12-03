@@ -2,6 +2,7 @@ import { useIntl } from "react-intl";
 
 import { formatMoney } from "@/lib/amount";
 import type { BankStatementListTotalsResponse, JournalListTotalsResponse, ListSumResponse, ListTotalsResponse } from "@pako/shared";
+import { formatNumber } from "@/lib/format";
 
 export interface ListFigure {
   labelId: string;
@@ -31,10 +32,9 @@ export function ListFiguresBar({ figures, isLoading }: { figures: ListFigure[] |
 }
 
 function useMoney() {
-  const intl = useIntl();
   return {
     money: (value: number) => formatMoney(value),
-    count: (value: number) => intl.formatNumber(value),
+    count: (value: number) => formatNumber(value),
   };
 }
 

@@ -5,6 +5,7 @@ import { Check, CreditCard, FileText, Plus, Undo2 } from "lucide-react";
 
 import { apiClient } from "@/api/client";
 import type { TimelineEvent } from "@pako/shared";
+import { formatDateTime } from "@/lib/format";
 
 interface ActivityTimelineProps {
   companyId: string;
@@ -78,7 +79,7 @@ export function ActivityTimeline({ companyId, documentKind, documentId }: Activi
                   )}
                 </div>
                 <span className="text-xs text-muted-foreground">
-                  {date.toLocaleDateString()} {date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  {formatDateTime(date)}
                 </span>
               </div>
             </div>

@@ -37,6 +37,7 @@ import { BillProjectField } from "@/pages/construction/BillProjectFields";
 import { FormDialog } from "@/components/shared/FormDialog";
 import { PartnerForm } from "@/pages/shared/PartnerForm";
 import { QuickItemForm } from "@/pages/shared/QuickItemForm";
+import { isConcurrencyConflict, toastConcurrencyConflict } from "@/lib/concurrency";
 import { useHotkey } from "@/hooks/useHotkey";
 import { useMyAccess } from "@/hooks/useMyAccess";
 
@@ -70,6 +71,8 @@ type Line = {
 export interface InvoicePrefill {
   partnerId: string;
   warehouseId?: string;
+  documentType?: number;
+  originalInvoiceId?: string;
   lines: Line[];
 }
 export type InvoicePrefillLine = Line;
@@ -154,6 +157,7 @@ type InvoiceFormProps = {
   // onSaved instead of onCreated. Only reachable from InvoiceDetail.tsx for a Draft document.
   editingInvoice?: InvoiceResponse;
   onSaved?: () => void;
+  onReload?: () => void;
   // docs/POS_PLAN.md P6: a new invoice filled from a sales order or a delivery note.
   prefill?: InvoicePrefill;
   /** Called after an inline partner creation so the parent can refresh its data. */
@@ -186,6 +190,7 @@ export function InvoiceForm({
   fixedDocumentType,
   editingInvoice,
   onSaved,
+  onReload,
   prefill,
   onPartnerCreated,
   onItemCreated,
@@ -222,8 +227,8 @@ export function InvoiceForm({
       ? (findTaxByCode(taxes, "S18")?.id ?? defaultTaxId)
       : defaultTaxId);
   const partnerDrivenAccountId = selectedCustomer?.defaultRevenueAccountId ?? "";
-  const [documentType, setDocumentType] = useState<number>(editingInvoice?.documentType ?? fixedDocumentType ?? InvoiceDocumentType.Invoice);
-  const [originalInvoiceId, setOriginalInvoiceId] = useState(editingInvoice?.originalInvoiceId ?? "");
+  const [documentType, setDocumentType] = useState<number>(editingInvoice?.documentType ?? fixedDocumentType ?? prefill?.documentType ?? InvoiceDocumentType.Invoice);
+  const [originalInvoiceId, setOriginalInvoiceId] = useState(editingInvoice?.originalInvoiceId ?? prefill?.originalInvoiceId ?? "");
   const [issueDate, setIssueDate] = useState(editingInvoice?.issueDate ?? today);
   const [dueDate, setDueDate] = useState(editingInvoice?.dueDate ?? today);
   const [internalNotes, setInternalNotes] = useState(editingInvoice?.internalNotes ?? "");
@@ -648,6 +653,7 @@ export function InvoiceForm({
 
       if (editingInvoice) {
         await apiClient.invoicesPUT(companyId, editingInvoice.id, {
+          rowVersion: editingInvoice.rowVersion,
           partnerId,
           issueDate,
           dueDate,
@@ -707,7 +713,8 @@ export function InvoiceForm({
     } catch (err) {
       const msg = getApiErrorMessage(err, intl.formatMessage({ id: editingInvoice ? "invoiceForm.saveError" : "invoiceForm.createError" }));
       setApiError(msg);
-      toast.error(msg);
+      if (isConcurrencyConflict(err)) toastConcurrencyConflict(msg, intl.formatMessage({ id: "errors.reload" }), () => onReload?.());
+      else toast.error(msg);
     } finally {
       keepOpenRef.current = false;
       postAfterCreateRef.current = false;

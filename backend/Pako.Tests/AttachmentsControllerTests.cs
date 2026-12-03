@@ -47,7 +47,7 @@ public class AttachmentsControllerTests : IAsyncLifetime
     private static IFormFile MakeFormFile(int sizeBytes = 12, string fileName = "receipt.pdf", string contentType = "application/pdf")
     {
         var bytes = sizeBytes <= 12
-            ? Encoding.UTF8.GetBytes("hello world!"[..sizeBytes])
+            ? Encoding.UTF8.GetBytes("%PDF-1.4 hel"[..sizeBytes])
             : new byte[sizeBytes];
         var stream = new MemoryStream(bytes);
         return new FormFile(stream, 0, bytes.Length, "file", fileName) { Headers = new HeaderDictionary(), ContentType = contentType };
@@ -81,6 +81,45 @@ public class AttachmentsControllerTests : IAsyncLifetime
         Assert.Equal("Partner", created.OwnerType);
         Assert.Equal(partnerId, created.OwnerId);
         Assert.Equal(12, created.SizeBytes);
+    }
+
+    [Fact]
+    public async Task Upload_ExecutableFile_Rejected_R32()
+    {
+        var (db, companyId, partnerId) = await SeedAsync();
+        var controller = NewController(db);
+        var bytes = Encoding.ASCII.GetBytes("MZ");
+        var exe = new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "evil.exe") { Headers = new HeaderDictionary(), ContentType = "application/x-msdownload" };
+
+        var result = await controller.Upload(companyId, MakeUploadRequest(partnerId, file: exe));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Upload_ExecutableRenamedToPdf_Rejected_R32()
+    {
+        var (db, companyId, partnerId) = await SeedAsync();
+        var controller = NewController(db);
+        var bytes = Encoding.ASCII.GetBytes("MZ-not-a-pdf");
+        var disguised = new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "invoice.pdf") { Headers = new HeaderDictionary(), ContentType = "application/pdf" };
+
+        var result = await controller.Upload(companyId, MakeUploadRequest(partnerId, file: disguised));
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task Upload_PngWithRealSignature_Accepted_R32()
+    {
+        var (db, companyId, partnerId) = await SeedAsync();
+        var controller = NewController(db);
+        var bytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0 };
+        var png = new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "scan.png") { Headers = new HeaderDictionary(), ContentType = "image/png" };
+
+        var result = await controller.Upload(companyId, MakeUploadRequest(partnerId, file: png));
+
+        Assert.IsType<AttachmentResponse>(Assert.IsType<ObjectResult>(result.Result).Value);
     }
 
     [Fact]
@@ -157,7 +196,7 @@ public class AttachmentsControllerTests : IAsyncLifetime
 
         var fileResult = Assert.IsType<FileContentResult>(result);
         Assert.Equal("application/pdf", fileResult.ContentType);
-        Assert.Equal("hello world!", Encoding.UTF8.GetString(fileResult.FileContents));
+        Assert.Equal("%PDF-1.4 hel", Encoding.UTF8.GetString(fileResult.FileContents));
     }
 
     [Fact]

@@ -8,6 +8,7 @@ import { FormDialog } from "@/components/shared/FormDialog";
 import { Button } from "@/components/ui/button";
 import { TabLineState } from "@/lib/pos-enums";
 import { printCoupon } from "@/lib/pos-print";
+import { formatDate, formatNumber, formatRate, formatTime } from "@/lib/format";
 
 const money = (v: number) => formatMoney(v);
 
@@ -27,7 +28,7 @@ export const PreBillReceipt = forwardRef<HTMLDivElement, { tab: TabResponse; boo
       <hr className="my-1 border-dashed border-black" />
       <div className="flex justify-between">
         <span>{tab.number}{tab.tableName ? ` · ${tab.tableName}` : ""}</span>
-        <span>{intl.formatDate(new Date())} {intl.formatTime(new Date())}</span>
+        <span>{formatDate(new Date())} {formatTime(new Date())}</span>
       </div>
       <div className="flex justify-between">
         <span>{t("rest.waiterName", { name: tab.waiterName })}</span>
@@ -43,7 +44,7 @@ export const PreBillReceipt = forwardRef<HTMLDivElement, { tab: TabResponse; boo
           </div>
           {!l.parentLineId && (
             <div className="pl-2">
-              {intl.formatNumber(l.quantity)} × {money(l.unitPrice)}
+              {formatNumber(l.quantity)} × {money(l.unitPrice)}
               {l.modifiers ? ` · ${l.modifiers}` : ""}
             </div>
           )}
@@ -67,7 +68,7 @@ export const PreBillReceipt = forwardRef<HTMLDivElement, { tab: TabResponse; boo
           <tbody>
             {tab.billTaxes?.map((tx) => (
               <tr key={tx.taxLetter}>
-                <td>{tx.taxLetter} {intl.formatNumber(tx.taxRate, { style: "percent", maximumFractionDigits: 2 })}</td>
+                <td>{tx.taxLetter} {formatRate(tx.taxRate, 2)}</td>
                 <td className="text-right">{money(tx.net)}</td>
                 <td className="text-right">{money(tx.tax)}</td>
               </tr>

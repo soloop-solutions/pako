@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { useCompany } from "@/context/CompanyContext";
 import { HotelBookingState } from "@/lib/pos-enums";
 import { addDays, hotelCalendarKey, isoDate } from "@/pages/pos/hotel/hotel-utils";
+import { formatDate } from "@/lib/format";
 
 // docs/POS_PLAN.md §6.4 / P5: a restaurant or bar tab charged to a checked-in room. The tab's
 // unpaid lines move to the guest's folio (the server checks the guest is in house); the guest pays
@@ -85,7 +86,7 @@ export function ChargeToRoomDialog({ tab, onClose, onDone }: { tab: TabResponse;
                   <BedDouble className="size-4 shrink-0" />
                   <span className="w-14 font-bold tabular-nums">{b.roomNumber}</span>
                   <span className="min-w-0 flex-1 truncate">{b.guestName}</span>
-                  <span className="text-xs text-muted-foreground">{t("hotel.chargeToRoom.until", { date: intl.formatDate(b.departure) })}</span>
+                  <span className="text-xs text-muted-foreground">{t("hotel.chargeToRoom.until", { date: formatDate(b.departure) })}</span>
                 </button>
               </li>
             ))}

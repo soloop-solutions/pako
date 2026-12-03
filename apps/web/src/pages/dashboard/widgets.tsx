@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { widgetDef, type KpiFormat } from "@/pages/dashboard/catalog";
 import { bucketLabel, rangeLabel, useFormatters, type Formatters } from "@/pages/dashboard/format";
 import { BarList, ChartTable, ColumnChart, Legend, LineChart, StackedBar, StatFigure, type Format, type Series } from "@/pages/dashboard/charts";
+import { formatDate } from "@/lib/format";
 
 const categorical = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)"];
 const ordinal = ["var(--chart-ord-1)", "var(--chart-ord-2)", "var(--chart-ord-3)", "var(--chart-ord-4)", "var(--chart-ord-5)"];
@@ -84,7 +85,7 @@ export function WidgetCard({
     if (!kpi) return null;
     const format = formatFor(f, def.kpi.format);
     const balance = ["kpi.cash", "kpi.receivables", "kpi.payables", "kpi.overdueReceivables", "kpi.overduePayables", "kpi.headcount", "kpi.stockValue", "kpi.lowStock"].includes(widget.key);
-    subtitle = balance ? intl.formatMessage({ id: "dashboard.asOf" }, { date: intl.formatDate(new Date(`${data.to}T00:00`), { dateStyle: "medium" }) }) : currentName;
+    subtitle = balance ? intl.formatMessage({ id: "dashboard.asOf" }, { date: formatDate(new Date(`${data.to}T00:00`)) }) : currentName;
     body = (
       <StatFigure
         value={format(kpi.current)}
@@ -189,7 +190,7 @@ export function WidgetCard({
     const items = ranks[widget.key];
     const format = widget.key === "headcountByDepartment" ? f.count : f.money;
     if (widget.key === "headcountByDepartment" || (widget.key === "stockByItem" && !hasCompare)) {
-      subtitle = intl.formatMessage({ id: "dashboard.asOf" }, { date: intl.formatDate(new Date(`${data.to}T00:00`), { dateStyle: "medium" }) });
+      subtitle = intl.formatMessage({ id: "dashboard.asOf" }, { date: formatDate(new Date(`${data.to}T00:00`)) });
     } else if (hasCompare) {
       subtitle = intl.formatMessage({ id: "dashboard.comparedWith" }, { current: currentName, previous: previousName });
     }
@@ -224,7 +225,7 @@ export function WidgetCard({
   if (widget.key === "receivablesAging" || widget.key === "payablesAging") {
     const buckets = widget.key === "receivablesAging" ? data.receivablesAging : data.payablesAging;
     const asOf = new Date(`${data.agingAsOf ?? data.to}T00:00`);
-    subtitle = intl.formatMessage({ id: "dashboard.openAt" }, { date: intl.formatDate(asOf, { dateStyle: "medium" }) });
+    subtitle = intl.formatMessage({ id: "dashboard.openAt" }, { date: formatDate(asOf) });
     const names = agingKeys.map((k) => intl.formatMessage({ id: `dashboard.aging.${k}` }));
     const amounts = agingKeys.map((k) => buckets.find((b) => b.key === k)?.amount ?? 0);
     table = {

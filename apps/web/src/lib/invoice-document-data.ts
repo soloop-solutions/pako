@@ -1,4 +1,5 @@
 import type { InvoiceDocumentData, InvoiceLineData, InvoiceVatRow } from "@/components/shared/InvoiceDocument";
+import { formatRate } from "@/lib/format";
 
 // ---------------------------------------------------------------------------
 // Builds InvoiceDocumentData (the printed invoice) from a saved invoice (the single-invoice GET) or
@@ -120,7 +121,7 @@ function buildCustomerBlock(c: CustomerDocumentInfo | undefined): InvoiceDocumen
   };
 }
 
-const rateLabel = (tax: TaxInput | undefined) => (tax ? `${+(tax.rate * 100).toFixed(2)}%` : undefined);
+const rateLabel = (tax: TaxInput | undefined) => (tax ? formatRate(tax.rate) : undefined);
 
 function vatRows(rows: ServerVatRow[] | undefined, taxes: TaxInput[]): InvoiceVatRow[] | undefined {
   return rows?.map((row) => {

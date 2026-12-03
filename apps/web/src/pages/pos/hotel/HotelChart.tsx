@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { BookingDetailsDialog, BookingFormDialog } from "@/pages/pos/hotel/BookingDialogs";
 import { ErrorAlert } from "@/pages/pos/hotel/hotel-shared";
 import { BOOKING_BADGE, addDays, daysBetween, hotelCalendarKey, isIsoDate, isoDate, parseIso } from "@/pages/pos/hotel/hotel-utils";
+import { formatDate } from "@/lib/format";
 
 const DAY_W = 44;
 const ROW_H = 34;
@@ -88,8 +89,8 @@ export function HotelChart() {
       { accessorKey: "number", header: t("hotel.booking.number"), cell: ({ getValue }) => <span className="tabular-nums">{getValue() as string}</span> },
       { accessorKey: "guestName", header: t("hotel.booking.guestName") },
       { accessorKey: "roomTypeName", header: t("hotel.room.type") },
-      { id: "arrival", header: t("hotel.booking.arrival"), accessorFn: (b) => b.arrival, cell: ({ row }) => intl.formatDate(row.original.arrival) },
-      { id: "departure", header: t("hotel.booking.departure"), accessorFn: (b) => b.departure, cell: ({ row }) => intl.formatDate(row.original.departure) },
+      { id: "arrival", header: t("hotel.booking.arrival"), accessorFn: (b) => b.arrival, cell: ({ row }) => formatDate(row.original.arrival) },
+      { id: "departure", header: t("hotel.booking.departure"), accessorFn: (b) => b.departure, cell: ({ row }) => formatDate(row.original.departure) },
       { accessorKey: "nights", header: t("hotel.booking.nightsHeader"), meta: { numeric: true } },
       {
         id: "state",
@@ -203,7 +204,7 @@ export function HotelChart() {
                           disabled={!writable}
                           className={cn("h-full shrink-0 border-r hover:bg-accent", d === today && "bg-primary/5")}
                           style={{ width: DAY_W }}
-                          aria-label={t("hotel.chart.newAt", { room: room.number, date: intl.formatDate(parseIso(d)) })}
+                          aria-label={t("hotel.chart.newAt", { room: room.number, date: formatDate(parseIso(d)) })}
                           onClick={() => setCreating({ roomTypeId: room.roomTypeId, roomId: room.roomId, arrival: d })}
                         />
                       ))}

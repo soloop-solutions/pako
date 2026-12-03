@@ -15,13 +15,13 @@ vi.mock("@/api/client", async (importOriginal) => {
 
 vi.mock("@/context/CompanyContext", () => ({ useCompany: () => ({ activeCompanyId: "c1" }) }));
 
-function renderGate() {
+function renderGate(write = false) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <MemoryRouter>
       <IntlProviderWrapper>
         <QueryClientProvider client={queryClient}>
-          <ModuleGate module="payroll">
+          <ModuleGate module="payroll" write={write}>
             <p>Payroll runs</p>
           </ModuleGate>
         </QueryClientProvider>
@@ -43,6 +43,25 @@ describe("ModuleGate", () => {
   it("shows the page when the module is available", async () => {
     getMyAccess.mockResolvedValue({ modules: { payroll: 3 } });
     renderGate();
+    expect(await screen.findByText("Payroll runs")).toBeInTheDocument();
+  });
+
+  it("blocks a write page for a read-only member and says so", async () => {
+    getMyAccess.mockResolvedValue({ modules: { payroll: 1 } });
+    renderGate(true);
+    expect(await screen.findByTestId("module-read-only")).toBeInTheDocument();
+    expect(screen.queryByText("Payroll runs")).not.toBeInTheDocument();
+  });
+
+  it("shows a write page to a member who can write", async () => {
+    getMyAccess.mockResolvedValue({ modules: { payroll: 2 } });
+    renderGate(true);
+    expect(await screen.findByText("Payroll runs")).toBeInTheDocument();
+  });
+
+  it("still shows a read page to a read-only member", async () => {
+    getMyAccess.mockResolvedValue({ modules: { payroll: 1 } });
+    renderGate(false);
     expect(await screen.findByText("Payroll runs")).toBeInTheDocument();
   });
 });

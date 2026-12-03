@@ -155,8 +155,8 @@ describe("expense book", () => {
   it("a manual row opens the journal entry", async () => {
     renderReports(EB);
     await screen.findByText("BILL-0001");
-    const manual = screen.getAllByRole("row").find((r) => r.textContent?.includes("2026-01-31")) as HTMLElement;
-    fireEvent.click(within(manual).getByText("2026-01-31"));
+    const manual = screen.getAllByRole("row").find((r) => r.textContent?.includes("31.01.2026")) as HTMLElement;
+    fireEvent.click(within(manual).getByText("31.01.2026"));
     expect(route()).toBe(`/ledger?entry=${ENTRY_MANUAL}`);
   });
 

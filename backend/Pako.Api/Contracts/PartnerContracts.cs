@@ -62,7 +62,8 @@ public record UpdatePartnerRequest(
     Guid? DefaultExpenseAccountId = null,
     Guid? DefaultRevenueAccountId = null,
     // Client request 2026-11-23: VAT number, required when IsVatRegistered.
-    string? VatNumber = null);
+    string? VatNumber = null,
+    uint? RowVersion = null);
 
 public record PartnerResponse(
     Guid Id,
@@ -94,7 +95,8 @@ public record PartnerResponse(
     Guid? DefaultRevenueAccountId = null,
     // Client request 2026-11-23: VAT number, required when IsVatRegistered.
     string? VatNumber = null,
-    bool IsActive = true);
+    bool IsActive = true,
+    uint RowVersion = 0);
 
 public record CreditExposureResponse(
     decimal? CreditLimit,

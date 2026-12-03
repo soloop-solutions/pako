@@ -32,6 +32,7 @@ import { downloadFileResponse } from "@/lib/download";
 import { Payslip, PayslipPrintPortal } from "@/pages/payroll/Payslip";
 import { useMyAccess } from "@/hooks/useMyAccess";
 import { useConfirm } from "@/components/ui/confirm-context";
+import { formatDateRange } from "@/lib/format";
 
 const PAYSLIPS_GRID_ID = "payslips";
 
@@ -393,7 +394,7 @@ export function PayrollRunDetail() {
                 <Badge variant={payrollRunStateBadgeVariant(run.state)}>{payrollRunStateLabel(run.state, intl)}</Badge>
               </div>
               <CardDescription>
-                {intl.formatMessage({ id: "payrollRunDetail.title" })} · {run.periodStart} \u2013 {run.periodEnd}
+                {intl.formatMessage({ id: "payrollRunDetail.title" })} · {formatDateRange(run.periodStart, run.periodEnd)}
               </CardDescription>
               <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
                 {run.approvedAt && (

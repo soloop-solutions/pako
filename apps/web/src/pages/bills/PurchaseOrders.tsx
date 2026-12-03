@@ -21,6 +21,7 @@ import { useUrlParam } from "@/hooks/useUrlParam";
 import { PURCHASE_ORDER_STATES, PurchaseOrderState } from "@/lib/purchase-order-enums";
 import { PurchaseOrderStateBadge, ProgressBadge } from "@/pages/bills/PurchaseOrderBadges";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/format";
 
 const GRID_ID = "purchase-orders";
 const RIBBON_FILTERS = ["from", "to", "partnerId", "warehouseId"] as const;
@@ -66,13 +67,13 @@ export function PurchaseOrders() {
 
   const columns = useMemo<ColumnDef<PurchaseOrderSummaryResponse>[]>(
     () => [
-      { accessorKey: "date", header: t("po.col.date"), cell: ({ getValue }) => intl.formatDate(new Date(`${getValue() as string}T00:00`), { dateStyle: "medium" }) },
+      { accessorKey: "date", header: t("po.col.date"), cell: ({ getValue }) => formatDate(new Date(`${getValue() as string}T00:00`)) },
       { accessorKey: "number", header: t("po.col.number"), cell: ({ getValue }) => (getValue() as string | undefined) ?? t("stock.doc.draftNumber") },
       { accessorKey: "partnerName", header: t("po.col.vendor") },
       {
         accessorKey: "expectedDate",
         header: t("po.col.expected"),
-        cell: ({ getValue }) => (getValue() ? intl.formatDate(new Date(`${getValue() as string}T00:00`), { dateStyle: "medium" }) : "—"),
+        cell: ({ getValue }) => (getValue() ? formatDate(new Date(`${getValue() as string}T00:00`)) : "—"),
       },
       { accessorKey: "lineCount", header: t("stock.doc.lines"), meta: { numeric: true } },
       { accessorKey: "state", header: t("po.col.state"), cell: ({ getValue }) => <PurchaseOrderStateBadge state={getValue() as number} /> },

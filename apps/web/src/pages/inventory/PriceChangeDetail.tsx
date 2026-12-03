@@ -25,6 +25,7 @@ import { downloadFileResponse } from "@/lib/download";
 import { formatAmount } from "@/lib/payroll-enums";
 import { PriceChangeState } from "@/lib/stock-enums";
 import { priceListLabel } from "@/lib/price-lists";
+import { formatNumber } from "@/lib/format";
 
 interface Line {
   itemId: string;
@@ -254,7 +255,7 @@ export function PriceChangeDetail() {
                     <div className="flex flex-col gap-1">
                       {index === 0 && <Label>{t("price.col.onHand")}</Label>}
                       <span className="flex h-9 items-center justify-end text-sm tnum text-muted-foreground">
-                        {saved?.quantity == null ? "—" : intl.formatNumber(saved.quantity)}
+                        {saved?.quantity == null ? "—" : formatNumber(saved.quantity)}
                       </span>
                     </div>
                     <div className="flex flex-col gap-1">

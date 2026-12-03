@@ -9,6 +9,7 @@ using Pako.Api.Contracts;
 using Pako.Api.Services;
 using Pako.Domain.Companies;
 using Pako.Domain.Inventory;
+using Pako.Domain.Ledger;
 using Pako.Domain.Tax;
 using Pako.Infrastructure;
 using Pako.Domain.Hr;
@@ -70,12 +71,13 @@ public class ItemsController : ControllerBase
         var sortField = descending ? sort![1..] : sort;
         query = sortField?.ToLowerInvariant() switch
         {
-            "name" => descending ? query.OrderByDescending(i => i.Name) : query.OrderBy(i => i.Name),
+            "name" => descending ? query.OrderByDescending(i => EF.Functions.Collate(i.Name, "sq-x-icu")) : query.OrderBy(i => EF.Functions.Collate(i.Name, "sq-x-icu")),
             "defaultunitprice" => descending ? query.OrderByDescending(i => i.DefaultUnitPrice) : query.OrderBy(i => i.DefaultUnitPrice),
             "unit" => descending ? query.OrderByDescending(i => i.Unit) : query.OrderBy(i => i.Unit),
             "type" => descending ? query.OrderByDescending(i => i.Type) : query.OrderBy(i => i.Type),
             _ => descending ? query.OrderByDescending(i => i.Code) : query.OrderBy(i => i.Code)
         };
+        query = ((IOrderedQueryable<Item>)query).ThenBy(i => i.Id);
 
         var total = await query.CountAsync();
         var items = await query
@@ -121,6 +123,12 @@ public class ItemsController : ControllerBase
             return BadRequest("Item name is required.");
         if (string.IsNullOrWhiteSpace(request.Unit))
             return BadRequest("Unit is required.");
+        if (request.Name.Trim().Length > 256)
+            return BadRequest(string.Format(_localizer["FieldTooLong"].Value, "Name", 256));
+        if (request.Unit.Trim().Length > 32)
+            return BadRequest(string.Format(_localizer["FieldTooLong"].Value, "Unit", 32));
+        if (request.DefaultUnitPrice is < 0 or > 1_000_000_000m)
+            return BadRequest(_localizer["ItemPriceNegative"].Value);
 
         if (request.DefaultRevenueAccountId is null || request.DefaultExpenseAccountId is null || request.DefaultInventoryAccountId is null)
             return BadRequest(_localizer["ItemDefaultAccountsRequired"].Value);
@@ -193,10 +201,21 @@ public class ItemsController : ControllerBase
 
         if (item == null) return NotFound();
 
+        if (request.RowVersion is { } expectedVersion)
+        {
+            _db.Entry(item).Property(i => i.RowVersion).OriginalValue = expectedVersion;
+        }
+
         if (string.IsNullOrWhiteSpace(request.Name))
             return BadRequest("Item name is required.");
         if (string.IsNullOrWhiteSpace(request.Unit))
             return BadRequest("Unit is required.");
+        if (request.Name.Trim().Length > 256)
+            return BadRequest(string.Format(_localizer["FieldTooLong"].Value, "Name", 256));
+        if (request.Unit.Trim().Length > 32)
+            return BadRequest(string.Format(_localizer["FieldTooLong"].Value, "Unit", 32));
+        if (request.DefaultUnitPrice is < 0 or > 1_000_000_000m)
+            return BadRequest(_localizer["ItemPriceNegative"].Value);
 
         if (request.DefaultRevenueAccountId is null || request.DefaultExpenseAccountId is null || request.DefaultInventoryAccountId is null)
             return BadRequest(_localizer["ItemDefaultAccountsRequired"].Value);
@@ -330,6 +349,7 @@ public class ItemsController : ControllerBase
 
         if (inUse) return BadRequest(_localizer["ItemInUse"].Value);
 
+        _db.ItemBarcodes.RemoveRange(item.Barcodes);
         _db.Items.Remove(item);
         await _db.SaveChangesAsync();
         return NoContent();
@@ -445,11 +465,21 @@ public class ItemsController : ControllerBase
 
         if (accountIds.Count == 0) return null;
 
-        var validCount = await _db.Accounts.AsNoTracking()
-            .CountAsync(a => accountIds.Contains(a.Id) && a.CompanyId == companyId);
+        var accounts = await _db.Accounts.AsNoTracking()
+            .Where(a => accountIds.Contains(a.Id) && a.CompanyId == companyId)
+            .Select(a => new { a.Id, a.AccountType })
+            .ToListAsync();
 
-        if (validCount != accountIds.Count)
+        if (accounts.Count != accountIds.Count)
             return BadRequest(_localizer["ItemDefaultAccountNotBelongToCompany"].Value);
+
+        var typeById = accounts.ToDictionary(a => a.Id, a => a.AccountType);
+        if (revenueAccountId is { } revenueId && !AccountTypeDerivation.IsIncome(typeById[revenueId]))
+            return BadRequest(string.Format(_localizer["ItemAccountWrongType"].Value, _localizer["ItemAccountKindRevenue"].Value, _localizer["ItemAccountTypeIncome"].Value));
+        if (expenseAccountId is { } expenseId && !AccountTypeDerivation.IsExpense(typeById[expenseId]))
+            return BadRequest(string.Format(_localizer["ItemAccountWrongType"].Value, _localizer["ItemAccountKindExpense"].Value, _localizer["ItemAccountTypeExpense"].Value));
+        if (inventoryAccountId is { } inventoryId && !AccountTypeDerivation.IsAsset(typeById[inventoryId]))
+            return BadRequest(string.Format(_localizer["ItemAccountWrongType"].Value, _localizer["ItemAccountKindInventory"].Value, _localizer["ItemAccountTypeAsset"].Value));
 
         return null;
     }
@@ -508,7 +538,7 @@ public class ItemsController : ControllerBase
         i.TrackSerials, i.WarrantyMonths, i.IsVariantTemplate, i.VariantOfItemId, null, i.IsBookable, i.DurationMinutes, i.BufferMinutes,
         i.PackageServiceItemId, i.PackageSessions, i.PackageValidDays, i.MembershipDays, i.ProductionCenterId,
         i.AtcCode, i.ActiveIngredient, i.IsPrescriptionOnly, i.IsControlled, i.MaxRetailPrice, i.AgencyPartnerId, i.AgencyCommissionPercent,
-        averageCost, i.IsActive, isInUse, i.WholesalePrice, i.AtkCategoryCode);
+        averageCost, i.IsActive, isInUse, i.WholesalePrice, i.AtkCategoryCode, i.RowVersion);
 
     // P7: pharmacy and agency fields.
     private static void ApplySpecialistFields(Item item, string? atc, string? ingredient, bool rxOnly, bool controlled, decimal? cap,

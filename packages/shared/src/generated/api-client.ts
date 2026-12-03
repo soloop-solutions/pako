@@ -34010,6 +34010,7 @@ export interface BillResponse {
     createdByName?: string | undefined;
     totals?: InvoiceAmountTotals | undefined;
     taxBreakdown?: InvoiceTaxBreakdownLine[] | undefined;
+    rowVersion?: number;
 
     [key: string]: any;
 }
@@ -34681,6 +34682,7 @@ export interface CreateItemRequest {
     agencyPartnerId?: string | undefined;
     agencyCommissionPercent?: number | undefined;
     wholesalePrice?: number | undefined;
+    atkCategoryCode?: string | undefined;
 
     [key: string]: any;
 }
@@ -36064,6 +36066,7 @@ export interface InvoiceResponse {
     totals?: InvoiceAmountTotals | undefined;
     taxBreakdown?: InvoiceTaxBreakdownLine[] | undefined;
     totalInWords?: string | undefined;
+    rowVersion?: number;
 
     [key: string]: any;
 }
@@ -36201,6 +36204,8 @@ export interface ItemResponse {
     isActive?: boolean;
     isInUse?: boolean;
     wholesalePrice?: number | undefined;
+    atkCategoryCode?: string | undefined;
+    rowVersion?: number;
 
     [key: string]: any;
 }
@@ -37236,6 +37241,7 @@ export interface PartnerResponse {
     defaultRevenueAccountId?: string | undefined;
     vatNumber?: string | undefined;
     isActive?: boolean;
+    rowVersion?: number;
 
     [key: string]: any;
 }
@@ -37948,6 +37954,7 @@ export interface PosOrderResponse {
     pointsRedeemed?: number;
     pointsBalance?: number | undefined;
     tickets?: TicketResponse[] | undefined;
+    operatorCode?: string | undefined;
 
     [key: string]: any;
 }
@@ -41010,6 +41017,7 @@ export interface UpdateBillRequest {
     internalNotes: string | undefined;
     warehouseId?: string | undefined;
     projectId?: string | undefined;
+    rowVersion?: number | undefined;
 
     [key: string]: any;
 }
@@ -41090,6 +41098,7 @@ export interface UpdateInvoiceRequest {
     warehouseId?: string | undefined;
     projectId?: string | undefined;
     invoiceNumber?: string | undefined;
+    rowVersion?: number | undefined;
 
     [key: string]: any;
 }
@@ -41134,6 +41143,8 @@ export interface UpdateItemRequest {
     agencyPartnerId?: string | undefined;
     agencyCommissionPercent?: number | undefined;
     wholesalePrice?: number | undefined;
+    atkCategoryCode?: string | undefined;
+    rowVersion?: number | undefined;
 
     [key: string]: any;
 }
@@ -41193,6 +41204,7 @@ export interface UpdatePartnerRequest {
     defaultExpenseAccountId?: string | undefined;
     defaultRevenueAccountId?: string | undefined;
     vatNumber?: string | undefined;
+    rowVersion?: number | undefined;
 
     [key: string]: any;
 }

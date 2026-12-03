@@ -19,6 +19,7 @@ import { useCompany } from "@/context/CompanyContext";
 import { useMyAccess } from "@/hooks/useMyAccess";
 import { cn } from "@/lib/utils";
 import { currentYear, formatDate } from "@/pages/leave/leaveShared";
+import { formatNumber } from "@/lib/format";
 
 const stateVariant: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
   Pending: "outline",
@@ -28,7 +29,7 @@ const stateVariant: Record<string, "default" | "secondary" | "destructive" | "ou
 };
 
 function days(value: number) {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  return formatNumber(value, { maxFractionDigits: 1 });
 }
 
 // F9: my leave balances, a request form and my requests; managers also get their team's

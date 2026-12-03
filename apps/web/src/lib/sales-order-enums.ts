@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/format";
 // docs/POS_PLAN.md P6 — distribution. Pako.Api doesn't emit enum member names, so these arrive as
 // plain numbers. Order must match backend/Pako.Domain/Invoicing/SalesOrder.cs and
 // backend/Pako.Domain/Inventory/VanSales.cs exactly, by hand.
@@ -18,5 +19,4 @@ export function isoToday(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export const formatIsoDate = (intl: { formatDate: (d: Date, o: Intl.DateTimeFormatOptions) => string }, value: string | undefined) =>
-  value ? intl.formatDate(new Date(`${value}T00:00`), { dateStyle: "medium" }) : "—";
+export const formatIsoDate = (_intl: unknown, value: string | undefined) => formatDate(value);

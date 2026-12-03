@@ -5,7 +5,7 @@ import { useIntl } from "react-intl";
 import { apiClient, getApiErrorMessage } from "@/api/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import type { PostingPreviewResponse } from "@pako/shared";
@@ -59,20 +59,13 @@ export function PostingPreview({ companyId, documentKind, documentId, onConfirm,
   const totalCredits = preview?.lines.reduce((sum, l) => sum + l.credit, 0) ?? 0;
 
   return (
-    // Backdrop
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-      onMouseDown={(e) => {
-        // Close when clicking backdrop itself, not the card
-        if (e.target === e.currentTarget) onCancel();
-      }}
-    >
-      <Card className="mx-4 w-full max-w-2xl max-h-[80vh] flex flex-col shadow-lg">
-        <CardHeader>
-          <CardTitle>{intl.formatMessage({ id: "posting.preview.title" })}</CardTitle>
-          <CardDescription>{intl.formatMessage({ id: "posting.preview.description" })}</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4 overflow-auto">
+    <Dialog open onOpenChange={(open) => { if (!open) onCancel(); }}>
+      <DialogContent className="max-h-[80vh] max-w-2xl flex-col overflow-hidden">
+        <DialogHeader>
+          <DialogTitle>{intl.formatMessage({ id: "posting.preview.title" })}</DialogTitle>
+          <DialogDescription>{intl.formatMessage({ id: "posting.preview.description" })}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-4 overflow-auto">
           {loading && (
             <p className="text-sm text-muted-foreground">{intl.formatMessage({ id: "common.loading" })}</p>
           )}
@@ -135,8 +128,8 @@ export function PostingPreview({ companyId, documentKind, documentId, onConfirm,
               </Button>
             </div>
           )}
-        </CardContent>
-      </Card>
-    </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

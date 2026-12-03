@@ -336,7 +336,7 @@ export function Bills() {
       <PageHeader
         title={intl.formatMessage({ id: "bills.title" })}
         description={intl.formatMessage({ id: "bills.description" })}
-        newAction={{ label: intl.formatMessage({ id: "bills.newBill" }), onClick: () => navigate("/bills/new") }}
+        newAction={canWrite("purchases") ? { label: intl.formatMessage({ id: "bills.newBill" }), onClick: () => navigate("/bills/new") } : undefined}
       />
 
 

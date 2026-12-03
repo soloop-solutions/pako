@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { IntlProviderWrapper } from "@/i18n/IntlProviderWrapper";
 import { Items } from "@/pages/items/Items";
 
 // docs/POS_PLAN.md §6.1 P2: the item form's Till section against a mocked generated client.
+const flags = vi.hoisted(() => ({ canWrite: true }));
 const api = vi.hoisted(() => ({
   itemsGET: vi.fn(),
   itemsGET2: vi.fn(),
@@ -36,7 +37,7 @@ vi.mock("@/context/CompanyContext", () => ({
 }));
 
 vi.mock("@/hooks/useMyAccess", () => ({
-  useMyAccess: () => ({ access: null, isLoading: false, isStaff: false, canSee: () => false, canWrite: () => true, canApprove: () => true }),
+  useMyAccess: () => ({ access: null, isLoading: false, isStaff: false, canSee: () => false, canWrite: () => flags.canWrite, canApprove: () => true }),
 }));
 
 const BEER = {
@@ -91,7 +92,7 @@ describe("Item form — till fields", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Next" }));
     }
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "Djathë i bardhë" } });
-    fireEvent.change(within(dialog).getByLabelText(/^Unit/), { target: { value: "kg" } });
+    await pick(dialog, "item-unit", "KGN");
     fireEvent.change(within(dialog).getByLabelText(/^PLU( \*)?$/), { target: { value: "0042" } });
     fireEvent.change(within(dialog).getByLabelText("Minimum age"), { target: { value: "16" } });
     fireEvent.click(within(dialog).getByLabelText("Sold by weight"));
@@ -101,7 +102,7 @@ describe("Item form — till fields", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Add item" }));
     await waitFor(() =>
       expect(api.itemsPOST).toHaveBeenCalledWith("c1", expect.objectContaining({
-        name: "Djathë i bardhë", unit: "kg", plu: "0042", minimumAge: 16, sellByWeight: true, openPrice: false, depositItemId: undefined,
+        name: "Djathë i bardhë", unit: "KGN", plu: "0042", minimumAge: 16, sellByWeight: true, openPrice: false, depositItemId: undefined,
       })),
     );
   });
@@ -171,5 +172,28 @@ describe("Item form — services section follows the services pack", () => {
     api.getMyAccess.mockResolvedValue({ businessType: 3, features: ["services"] });
     const dialog = await openNewItemLastStep();
     expect(await within(dialog).findByTestId("item-services")).toBeInTheDocument();
+  });
+});
+
+describe("Items — read-only member", () => {
+  beforeEach(() => {
+    Object.values(api).forEach((f) => f.mockReset());
+    flags.canWrite = false;
+    api.itemsGET.mockResolvedValue({ items: [BEER], total: 1 });
+    api.taxes.mockResolvedValue([]);
+    api.accountsAll.mockResolvedValue(ACCOUNTS);
+    api.listItemCategories.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    flags.canWrite = true;
+  });
+
+  it("lists items without the create, import, attributes, edit or delete controls", async () => {
+    renderItems();
+    expect(await screen.findByText("Birrë Peja 0.5L")).toBeInTheDocument();
+    for (const name of ["Add item", "Import items", "Attributes", "Edit", "Delete", "Deactivate"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
   });
 });

@@ -20,7 +20,7 @@ public class VendorLedgerService(PakoDbContext db, CompanyAccessContext access, 
         var lines = db.JournalEntryLines.AsNoTracking()
             .Where(l => l.PartnerId != null
                 && l.JournalEntry!.CompanyId == companyId
-                && l.JournalEntry.State == JournalEntryState.Posted
+                && l.JournalEntry.State != JournalEntryState.Draft
                 && l.JournalEntry.Date <= to
                 && db.Accounts.Any(a => a.Id == l.AccountId && a.AccountType == AccountType.Payable));
         if (access.VisiblePartnerIds is { } ids)
@@ -74,7 +74,7 @@ public class VendorLedgerService(PakoDbContext db, CompanyAccessContext access, 
         var lines = db.JournalEntryLines.AsNoTracking()
             .Where(l => l.PartnerId == partnerId
                 && l.JournalEntry!.CompanyId == companyId
-                && l.JournalEntry.State == JournalEntryState.Posted
+                && l.JournalEntry.State != JournalEntryState.Draft
                 && l.JournalEntry.Date <= to
                 && db.Accounts.Any(a => a.Id == l.AccountId && a.AccountType == AccountType.Payable));
 
@@ -338,7 +338,7 @@ public class VendorLedgerService(PakoDbContext db, CompanyAccessContext access, 
     public async Task<decimal> PayablesControlBalanceAsync(Guid companyId, DateOnly to) =>
         await db.JournalEntryLines.AsNoTracking()
             .Where(l => l.JournalEntry!.CompanyId == companyId
-                && l.JournalEntry.State == JournalEntryState.Posted
+                && l.JournalEntry.State != JournalEntryState.Draft
                 && l.JournalEntry.Date <= to
                 && db.Accounts.Any(a => a.Id == l.AccountId && a.AccountType == AccountType.Payable))
             .SumAsync(l => l.Credit - l.Debit);

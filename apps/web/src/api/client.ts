@@ -27,6 +27,17 @@ function currentLocale(): string {
 
 const ANONYMOUS_AUTH_PATH = /\/api\/auth\/(?!me\b|verify-password\b|action-tokens\b)/;
 
+const PASSWORD_CHECK_PATH = /\/api\/auth\/(verify-password|action-tokens)\b/;
+
+function accessTokenIsFresh(token: string): boolean {
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { exp?: number };
+    return typeof payload.exp === "number" && payload.exp * 1000 > Date.now() + 5_000;
+  } catch {
+    return false;
+  }
+}
+
 function urlOf(url: RequestInfo): string {
   return typeof url === "string" ? url : url.url;
 }
@@ -124,11 +135,12 @@ export async function authorizedFetch(url: RequestInfo, init?: RequestInit): Pro
   const response = await fetchWithTimeout(url, { ...init, headers: buildHeaders(url, init, auth?.token ?? null) });
   if (response.status === 403) checkMembershipOnForbidden(urlOf(url));
   if (response.status !== 401 || !auth || ANONYMOUS_AUTH_PATH.test(urlOf(url))) return response;
+  if (PASSWORD_CHECK_PATH.test(urlOf(url)) && accessTokenIsFresh(auth.token)) return response;
 
   const fresh = await refreshAccessToken(auth.token);
   if (!fresh) return response;
   const retried = await fetchWithTimeout(url, { ...init, headers: buildHeaders(url, init, fresh) });
-  if (retried.status === 401) window.dispatchEvent(new Event("pako:auth-expired"));
+  if (retried.status === 401 && !PASSWORD_CHECK_PATH.test(urlOf(url))) window.dispatchEvent(new Event("pako:auth-expired"));
   return retried;
 }
 
@@ -136,6 +148,22 @@ export const apiClient = new PakoApiClient(API_BASE_URL, { fetch: authorizedFetc
 
 export function isLicenseReadOnlyError(err: unknown): boolean {
   return err instanceof ApiException && err.status === 403 && !!err.response?.includes("LicenseReadOnly");
+}
+
+function conflictOwnMessage(err: ApiException): string | null {
+  const raw = err.response?.trim();
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (typeof parsed === "string") return parsed || null;
+    if (parsed && typeof parsed === "object" && parsed.code && parsed.code !== "ConcurrencyConflict") {
+      const text = parsed.detail ?? parsed.error ?? parsed.title;
+      return typeof text === "string" && text ? text : null;
+    }
+    return null;
+  } catch {
+    return raw;
+  }
 }
 
 export function getApiErrorMessage(err: unknown, fallback?: string): string {
@@ -148,7 +176,10 @@ export function getApiErrorMessage(err: unknown, fallback?: string): string {
       return msgs["errors.noPermission"];
     }
     if (err.status === 404) return msgs["errors.notFound"];
-    if (err.status === 409) return msgs["errors.conflict"];
+    if (err.status === 409) {
+      const own = conflictOwnMessage(err);
+      return own ?? msgs["errors.conflict"];
+    }
     const raw = err.response?.trim();
     if (raw) {
       try {

@@ -67,7 +67,7 @@ describe("PurchasesTab", () => {
     expect(screen.getByTestId("location").textContent).toContain("view=by-item");
     expect(m.purchasesByItem).toHaveBeenCalledWith("c1", "2026-01-01", "2026-01-31");
     expect(screen.getByText("A4 printer paper")).toBeInTheDocument();
-    expect(screen.getByText("1200.00")).toBeInTheDocument();
+    expect(screen.getByText("1,200")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Transactions" }));
     expect(await screen.findByText("BILL-0005")).toBeInTheDocument();

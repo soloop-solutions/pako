@@ -47,6 +47,9 @@ export function RecordPaymentForm({
     if (!parsedAmount || parsedAmount <= 0) {
       errors.amount = intl.formatMessage({ id: "recordPayment.amountError" });
     }
+    if (!date) {
+      errors.date = intl.formatMessage({ id: "recordPayment.dateError" });
+    }
     if (!paymentMethodId) {
       errors.paymentMethodId = intl.formatMessage({ id: "recordPayment.accountError" });
     }
@@ -116,12 +119,14 @@ export function RecordPaymentForm({
         <FormField
           label={intl.formatMessage({ id: "recordPayment.date" })}
           htmlFor="payment-date"
+          error={fieldErrors.date}
         >
           <Input
             id="payment-date"
             type="date"
             value={date}
-            onChange={(event) => setDate(event.target.value)}
+            onChange={(event) => { setDate(event.target.value); setFieldErrors((prev) => ({ ...prev, date: null })); }}
+            aria-invalid={!!fieldErrors.date}
             required
           />
         </FormField>

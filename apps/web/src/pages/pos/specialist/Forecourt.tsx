@@ -28,6 +28,7 @@ import { isIsoDate } from "@/pages/pos/hotel/hotel-utils";
 import { Field, StoreSelect, TabBar } from "@/pages/pos/specialist/shared";
 import { money, parseDecimal, qty, usePartners, useStoreParam } from "@/pages/pos/specialist/specialist-utils";
 import { Checkbox } from "@/components/ui/checkbox";
+import { formatDateTime } from "@/lib/format";
 
 type Tab = "readings" | "dips" | "reconciliation" | "setup" | "fleet";
 const TABS: Tab[] = ["readings", "dips", "reconciliation", "setup", "fleet"];
@@ -243,7 +244,7 @@ function DipsTab({ storeId }: { storeId: string }) {
       { accessorKey: "itemName", header: t("spec.fuel.grade") },
       { accessorKey: "capacity", header: t("spec.fuel.capacity"), meta: { numeric: true }, cell: ({ getValue }) => qty(getValue() as number) },
       { id: "lastDip", header: t("spec.fuel.lastDip"), meta: { numeric: true }, accessorFn: (x) => x.lastDip, cell: ({ row }) => qty(row.original.lastDip) },
-      { id: "lastDipAt", header: t("spec.fuel.lastDipAt"), accessorFn: (x) => (x.lastDipAt ? intl.formatDate(x.lastDipAt, { dateStyle: "short", timeStyle: "short" }) : "—") },
+      { id: "lastDipAt", header: t("spec.fuel.lastDipAt"), accessorFn: (x) => (x.lastDipAt ? formatDateTime(x.lastDipAt) : "—") },
       {
         id: "actions",
         header: "",

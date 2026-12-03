@@ -24,6 +24,7 @@ import { formatAmount } from "@/lib/payroll-enums";
 import { STOCK_DOCUMENT_TYPES, StockDocumentState, stockDocumentTypeKey } from "@/lib/stock-enums";
 import { cn } from "@/lib/utils";
 import { useUrlParam } from "@/hooks/useUrlParam";
+import { formatDate } from "@/lib/format";
 
 const GRID_ID = "stock-documents";
 const RIBBON_FILTERS = ["from", "to", "state", "warehouseId", "partnerId"] as const;
@@ -71,7 +72,7 @@ export function StockDocuments() {
 
   const columns = useMemo<ColumnDef<StockDocumentSummaryResponse>[]>(
     () => ([
-      { accessorKey: "date", header: t("stock.card.date"), cell: ({ getValue }) => intl.formatDate(new Date(`${getValue() as string}T00:00`), { dateStyle: "medium" }) },
+      { accessorKey: "date", header: t("stock.card.date"), cell: ({ getValue }) => formatDate(new Date(`${getValue() as string}T00:00`)) },
       { accessorKey: "number", header: t("stock.doc.number"), cell: ({ getValue }) => (getValue() as string | undefined) ?? t("stock.doc.draftNumber") },
       { accessorKey: "type", header: t("stock.doc.type"), cell: ({ getValue }) => t(`stock.doc.type.${stockDocumentTypeKey(getValue() as number)}`) },
       {

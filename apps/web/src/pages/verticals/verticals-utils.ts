@@ -3,6 +3,7 @@ import { useIntl } from "react-intl";
 
 import { formatAmount } from "@/lib/payroll-enums";
 import { UnitState } from "@/lib/verticals-enums";
+import { formatRate } from "@/lib/format";
 
 // docs/ERP_VERTICALS_PLAN.md (POS plan P8) — helpers shared by the construction, real estate and
 // rental screens (the components live in shared.tsx). Nothing here computes money.
@@ -18,9 +19,8 @@ export const amount = formatAmount;
 export const parseNum = (s: string) => Number(String(s).replace(/\s/g, "").replace(",", "."));
 
 export function usePercent() {
-  const intl = useIntl();
   // The API sends ratios 0–1 (percentComplete).
-  return (v: number | undefined | null) => (v == null ? "—" : intl.formatNumber(v, { style: "percent", maximumFractionDigits: 1 }));
+  return (v: number | undefined | null) => (v == null ? "—" : formatRate(v, 1));
 }
 
 // Excel keyboard model for the inline grids: Enter / ArrowDown moves to the same column one row

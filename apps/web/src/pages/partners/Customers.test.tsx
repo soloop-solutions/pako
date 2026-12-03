@@ -165,6 +165,25 @@ describe("Customers", () => {
     ));
   });
 
+  it("sends the loaded rowVersion back on save", async () => {
+    partnersAll.mockResolvedValue([{ ...CUSTOMER_ONLY, rowVersion: 7 }, VENDOR_ONLY, DUAL_ROLE]);
+    partnersUpdate.mockResolvedValue({ ...CUSTOMER_ONLY, rowVersion: 8 });
+
+    renderPage();
+    await waitFor(() => expect(screen.getByText("Customer Corp")).toBeInTheDocument());
+    const row = screen.getByText("Customer Corp").closest("tr");
+    if (!row) throw new Error("row not found");
+    fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    fireEvent.change(await screen.findByLabelText("Credit limit"), { target: { value: "9000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(partnersUpdate).toHaveBeenCalledWith(
+      "11111111-1111-1111-1111-111111111111",
+      "partner-1",
+      expect.objectContaining({ rowVersion: 7 }),
+    ));
+  });
+
   it("dual-role partner shows 'Also vendor' badge instead of type column", async () => {
     renderPage();
 

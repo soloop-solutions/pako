@@ -29,7 +29,6 @@ import { useTabMeta } from "@/context/TabsContext";
 import { BillDocumentType, billDocumentTypeLabel } from "@/lib/document-types";
 import { PriceMode } from "@/lib/tax-enums";
 import { cn } from "@/lib/utils";
-import { ActivityTimeline } from "@/components/shared/ActivityTimeline";
 import { EntityHistory } from "@/components/shared/EntityHistory";
 import { RelatedDocuments } from "@/components/shared/RelatedDocuments";
 import { PrintButton } from "@/components/shared/PrintButton";
@@ -40,6 +39,7 @@ import { EditPostedFieldsForm } from "@/pages/shared/EditPostedFieldsForm";
 import { RecordPaymentForm } from "@/pages/shared/RecordPaymentForm";
 import { useMyAccess } from "@/hooks/useMyAccess";
 import { blockingLockDate, lockDateLabel } from "@/lib/lock-dates";
+import { formatNumber } from "@/lib/format";
 
 export function BillDetail() {
   const intl = useIntl();
@@ -271,7 +271,7 @@ export function BillDetail() {
               <CardDescription>{partner?.name ?? bill.partnerId}</CardDescription>
             </div>
             <div className="flex items-center gap-2">
-              {(bill.state === "Draft" || (bill.state === "Posted" && !isMonthLocked)) && (
+              {canWrite("purchases") && (bill.state === "Draft" || (bill.state === "Posted" && !isMonthLocked)) && (
                 <Button variant="outline" size="sm" onClick={() => navigate(`${bill.documentType === BillDocumentType.PurchaseReturn ? "/purchase-returns" : "/bills"}/${bill.id}/edit`)}>
                   {intl.formatMessage({ id: "common.edit" })}
                 </Button>
@@ -315,7 +315,7 @@ export function BillDetail() {
                   <TableCell>{line.description}</TableCell>
                   <TableCell className="text-right tabular-nums">{line.unitName ? `${line.quantity} ${line.unitName}` : line.quantity}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatMoney(line.unitPrice)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{line.discountPercent.toFixed(2)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatNumber(line.discountPercent, { maxFractionDigits: 2 })}</TableCell>
                   <TableCell className="text-right tabular-nums">{money(line.netAmount)}</TableCell>
                   {activeCompany.isVatRegistered && <TableCell>{taxes.find((t) => t.id === line.taxDefinitionId)?.name ?? "-"}</TableCell>}
                   {activeCompany.isVatRegistered && <TableCell className="text-right tabular-nums">{money(line.taxAmount)}</TableCell>}
@@ -359,12 +359,16 @@ export function BillDetail() {
           </CardHeader>
           <CardContent>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/purchase-returns">{intl.formatMessage({ id: "billDetail.createReturn" })}</Link>
-              </Button>
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/bills">{intl.formatMessage({ id: "billDetail.createCreditNote" })}</Link>
-              </Button>
+              {canWrite("purchases") && (
+                <>
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to={`/purchase-returns/new?returnOf=${bill.id}`}>{intl.formatMessage({ id: "billDetail.createReturn" })}</Link>
+                  </Button>
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to={`/bills/new?creditNoteOf=${bill.id}`}>{intl.formatMessage({ id: "billDetail.createCreditNote" })}</Link>
+                  </Button>
+                </>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -444,14 +448,6 @@ export function BillDetail() {
           <AttachmentsPanel companyId={activeCompany.id} documentKind="bill" documentId={bill.id} readOnly={isMonthLocked || !canWrite("purchases")} />
         </CardContent>
       </Card>
-
-      {bill.state === "Posted" && (
-        <Card>
-          <CardContent className="pt-6">
-            <ActivityTimeline companyId={activeCompany.id} documentKind="bill" documentId={bill.id} />
-          </CardContent>
-        </Card>
-      )}
 
       <EntityHistory entityType="Bill" entityId={bill.id} />
 

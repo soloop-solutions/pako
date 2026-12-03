@@ -1,3 +1,4 @@
+using Pako.Domain.Shared;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -255,6 +256,11 @@ public class JournalEntriesController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, _localizer["ActionTokenInvalid"].Value);
         }
 
+        if (!DateRules.IsValid(request.Date))
+        {
+            return BadRequest(_localizer["DateNotValid"].Value);
+        }
+
         var journal = await _db.Journals.AsNoTracking().FirstOrDefaultAsync(j => j.Id == request.JournalId);
         if (journal is null || journal.CompanyId != companyId)
         {
@@ -456,6 +462,11 @@ public class JournalEntriesController : ControllerBase
     [ProducesResponseType(typeof(JournalEntryResponse), StatusCodes.Status201Created)]
     public async Task<ActionResult<JournalEntryResponse>> Reverse(Guid companyId, Guid id, ReverseJournalEntryRequest request)
     {
+        if (!DateRules.IsValid(request.Date))
+        {
+            return BadRequest(_localizer["DateNotValid"].Value);
+        }
+
         var company = await _db.Companies.FirstOrDefaultAsync(c => c.Id == companyId);
         if (company is null)
         {

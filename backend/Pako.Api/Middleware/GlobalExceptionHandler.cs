@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
+using Npgsql;
+using Pako.Infrastructure;
 
 namespace Pako.Api.Middleware;
 
@@ -32,11 +34,31 @@ public class GlobalExceptionHandler : IExceptionHandler
                 Title = _localizer["ConcurrencyConflict"].Value,
                 Instance = httpContext.Request.Path
             };
+            conflict.Extensions["code"] = "ConcurrencyConflict";
 
             httpContext.Response.StatusCode = StatusCodes.Status409Conflict;
             httpContext.Response.ContentType = "application/problem+json";
             await httpContext.Response.WriteAsJsonAsync(conflict, cancellationToken);
 
+            return true;
+        }
+
+        if (ClientError(exception) is { } client)
+        {
+            _logger.LogError(exception, "Rejected {Method} {Path}", httpContext.Request.Method, httpContext.Request.Path);
+            var rejected = new ProblemDetails
+            {
+                Status = client.Status,
+                Title = client.Message,
+                Instance = httpContext.Request.Path
+            };
+            if (client.Code is not null)
+            {
+                rejected.Extensions["code"] = client.Code;
+            }
+            httpContext.Response.StatusCode = client.Status;
+            httpContext.Response.ContentType = "application/problem+json";
+            await httpContext.Response.WriteAsJsonAsync(rejected, cancellationToken);
             return true;
         }
 
@@ -58,5 +80,40 @@ public class GlobalExceptionHandler : IExceptionHandler
         await httpContext.Response.WriteAsJsonAsync(problem, cancellationToken);
 
         return true;
+    }
+
+    private (int Status, string Message, string? Code)? ClientError(Exception exception)
+    {
+        if (exception is FieldTooLongException tooLong)
+        {
+            return (StatusCodes.Status400BadRequest, string.Format(_localizer["FieldTooLong"].Value, tooLong.Field, tooLong.MaxLength), null);
+        }
+
+        if (exception is DateOutOfRangeException)
+        {
+            return (StatusCodes.Status400BadRequest, _localizer["DateNotValid"].Value, null);
+        }
+
+        for (var inner = exception; inner is not null; inner = inner.InnerException)
+        {
+            if (inner is not PostgresException pg) continue;
+            return pg.SqlState switch
+            {
+                PostgresErrorCodes.StringDataRightTruncation => (StatusCodes.Status400BadRequest, _localizer["ValueTooLong"].Value, null),
+                PostgresErrorCodes.NumericValueOutOfRange or PostgresErrorCodes.DatetimeFieldOverflow
+                    or PostgresErrorCodes.InvalidDatetimeFormat => (StatusCodes.Status400BadRequest, _localizer["ValueOutOfRange"].Value, null),
+                PostgresErrorCodes.UniqueViolation => (StatusCodes.Status409Conflict, _localizer["DuplicateValue"].Value, "DuplicateValue"),
+                PostgresErrorCodes.ForeignKeyViolation when IsDeleteTime(exception) => (StatusCodes.Status409Conflict, _localizer["RecordInUse"].Value, "RecordInUse"),
+                _ => null
+            };
+        }
+
+        return null;
+    }
+
+    private static bool IsDeleteTime(Exception exception)
+    {
+        if (exception is not DbUpdateException update) return true;
+        return update.Entries.Count == 0 || update.Entries.Any(e => e.State == EntityState.Deleted);
     }
 }

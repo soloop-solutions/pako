@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { useUrlParam } from "@/hooks/useUrlParam";
+import { formatDate, formatDateTime } from "@/lib/format";
 
 const GRID_ID = "platform-requests";
 
@@ -44,7 +45,7 @@ export function AccountRequestsTab() {
     queryFn: () => apiClient.listAccountRequests(status.value, grid.globalFilter || undefined, grid.page, grid.pageSize),
     placeholderData: keepPreviousData,
   });
-  const date = (v: string | undefined) => (v ? intl.formatDate(new Date(v), { dateStyle: "medium", timeStyle: "short" }) : "—");
+  const date = (v: string | undefined) => (v ? formatDateTime(new Date(v)) : "—");
 
   const columns = useMemo<ColumnDef<AccountRequestResponse>[]>(
     () => [
@@ -163,7 +164,7 @@ function RequestDialog({ request, onClose }: { request: AccountRequestResponse; 
           {detail("requestAccount.firmName", request.firmName)}
           {detail("requestAccount.businessNumber", request.businessNumber)}
           {detail("platform.col.requested", request.requestedCompanies)}
-          {detail("platform.col.received", intl.formatDate(new Date(request.createdAt), { dateStyle: "medium", timeStyle: "short" }))}
+          {detail("platform.col.received", formatDateTime(new Date(request.createdAt)))}
         </dl>
         {request.message && (
           <div>
@@ -222,7 +223,7 @@ function RequestDialog({ request, onClose }: { request: AccountRequestResponse; 
           <div className="flex flex-col gap-1 border-t pt-4 text-sm">
             <span>
               <StatusBadge status={request.status} />{" "}
-              {request.decidedAt && t("platform.requests.decidedBy", { who: request.decidedBy ?? "—", when: intl.formatDate(new Date(request.decidedAt), { dateStyle: "medium" }) })}
+              {request.decidedAt && t("platform.requests.decidedBy", { who: request.decidedBy ?? "—", when: formatDate(new Date(request.decidedAt)) })}
             </span>
             {request.decisionNote && <span className="text-muted-foreground">{request.decisionNote}</span>}
           </div>

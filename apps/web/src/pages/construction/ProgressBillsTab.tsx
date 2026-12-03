@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { ProgressBillState } from "@/lib/verticals-enums";
 import { ErrorAlert, Field, ProgressBillStateBadge } from "@/pages/verticals/shared";
 import { amount, gridKeyDown, parseNum, useT } from "@/pages/verticals/verticals-utils";
+import { formatNumber } from "@/lib/format";
 
 // One editable row: the BoQ line, what was certified before and the cumulative quantity typed now.
 interface EditorRow {
@@ -129,7 +130,6 @@ function rowsFor(site: SiteResponse, bill: ProgressBillResponse | undefined): Ed
 }
 
 function ProgressBillEditor({ site, bill, onSaved }: { site: SiteResponse; bill: ProgressBillResponse | undefined; onSaved: (b: ProgressBillResponse) => void }) {
-  const intl = useIntl();
   const t = useT();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -182,7 +182,7 @@ function ProgressBillEditor({ site, bill, onSaved }: { site: SiteResponse; bill:
   });
 
   const setCumulative = (i: number, value: string) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, cumulative: value } : r)));
-  const qty = (v: number | undefined) => (v == null ? "—" : intl.formatNumber(v, { maximumFractionDigits: 4 }));
+  const qty = (v: number | undefined) => (v == null ? "—" : formatNumber(v, { maxFractionDigits: 4 }));
 
   return (
     <Card data-testid="progress-bill-editor">
@@ -279,7 +279,7 @@ export const ProgressBillPrint = forwardRef<HTMLDivElement, { site: SiteResponse
   function ProgressBillPrint({ site, bill, companyName }, ref) {
     const intl = useIntl();
     const t = useT();
-    const qty = (v: number) => intl.formatNumber(v, { maximumFractionDigits: 4 });
+    const qty = (v: number) => formatNumber(v, { maxFractionDigits: 4 });
     return (
       <div ref={ref} className="flex flex-col gap-5 bg-white p-2 text-[11px] text-black">
         <header className="flex items-start justify-between gap-4 border-b border-black pb-3">
@@ -326,7 +326,7 @@ export const ProgressBillPrint = forwardRef<HTMLDivElement, { site: SiteResponse
         </table>
         <section className="ml-auto grid w-72 grid-cols-2 gap-x-4 gap-y-1">
           <span>{t("vx.bill.amount")}</span><span className="text-right tabular-nums">{amount(bill.amount)}</span>
-          <span>{t("vx.retention")} ({intl.formatNumber(site.retentionPercent)}%)</span><span className="text-right tabular-nums">−{amount(bill.retention)}</span>
+          <span>{t("vx.retention")} ({formatNumber(site.retentionPercent)}%)</span><span className="text-right tabular-nums">−{amount(bill.retention)}</span>
           <span className="font-bold">{t("vx.bill.netDue")}</span><span className="text-right font-bold tabular-nums">{amount(bill.netDue)}</span>
         </section>
         <section className="mt-10 grid grid-cols-2 gap-10">

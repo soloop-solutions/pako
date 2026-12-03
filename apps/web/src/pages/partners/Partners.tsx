@@ -21,7 +21,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { isConcurrencyConflict, toastConcurrencyConflict } from "@/lib/concurrency";
 import { useCompany } from "@/context/CompanyContext";
+import { useMyAccess } from "@/hooks/useMyAccess";
 import { useOpenParam } from "@/hooks/useOpenParam";
 import { PartnerRegisterForm, type PartnerRegisterFormFields } from "@/pages/partners/PartnerRegisterForm";
 
@@ -31,6 +33,7 @@ export function Partners() {
   const intl = useIntl();
   const { activeCompanyId } = useCompany();
   const queryClient = useQueryClient();
+  const mayWrite = useMyAccess().canWrite("partners");
 
   const [formOpen, setFormOpen] = useState(false);
   const [rolePickerOpen, setRolePickerOpen] = useState(false);
@@ -70,7 +73,7 @@ export function Partners() {
     return account ? `${account.code} \u2014 ${account.name}` : "\u2014";
   };
 
-  const editingPartner = editingId ? partners.find((p) => p.id === editingId) ?? editingQuery.data ?? null : null;
+  const editingPartner = editingId && mayWrite ? partners.find((p) => p.id === editingId) ?? editingQuery.data ?? null : null;
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: partnersQueryKey });
@@ -109,8 +112,9 @@ export function Partners() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: (vars: { id: string; fields: PartnerRegisterFormFields }) =>
+    mutationFn: (vars: { id: string; rowVersion?: number; fields: PartnerRegisterFormFields }) =>
       apiClient.partnersPUT(activeCompanyId as string, vars.id, {
+        rowVersion: vars.rowVersion,
         name: vars.fields.name,
         taxNumber: vars.fields.taxNumber ?? undefined,
         isCustomer: vars.fields.isCustomer,
@@ -135,7 +139,17 @@ export function Partners() {
       setEditingId(null);
       await refresh();
     },
-    onError: (err: unknown) => setMutationError(partnerFormError(err, intl.formatMessage({ id: "partners.saveError" }))),
+    onError: (err: unknown) => {
+      const failure = partnerFormError(err, intl.formatMessage({ id: "partners.saveError" }));
+      setMutationError(failure);
+      if (isConcurrencyConflict(err)) {
+        toastConcurrencyConflict(failure.message, intl.formatMessage({ id: "errors.reload" }), () => {
+          setMutationError(null);
+          setEditingId(null);
+          void queryClient.invalidateQueries({ queryKey: ["partners"] });
+        });
+      }
+    },
   });
 
   const columns = useMemo<ColumnDef<PartnerResponse>[]>(
@@ -211,7 +225,7 @@ export function Partners() {
         enableColumnFilter: false,
         enableGrouping: false,
         enableHiding: false,
-        cell: ({ row }) => (
+        cell: ({ row }) => !mayWrite ? null : (
           <Button
             size="sm"
             variant="outline"
@@ -229,7 +243,7 @@ export function Partners() {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [intl, accounts, editingId],
+    [intl, accounts, editingId, mayWrite],
   );
 
   const visibleColumns = useMemo(() => serverSideColumns(columns, ["name", "taxNumber"]), [columns]);
@@ -245,14 +259,14 @@ export function Partners() {
       <PageHeader
         title={intl.formatMessage({ id: "partners.title" })}
         description={intl.formatMessage({ id: "partners.description" })}
-        newAction={{
+        newAction={mayWrite ? {
           label: intl.formatMessage({ id: "partners.addPartner" }),
           onClick: () => {
             setRolePickerOpen(true);
             setEditingId(null);
             setMutationError(null);
           },
-        }}
+        } : undefined}
       />
 
       {loadError && (
@@ -316,7 +330,7 @@ export function Partners() {
               submitting={updateMutation.isPending}
               error={mutationError?.message ?? null}
           errorOnTaxNumber={mutationError?.taxNumber ?? false}
-              onSubmit={(fields) => updateMutation.mutate({ id: editingPartner.id, fields })}
+              onSubmit={(fields) => updateMutation.mutate({ id: editingPartner.id, rowVersion: editingPartner.rowVersion, fields })}
               onCancel={() => {
                 setEditingId(null);
                 setMutationError(null);

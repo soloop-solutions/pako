@@ -18,7 +18,7 @@ public class LedgerAggregator(PakoDbContext db)
     {
         var query = db.JournalEntryLines.AsNoTracking()
             .Where(l => l.JournalEntry!.CompanyId == companyId
-                && l.JournalEntry.State == JournalEntryState.Posted
+                && l.JournalEntry.State != JournalEntryState.Draft
                 && l.JournalEntry.Date <= to);
         if (from is { } f)
         {
@@ -47,7 +47,7 @@ public class LedgerAggregator(PakoDbContext db)
         var end = new DateOnly(year, 12, 31);
         var sums = await db.JournalEntryLines.AsNoTracking()
             .Where(l => l.JournalEntry!.CompanyId == companyId
-                && l.JournalEntry.State == JournalEntryState.Posted
+                && l.JournalEntry.State != JournalEntryState.Draft
                 && l.JournalEntry.Date >= start
                 && l.JournalEntry.Date <= end)
             .GroupBy(l => new { l.AccountId, l.JournalEntry!.Date.Month })
