@@ -1281,6 +1281,9 @@ If it wasn't you, ignore this email — your password stays the same.</value></d
   <data name="PosCertificateInvalid" xml:space="preserve">
     <value>That isn't a valid ATK certificate (PEM, ECDSA P-256).</value>
   </data>
+  <data name="PosApplicationIdMissing" xml:space="preserve">
+    <value>ATK_APPLICATION_ID is not configured. Set the certified SEF application ID before using SEF mode or onboarding.</value>
+  </data>
   <data name="PosNuiMissing" xml:space="preserve">
     <value>The company has no fiscal number (NUI). Set it in company settings first.</value>
   </data>

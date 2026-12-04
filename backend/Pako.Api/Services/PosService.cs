@@ -306,7 +306,7 @@ public class PosService
                 ?? throw Fail("PosTabClosed");
         }
         var built = await BuildLinesAsync(company, request, original, store.Id, LocalTime(request.OrderedAt), tab);
-        var lines = built.Lines;
+        var lines = MergeDuplicateLines(built.Lines);
         var pricing = PosPricing.Compute(lines.Select(l => new PosPricing.LineInput(l.Quantity, l.UnitPrice, l.DiscountAmount, l.TaxLetter, l.TaxRate)).ToList());
         for (var i = 0; i < lines.Count; i++)
         {
@@ -418,6 +418,40 @@ public class PosService
     }
 
     private record BuiltLines(List<PosOrderLine> Lines, ProgramEngine.Result? Programs, Dictionary<Guid, decimal> AgencyPercents);
+
+    // T19: Doc 4 Art. 25 §18 — identical articles must be grouped into one line on the fiscal coupon.
+    private static List<PosOrderLine> MergeDuplicateLines(List<PosOrderLine> lines)
+    {
+        var merged = new List<PosOrderLine>();
+        var groups = new Dictionary<(Guid ItemId, decimal UnitPrice, decimal DiscountAmount, string TaxLetter, decimal UnitFactor), PosOrderLine>();
+        foreach (var line in lines)
+        {
+            if (line.ItemId is null || line.GiftCardNumber != null || line.SerialNumber != null
+                || line.TabLineId != null || line.OriginalLineId != null || line.PrescriptionLineId != null
+                || line.NozzleId != null || line.PackageNumber != null || line.MembershipNumber != null
+                || line.LotNumber != null || line.AgencyPartnerId != null || line.ModifierIds != null)
+            {
+                merged.Add(line);
+                continue;
+            }
+            var key = (line.ItemId.Value, line.UnitPrice, line.DiscountAmount, line.TaxLetter, line.UnitFactor);
+            if (groups.TryGetValue(key, out var existing))
+            {
+                existing.Quantity += line.Quantity;
+                existing.ProgramDiscount += line.ProgramDiscount;
+                if (line.AgeVerified) existing.AgeVerified = true;
+                if (line.StaffUserId != null) existing.StaffUserId ??= line.StaffUserId;
+                if (line.ProgramId != null) existing.ProgramId ??= line.ProgramId;
+            }
+            else
+            {
+                groups[key] = line;
+                merged.Add(line);
+            }
+        }
+        for (var i = 0; i < merged.Count; i++) merged[i].LineNo = i + 1;
+        return merged;
+    }
 
     private async Task<BuiltLines> BuildLinesAsync(Company company, PosOrderRequest request, PosOrder? original, Guid storeId, DateTime localNow,
         Tab? tab = null)
@@ -1119,6 +1153,11 @@ public class PosService
         };
         var businessId = BusinessIdOf(company);
 
+        // AI MF 01/2026 Art. 7 §2.1: a fiscal coupon must carry the taxpayer's real NUI.
+        if (register.FiscalMode == FiscalMode.Sef && businessId == 0) throw Fail("PosNuiMissing");
+        // Doc 4 Art. 26 §15: the SEF application ID must identify the certified software.
+        if (register.FiscalMode == FiscalMode.Sef && _atkApplicationId <= 1) throw Fail("PosApplicationIdMissing");
+
         // Load ATK category codes for each item in the order.
         var orderItemIds = order.Lines.Where(l => l.ItemId != null).Select(l => l.ItemId!.Value).Distinct().ToList();
         var itemCategories = orderItemIds.Count == 0 ? null
@@ -1184,7 +1223,7 @@ public class PosService
                 QrCode = signer.QrCode(built.Citizen), AtkStatus = AtkStatus.Pending,
                 SendBy = serverIssuedAt + OfflineDeadline,
             };
-            await TrySendToAtkAsync(serverDoc);
+            // ATK send happens AFTER the DB commit — see the controller (T02: Doc 4, Art. 25 §5.1).
             return serverDoc;
         }
         if (original is not null && originalDoc is null) throw Fail("PosOriginalOrderNotFound");
@@ -1237,42 +1276,74 @@ public class PosService
                 $"couponId={doc.CouponId}; issuedAt={issuedAt:O}; receivedAt={ServerNow:O}");
         }
 
-        await TrySendToAtkAsync(doc);
+        // ATK send happens AFTER the DB commit — see the controller (T02: Doc 4, Art. 25 §5.1).
         return doc;
     }
 
-    // Attempts to send a pending fiscal document to ATK. Updates the document's status in place.
-    // Safe to call from both the sale flow and the background retry job.
+    // Attempts to send a pending or rejected fiscal document to ATK. Updates the document's status
+    // in place. Safe to call from the sale flow, the background retry job and the manual retry endpoint.
+    // Never re-signs the coupon: the same signed bytes are sent on every attempt.
+    // T01: /citizen/coupon is NOT called — it's for ATK's citizen mobile app only (pos-csharp readme).
+    // T03: rejected coupons are retried with exponential backoff (Doc 4 Art. 26 §5).
+    // T11: every attempt is logged to fiscal_transmission_logs (Doc 4 Art. 26 §6).
     public async Task TrySendToAtkAsync(FiscalDocument doc)
     {
-        if (doc.AtkStatus != AtkStatus.Pending) return;
+        if (doc.AtkStatus is not (AtkStatus.Pending or AtkStatus.Rejected)) return;
+        if (doc.Attempts >= FiscalDocument.MaxRetryAttempts) return;
         doc.Attempts++;
+
+        var couponTotal = 0m;
+        try { couponTotal = PosCoupon.Parser.ParseFrom(Convert.FromBase64String(doc.PosCouponDetails)).Total / 100m; } catch { }
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        TransmissionResult result;
+        int? httpStatus = null;
+        string? message = null;
+
         try
         {
             var response = await _atk.SendPosCouponAsync(new SignedPosCoupon(doc.PosCouponDetails, doc.Signature));
+            sw.Stop();
             doc.AtkStatus = AtkStatus.Accepted;
             doc.AtkTransactionNo = response.TransactionId;
             doc.SentAt = DateTime.UtcNow;
             doc.AtkError = null;
-
-            // Send the citizen (QR) coupon to ATK — best-effort; a failure here does not block the sale.
-            if (!string.IsNullOrEmpty(doc.QrCode))
-            {
-                try { await _atk.SendCitizenCouponAsync(doc.QrCode); }
-                catch (Exception ex) { _logger.LogWarning(ex, "Citizen coupon send failed for coupon {CouponId}; PosCoupon already accepted", doc.CouponId); }
-            }
+            doc.NextRetryAt = null;
+            result = TransmissionResult.Accepted;
+            httpStatus = 200;
+            message = response.TransactionId.ToString();
         }
         catch (AtkUnavailableException ex)
         {
-            // ATK is down — stay Pending, the background job will retry within the 48h deadline.
+            sw.Stop();
+            doc.AtkStatus = AtkStatus.Pending;
             doc.AtkError = Truncate(ex.Message);
             doc.SendBy ??= doc.IssuedAt + OfflineDeadline;
+            doc.NextRetryAt = DateTime.UtcNow + FiscalDocument.BackoffFor(doc.Attempts);
+            result = TransmissionResult.Unavailable;
+            message = ex.Message;
         }
         catch (AtkRejectedException ex)
         {
+            sw.Stop();
             doc.AtkStatus = AtkStatus.Rejected;
             doc.AtkError = Truncate(ex.Error);
+            if (doc.Attempts < FiscalDocument.MaxRetryAttempts)
+                doc.NextRetryAt = DateTime.UtcNow + FiscalDocument.BackoffFor(doc.Attempts);
+            else
+                doc.NextRetryAt = null;
+            result = TransmissionResult.Rejected;
+            httpStatus = ex.StatusCode;
+            message = ex.Error;
         }
+
+        _db.FiscalTransmissionLogs.Add(new FiscalTransmissionLog
+        {
+            Id = Guid.NewGuid(), CompanyId = doc.CompanyId, RegisterId = doc.RegisterId,
+            CouponId = doc.CouponId, CouponTotal = couponTotal, Result = result,
+            HttpStatus = httpStatus, AtkMessage = Truncate(message),
+            DurationMs = (int)sw.ElapsedMilliseconds, AttemptNumber = doc.Attempts,
+        });
     }
 
     private const int AtkErrorMaxLength = 1000;
@@ -1672,6 +1743,11 @@ public class PosService
     {
         var methods = await _db.PaymentMethods.AsNoTracking().Where(m => m.CompanyId == order.CompanyId).ToDictionaryAsync(m => m.Id, m => m.Name);
         var returned = order.Kind == PosOrderKind.Sale ? await ReturnedQuantitiesAsync(order.Id) : new Dictionary<Guid, decimal>();
+        // T16: cancellation/return coupons show the original coupon's number and date.
+        var originalCoupon = order.OriginalOrderId is { } origId
+            ? await _db.FiscalDocuments.AsNoTracking().Where(d => d.OrderId == origId)
+                .Select(d => new { d.CouponId, d.IssuedAt }).FirstOrDefaultAsync()
+            : null;
         var programIds = order.Lines.Where(l => l.ProgramId != null).Select(l => l.ProgramId!.Value).Distinct().ToList();
         var programNames = programIds.Count == 0 ? new Dictionary<Guid, string>()
             : await _db.PosPrograms.AsNoTracking().Where(p => programIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name);
@@ -1702,7 +1778,10 @@ public class PosService
                    where t.OrderId == order.Id
                    orderby t.CreatedAt
                    select new TicketResponse(t.Code, e.Name, e.StartsAt, i.Name, t.State)).ToListAsync(),
-            OperatorCode: order.OperatorCode, NetTotal: taxes.Sum(t => t.Net));
+            OperatorCode: order.OperatorCode, NetTotal: taxes.Sum(t => t.Net),
+            Reason: order.Reason,
+            OriginalCouponNumber: originalCoupon?.CouponId.ToString(),
+            OriginalCouponDate: originalCoupon?.IssuedAt);
     }
 }
 

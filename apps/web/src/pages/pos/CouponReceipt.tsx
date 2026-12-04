@@ -11,9 +11,11 @@ export interface CouponIssuer {
   companyName: string;
   fiscalNumber?: string;
   vatNumber?: string;
+  nui?: string;
 }
 
 const money = (v: number) => formatMoney(v);
+const price4 = (v: number) => formatNumber(v, { minFractionDigits: 4, maxFractionDigits: 4 });
 
 // docs/POS_PLAN.md §11.4: what the coupon must show (AI MF 01/2026 art. 9) — issuer, NUI, the
 // lines with their VAT letter, VAT per rate, payments, coupon id and the verification QR.

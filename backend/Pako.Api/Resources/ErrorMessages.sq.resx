@@ -1281,6 +1281,9 @@ Nëse nuk ishit ju, injorojeni këtë email — fjalëkalimi mbetet i njëjtë.<
   <data name="PosCertificateInvalid" xml:space="preserve">
     <value>Ajo nuk është certifikatë e vlefshme e ATK (PEM, ECDSA P-256).</value>
   </data>
+  <data name="PosApplicationIdMissing" xml:space="preserve">
+    <value>ATK_APPLICATION_ID nuk është konfiguruar. Vendosni kodin e certifikuar të SEF-it para se të përdorni mënyrën SEF ose regjistrimin.</value>
+  </data>
   <data name="PosNuiMissing" xml:space="preserve">
     <value>Kompania nuk ka numër fiskal (NUI). Vendoseni në cilësimet e kompanisë së pari.</value>
   </data>

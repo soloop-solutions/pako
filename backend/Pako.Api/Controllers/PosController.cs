@@ -399,6 +399,97 @@ public class PosController : ControllerBase
     private void StageFiscalEvent(PosRegister register, string action, string changes) =>
         AuditController.Stage(_db, register.CompanyId, "PosRegister", register.Id.ToString(), action, CurrentUserId.ToString(), changes);
 
+    // ---- Fiscal exports (T12: Doc 4 Art. 26 §7) and fiscal report (T20: Art. 25) ----
+
+    [ProducesXlsx]
+    [HttpGet("fiscal/transmission-log/export", Name = "ExportFiscalTransmissionLog")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<IActionResult> ExportTransmissionLog(Guid companyId, [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
+        [FromQuery] Guid? registerId = null)
+    {
+        var query = _db.FiscalTransmissionLogs.Where(l => l.CompanyId == companyId);
+        if (from is { } f) query = query.Where(l => l.Timestamp >= f.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        if (to is { } t) query = query.Where(l => l.Timestamp < t.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        if (registerId is { } rid) query = query.Where(l => l.RegisterId == rid);
+        var rows = await query.OrderBy(l => l.Timestamp).Take(10_000).ToListAsync();
+        var headers = new[] { "Timestamp", "CouponId", "CouponTotal", "Result", "HttpStatus", "Message", "DurationMs", "Attempt" };
+        var data = rows.Select(r => (IReadOnlyList<object?>)new object?[]
+        {
+            r.Timestamp.ToString("yyyy-MM-dd HH:mm:ss"), r.CouponId, r.CouponTotal, r.Result.ToString(),
+            r.HttpStatus, r.AtkMessage, r.DurationMs, r.AttemptNumber,
+        }).ToList();
+        return File(ExcelExportService.BuildWorkbook("Transmission Log", headers, data), ExcelExportService.XlsxContentType, $"fiscal-transmission-log-{DateTime.UtcNow:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("fiscal/transmission-log/csv", Name = "ExportFiscalTransmissionLogCsv")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<IActionResult> ExportTransmissionLogCsv(Guid companyId, [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
+        [FromQuery] Guid? registerId = null)
+    {
+        var query = _db.FiscalTransmissionLogs.Where(l => l.CompanyId == companyId);
+        if (from is { } f) query = query.Where(l => l.Timestamp >= f.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        if (to is { } t) query = query.Where(l => l.Timestamp < t.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        if (registerId is { } rid) query = query.Where(l => l.RegisterId == rid);
+        var rows = await query.OrderBy(l => l.Timestamp).Take(10_000).ToListAsync();
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Timestamp,CouponId,CouponTotal,Result,HttpStatus,Message,DurationMs,Attempt");
+        foreach (var r in rows)
+            sb.AppendLine($"{r.Timestamp:yyyy-MM-dd HH:mm:ss},{r.CouponId},{r.CouponTotal},{r.Result},{r.HttpStatus},\"{EscCsv(r.AtkMessage)}\",{r.DurationMs},{r.AttemptNumber}");
+        return File(System.Text.Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"fiscal-transmission-log-{DateTime.UtcNow:yyyyMMdd}.csv");
+    }
+
+    [HttpGet("fiscal/unsent/csv", Name = "ExportUnsentCouponsCsv")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<IActionResult> ExportUnsentCouponsCsv(Guid companyId, [FromQuery] Guid? registerId = null)
+    {
+        var query = _db.FiscalDocuments.Where(d => d.CompanyId == companyId && d.AtkStatus != AtkStatus.Accepted && d.AtkStatus != AtkStatus.NotSent);
+        if (registerId is { } rid) query = query.Where(d => d.RegisterId == rid);
+        var docs = await query.OrderBy(d => d.IssuedAt).Take(10_000).ToListAsync();
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("CouponId,IssuedAt,Type,AtkStatus,Attempts,AtkError,SendBy,DailyNumber");
+        foreach (var d in docs)
+            sb.AppendLine($"{d.CouponId},{d.IssuedAt:yyyy-MM-dd HH:mm:ss},{d.Type},{d.AtkStatus},{d.Attempts},\"{EscCsv(d.AtkError)}\",{d.SendBy:yyyy-MM-dd HH:mm:ss},{d.DailyNumber}");
+        return File(System.Text.Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"unsent-coupons-{DateTime.UtcNow:yyyyMMdd}.csv");
+    }
+
+    [HttpGet("fiscal/report", Name = "GetFiscalReport")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<ActionResult<FiscalReportResponse>> FiscalReport(Guid companyId,
+        [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
+        [FromQuery] Guid? storeId = null, [FromQuery] Guid? registerId = null)
+    {
+        var f = from ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30));
+        var t = to ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var fromUtc = f.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var toUtc = t.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var docsQuery = _db.FiscalDocuments.AsNoTracking()
+            .Where(d => d.CompanyId == companyId && d.IssuedAt >= fromUtc && d.IssuedAt < toUtc && d.Type != FiscalDocumentType.Training);
+        if (registerId is { } rid2) docsQuery = docsQuery.Where(d => d.RegisterId == rid2);
+        if (storeId is { } sid)
+        {
+            var registerIds = await _db.PosRegisters.AsNoTracking().Where(r => r.StoreId == sid).Select(r => r.Id).ToListAsync();
+            docsQuery = docsQuery.Where(d => registerIds.Contains(d.RegisterId));
+        }
+        var docs = await docsQuery.ToListAsync();
+        var orderIds = docs.Select(d => d.OrderId).ToHashSet();
+        var lines = await _db.PosOrderLines.AsNoTracking().Where(l => orderIds.Contains(l.OrderId)).ToListAsync();
+        var payments = await _db.PosPayments.AsNoTracking().Where(p => orderIds.Contains(p.OrderId)).ToListAsync();
+        var methodNames = await _db.PaymentMethods.AsNoTracking().Where(m => m.CompanyId == companyId).ToDictionaryAsync(m => m.Id, m => m.Name);
+        var orders = await _db.PosOrders.AsNoTracking().Where(o => orderIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id);
+        var taxRows = lines.GroupBy(l => (l.TaxLetter, l.TaxRate)).OrderBy(g => g.Key.TaxLetter)
+            .Select(g => { var signed = g.Select(l => { var o = orders.GetValueOrDefault(l.OrderId); var sign = o?.Kind == PosOrderKind.Sale ? 1m : -1m; return (l, sign); }); return new ReportTaxRow(g.Key.TaxLetter, g.Key.TaxRate, signed.Sum(x => x.l.Gross * x.sign), signed.Sum(x => x.l.Net * x.sign), signed.Sum(x => x.l.Tax * x.sign)); }).ToList();
+        var paymentRows = payments.GroupBy(p => p.PaymentMethodId).Select(g => new FiscalReportPaymentRow(methodNames.GetValueOrDefault(g.Key) ?? "?", g.Sum(p => p.Amount), g.Count())).ToList();
+        var grossTotal = docs.Sum(d => { var o = orders.GetValueOrDefault(d.OrderId); return o is null ? 0 : (o.Kind == PosOrderKind.Sale ? o.Total : -o.Total); });
+        var totalTax = docs.Sum(d => { var o = orders.GetValueOrDefault(d.OrderId); return o is null ? 0 : (o.Kind == PosOrderKind.Sale ? o.TotalTax : -o.TotalTax); });
+        return Ok(new FiscalReportResponse(f, t, docs.Count, docs.Count(d => d.Type == FiscalDocumentType.Sale), docs.Count(d => d.Type == FiscalDocumentType.Return),
+            docs.Count(d => d.Type == FiscalDocumentType.Cancel), grossTotal, totalTax, grossTotal - totalTax,
+            docs.Sum(d => orders.GetValueOrDefault(d.OrderId)?.TotalDiscount ?? 0), taxRows, paymentRows,
+            docs.Count(d => d.AtkStatus == AtkStatus.Accepted), docs.Count(d => d.AtkStatus == AtkStatus.Pending), docs.Count(d => d.AtkStatus == AtkStatus.Rejected),
+            docs.Min(d => (long?)d.CouponId), docs.Max(d => (long?)d.CouponId)));
+    }
+
+    private static string EscCsv(string? s) => s?.Replace("\"", "\"\"") ?? "";
+
     private async Task<string?> ValidateRegisterAsync(Guid companyId, Guid? id, SaveRegisterRequest r)
     {
         if (string.IsNullOrWhiteSpace(r.Code) || string.IsNullOrWhiteSpace(r.Name)) return _localizer["PosStoreFieldsRequired"].Value;
@@ -452,9 +543,11 @@ public class PosController : ControllerBase
         var session = await _db.PosSessions.AsNoTracking().FirstOrDefaultAsync(s => s.RegisterId == registerId && s.State == PosSessionState.Open);
         var tenders = await _db.PaymentMethods.AsNoTracking().Where(m => m.CompanyId == companyId).OrderBy(m => m.Kind).ThenBy(m => m.Name)
             .Select(m => new PosTenderResponse(m.Id, m.Name, m.Kind)).ToListAsync();
+        var nui = PosService.BusinessIdOf(company);
         return Ok(new PosBootstrapResponse(await RegisterResponseAsync(register), ToResponse(store),
             session is null ? null : await SessionSummaryAsync(session, register.Code), tenders, PosService.CashLimitB2C,
-            company.Name, company.FiscalNumber, company.VatNumber));
+            company.Name, company.FiscalNumber, company.VatNumber,
+            Nui: nui > 0 ? nui.ToString() : null));
     }
 
     // The sellable catalogue for the till's store: price from the store's price list (then the
@@ -808,6 +901,14 @@ public class PosController : ControllerBase
             var result = await _pos.SubmitOrderAsync(company, register, store, session, request, operatorId, operatorName, operatorCode);
             await _db.SaveChangesAsync();
             if (transaction is not null) await transaction.CommitAsync();
+
+            // T02: send to ATK AFTER the DB commit (Doc 4, Art. 25 §5.1: write-once, read-many).
+            if (!result.Duplicate && result.Fiscal.AtkStatus == AtkStatus.Pending)
+            {
+                await _pos.TrySendToAtkAsync(result.Fiscal);
+                await _db.SaveChangesAsync();
+            }
+
             var response = await _pos.ToResponseAsync(result.Order, result.Fiscal);
             return result.Duplicate ? Ok(response) : StatusCode(StatusCodes.Status201Created, response);
         }

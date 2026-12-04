@@ -14,6 +14,11 @@ public static class CouponBuilder
 {
     public const int MaxVerificationNoLength = 16;
 
+    // T09: CouponItem.Total unit — x10000 per pos-csharp readme code sample.
+    // ATK's ModelBuilder.cs uses cents (x100), contradicting the readme. If ATK says cents,
+    // change this one line to ToCents.
+    private static long ItemTotal(decimal euros) => ToTenThousandths(euros);
+
     public static BuiltCoupon Build(FiscalCouponRequest request)
     {
         Validate(request);
@@ -65,7 +70,7 @@ public static class CouponBuilder
             Price = ToTenThousandths(l.UnitPrice),
             Unit = l.Unit,
             Quantity = (float)l.Quantity,
-            Total = ToTenThousandths(l.LineTotal),
+            Total = ItemTotal(l.LineTotal),
             TaxRate = l.TaxLetter,
             Type = l.Category,
         }));

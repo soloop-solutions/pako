@@ -44,6 +44,12 @@ public record SessionReportResponse(Guid SessionId, string RegisterCode, int Num
     List<CashMovementResponse> CashMovements, decimal CashExpected, int PendingFiscal, long? FirstCouponId, long? LastCouponId,
     Guid? JournalEntryId);
 public record ReportTaxRow(string TaxLetter, decimal TaxRate, decimal Gross, decimal Net, decimal Tax);
+// T20: fiscal coupon report for ATK inspections.
+public record FiscalReportResponse(DateOnly From, DateOnly To, int TotalCoupons, int Sales, int Returns, int Cancellations,
+    decimal GrossTotal, decimal TotalTax, decimal TotalNoTax, decimal TotalDiscount,
+    List<ReportTaxRow> Taxes, List<FiscalReportPaymentRow> Payments,
+    int Accepted, int Pending, int Rejected, long? FirstCouponId, long? LastCouponId);
+public record FiscalReportPaymentRow(string PaymentType, decimal Amount, int Count);
 public record ReportTenderRow(Guid PaymentMethodId, string Name, decimal Expected, decimal? Counted, decimal? Difference);
 
 public record SessionSummaryResponse(Guid Id, Guid RegisterId, string RegisterCode, int Number, PosSessionState State,
@@ -126,7 +132,9 @@ public record PosOrderResponse(Guid Id, Guid ClientUuid, string Number, PosOrder
     // ATK Neni 7.2.5: the operator's personal number.
     string? OperatorCode = null,
     // Neni 7.2.12: the total without VAT; the sum of Taxes[].Net and the coupon's TotalNoTax.
-    decimal NetTotal = 0m);
+    decimal NetTotal = 0m,
+    // Doc 4 Art. 25 §9-11, Shtojca F: cancellation/return coupons show the reason and original coupon.
+    string? Reason = null, string? OriginalCouponNumber = null, DateTime? OriginalCouponDate = null);
 public record PosCardResponse(string Number, GiftCardKind Kind, decimal Change, decimal Balance);
 public record PosOrderLineResponse(Guid Id, int LineNo, Guid? ItemId, string Description, string Unit, decimal Quantity,
     decimal UnitPrice, decimal DiscountAmount, string TaxLetter, decimal Gross, decimal Net, decimal Tax, decimal? Returnable,
@@ -172,7 +180,8 @@ public record PosCatalogItemResponse(Guid Id, int Code, string Name, string Unit
     string? ActiveIngredient = null, bool IsPrescriptionOnly = false, bool IsControlled = false, decimal? MaxRetailPrice = null);
 public record PosTenderResponse(Guid Id, string Name, Domain.Companies.PaymentMethodKind Kind);
 public record PosBootstrapResponse(RegisterResponse Register, StoreResponse Store, SessionSummaryResponse? Session,
-    List<PosTenderResponse> Tenders, decimal CashLimitB2C, string CompanyName, string? FiscalNumber, string? VatNumber);
+    List<PosTenderResponse> Tenders, decimal CashLimitB2C, string CompanyName, string? FiscalNumber, string? VatNumber,
+    string? Nui = null);
 
 // ---- P2: scanning and in-store barcodes ----
 
