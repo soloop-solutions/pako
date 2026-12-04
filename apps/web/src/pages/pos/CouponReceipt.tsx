@@ -11,9 +11,13 @@ export interface CouponIssuer {
   companyName: string;
   fiscalNumber?: string;
   vatNumber?: string;
+  // The NUI that the coupon sends to ATK (BusinessIdOf). The receipt must print this same number.
+  nui?: string;
 }
 
 const money = (v: number) => formatMoney(v);
+// Doc 4 Art. 25 §4: unit prices on the coupon use exactly four decimals (e.g. 2.5012).
+const price4 = (v: number) => formatNumber(v, { minFractionDigits: 4, maxFractionDigits: 4 });
 
 // docs/POS_PLAN.md §11.4: what the coupon must show (AI MF 01/2026 art. 9) — issuer, NUI, the
 // lines with their VAT letter, VAT per rate, payments, coupon id and the verification QR.
@@ -52,12 +56,15 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
     >
       {training && <p className="mb-1 border border-black p-1 text-center font-bold">{t("coupon.training")}</p>}
       {isCopy && <p className="mb-1 border border-black p-1 text-center font-bold">KOPJE E KUPONIT</p>}
+      {/* Doc 4 Shtojca F: "LOGO E BIZNESIT" at the top (optional per Art. 25 §18) */}
+      {store.logoUrl && <img src={store.logoUrl} alt="" className="mx-auto mb-1 max-w-[60mm]" />}
       {store.receiptHeader && <p className="whitespace-pre-line text-center">{store.receiptHeader}</p>}
       <p className="text-center font-bold">{issuer.companyName}</p>
-      {issuer.fiscalNumber && <p className="text-center">{t("coupon.nui")}: {issuer.fiscalNumber}</p>}
+      {(issuer.nui ?? issuer.fiscalNumber) && <p className="text-center">{t("coupon.nui")}: {issuer.nui ?? issuer.fiscalNumber}</p>}
       {issuer.vatNumber && <p className="text-center">{t("coupon.vat")}: {issuer.vatNumber}</p>}
       <p className="text-center">{store.name}{store.address ? `, ${store.address}` : ""}</p>
       <p className="text-center">{store.location}</p>
+      {store.phone && <p className="text-center">{t("coupon.phone")}: {store.phone}</p>}
       <hr className="my-1 border-dashed border-black" />
       <p className="text-center font-bold">{t(title)}</p>
       {fiscal && <p className="text-center text-[10px]">e-kupon</p>}
@@ -69,14 +76,20 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
         <span>{register.code}</span>
         <span>{t("coupon.operator")}: {order.operatorName}{order.operatorCode ? ` (${order.operatorCode})` : ""}</span>
       </div>
-      {fiscal?.referenceCouponId != null && <p>{t("coupon.reference", { id: fiscal.referenceCouponId })}</p>}
+      {/* Doc 4 Shtojca F p.82-83: cancel/return coupons show the original coupon and reason */}
+      {order.originalCouponNumber && order.originalCouponDate && (
+        <p>{t("coupon.originalCoupon", { nr: order.originalCouponNumber, date: `${formatDate(order.originalCouponDate)} ${formatTime(order.originalCouponDate)}` })}</p>
+      )}
+      {order.kind === PosOrderKind.Cancel && order.reason && (
+        <p><em>{t("coupon.cancelReason")}: {order.reason}</em></p>
+      )}
       <hr className="my-1 border-dashed border-black" />
       {order.lines.map((l) => (
         <div key={l.id} className="mb-0.5">
           <p>{l.description}</p>
           <div className="flex justify-between">
             <span>
-              {formatNumber(l.quantity, { maxFractionDigits: 3 })} {l.unit} × {money(l.unitPrice)}
+              {formatNumber(l.quantity, { maxFractionDigits: 3 })} {l.unit} × {price4(l.unitPrice)}
               {l.discountAmount > 0 && ` −${money(l.discountAmount)}`}
             </span>
             <span>{money(l.gross)} {l.taxLetter}</span>
@@ -113,6 +126,12 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
           ))}
         </tbody>
       </table>
+      {order.totalNoTax != null && (
+        <div className="flex justify-between">
+          <span>{t("coupon.totalNoTax")}</span>
+          <span>{money(order.totalNoTax)}</span>
+        </div>
+      )}
       <hr className="my-1 border-dashed border-black" />
       {/* The payment line is the applied amount; cash handed over shows apart when it differs. */}
       {order.payments.map((p, i) => (
@@ -182,17 +201,24 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
       {fiscal && (
         <>
           <hr className="my-1 border-dashed border-black" />
-          <p>{t("coupon.id")}: {fiscal.couponId}</p>
+          <div className="flex justify-between">
+            <span>{t("coupon.id")}: {fiscal.couponId}</span>
+            <span>{t(order.kind === PosOrderKind.Return ? "coupon.itemCountReturned" : "coupon.itemCount", { count: order.lines.length })}</span>
+          </div>
           <p>{t("coupon.daily")}: {fiscal.dailyNumber}</p>
           <p>{t("coupon.verification")}: {fiscal.verificationNo}</p>
           {register.fiscalizationNumber && <p>EDI: {register.fiscalizationNumber}</p>}
-          {store.fiscalBranchNumber && issuer.fiscalNumber && register.fiscalPosNumber && (
-            <p>SEF: {store.fiscalBranchNumber}–{issuer.fiscalNumber}–{register.fiscalPosNumber}</p>
+          {(store.unitRegistryNumber ?? store.fiscalBranchNumber) && (issuer.nui ?? issuer.fiscalNumber) && register.fiscalPosNumber && (
+            <p>SEF: {store.unitRegistryNumber ?? store.fiscalBranchNumber}–{issuer.nui ?? issuer.fiscalNumber}–{register.fiscalPosNumber}</p>
           )}
           {qr && <img src={qr} alt="QR" className="mx-auto my-1 size-[42mm]" />}
           {!training && <p className="text-center">{t("coupon.verify")}</p>}
           {fiscal.atkStatus === AtkStatus.Pending && <p className="text-center font-bold">{t("coupon.offline")}</p>}
-          <p className="mt-1 text-center font-bold">RKS</p>
+          {/* Doc 4 Shtojca SEF p.78: fiscal logo, min 15×8mm, max 20×10mm */}
+          <div className="mt-1 flex items-center justify-center gap-1">
+            <img src="/rks-fiscal-logo.png" alt="" className="h-[9mm] w-auto" />
+            <span className="text-xs font-bold leading-tight">RKS<br />MF</span>
+          </div>
         </>
       )}
       {store.receiptFooter && <p className="mt-1 whitespace-pre-line text-center">{store.receiptFooter}</p>}

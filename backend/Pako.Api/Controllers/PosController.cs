@@ -113,10 +113,14 @@ public class PosController : ControllerBase
         s.IsActive = r.IsActive;
         s.TipsAccountId = r.TipsAccountId;
         s.TouristTaxItemId = r.TouristTaxItemId;
+        s.UnitRegistryNumber = string.IsNullOrWhiteSpace(r.UnitRegistryNumber) ? null : r.UnitRegistryNumber.Trim();
+        s.Phone = string.IsNullOrWhiteSpace(r.Phone) ? null : r.Phone.Trim();
+        s.LogoUrl = string.IsNullOrWhiteSpace(r.LogoUrl) ? null : r.LogoUrl.Trim();
     }
 
     private static StoreResponse ToResponse(Store s) => new(s.Id, s.Code, s.Name, s.Address, s.FiscalBranchNumber, s.Location, s.WarehouseId,
-        s.PriceListId, s.ReceiptHeader, s.ReceiptFooter, s.IsActive, s.TipsAccountId, s.TouristTaxItemId, s.BookingToken);
+        s.PriceListId, s.ReceiptHeader, s.ReceiptFooter, s.IsActive, s.TipsAccountId, s.TouristTaxItemId, s.BookingToken, s.UnitRegistryNumber, s.Phone,
+        s.LogoUrl);
 
     // ---- Registers ----
 
@@ -208,7 +212,8 @@ public class PosController : ControllerBase
         if (string.IsNullOrWhiteSpace(register.FiscalizationNumber)) return BadRequest(_localizer["PosFiscalizationNumberMissing"].Value);
         if (store.FiscalBranchNumber <= 0) return BadRequest(_localizer["PosBranchNumberInvalid"].Value);
 
-        var applicationId = ulong.TryParse(config["ATK_APPLICATION_ID"], out var appId) ? appId : 1UL;
+        var applicationId = ulong.TryParse(config["ATK_APPLICATION_ID"], out var appId) ? appId : 0UL;
+        if (applicationId <= 1) return BadRequest(_localizer["PosApplicationIdMissing"].Value);
         var debug = new
         {
             url = $"ca/verify/{nui}",
@@ -234,7 +239,7 @@ public class PosController : ControllerBase
     [HttpPost("registers/{registerId:guid}/atk-onboard", Name = "AtkOnboardRegister")]
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<AtkOnboardResponse>> AtkOnboard(Guid companyId, Guid registerId, [FromBody] AtkOnboardRequest request,
-        [FromServices] AtkFiscalClient atk, [FromServices] IConfiguration config)
+        [FromServices] AtkFiscalClient atk, [FromServices] IConfiguration config, [FromServices] PosService pos)
     {
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
@@ -246,7 +251,8 @@ public class PosController : ControllerBase
         var nui = PosService.BusinessIdOf(company);
         if (nui == 0) return BadRequest(_localizer["PosNuiMissing"].Value);
 
-        var applicationId = ulong.TryParse(config["ATK_APPLICATION_ID"], out var appId) ? appId : 1UL;
+        var applicationId = ulong.TryParse(config["ATK_APPLICATION_ID"], out var appId) ? appId : 0UL;
+        if (applicationId <= 1) return BadRequest(_localizer["PosApplicationIdMissing"].Value);
 
         // Generate ECDSA P-256 key and CSR.
         using var key = FiscalPki.GenerateKey();
@@ -265,8 +271,8 @@ public class PosController : ControllerBase
             register.CertificateThumbprint = thumbprint;
             register.CertificateNotAfter = notAfter;
 
-            // Store the private key (encrypted). In a cloud setup, the key lives server-side.
-            register.EncryptedPrivateKeyPem = key.ExportECPrivateKeyPem();
+            // Encrypt the private key before storing (Art. 34 §2: high-level security).
+            register.EncryptedPrivateKeyPem = pos.ProtectKey(key.ExportECPrivateKeyPem());
 
             await _db.SaveChangesAsync();
             return Ok(new AtkOnboardResponse(notAfter, thumbprint));
@@ -293,6 +299,178 @@ public class PosController : ControllerBase
         await _pos.TrySendToAtkAsync(doc);
         await _db.SaveChangesAsync();
         return Ok(new AtkRetryResponse((int)doc.AtkStatus, doc.AtkTransactionNo, doc.AtkError));
+    }
+
+    // ---- Fiscal exports (Doc 4 Art. 26 §7, Doc 3 Art. 3) ----
+
+    [ProducesXlsx]
+    [HttpGet("fiscal/transmission-log/export", Name = "ExportFiscalTransmissionLog")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<IActionResult> ExportTransmissionLog(Guid companyId, [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
+        [FromQuery] Guid? registerId = null, [FromServices] ExportLabels? labels = null)
+    {
+        var query = _db.FiscalTransmissionLogs.Where(l => l.CompanyId == companyId);
+        if (from is { } f) query = query.Where(l => l.Timestamp >= f.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        if (to is { } t) query = query.Where(l => l.Timestamp < t.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        if (registerId is { } rid) query = query.Where(l => l.RegisterId == rid);
+        var rows = await query.OrderBy(l => l.Timestamp).Take(10_000).ToListAsync();
+        var headers = new[] { "Timestamp", "CouponId", "CouponTotal", "Result", "HttpStatus", "Message", "DurationMs", "Attempt" };
+        var data = rows.Select(r => (IReadOnlyList<object?>)new object?[]
+        {
+            r.Timestamp.ToString("yyyy-MM-dd HH:mm:ss"), r.CouponId, r.CouponTotal, r.Result.ToString(),
+            r.HttpStatus, r.AtkMessage, r.DurationMs, r.AttemptNumber,
+        }).ToList();
+        var bytes = ExcelExportService.BuildWorkbook("Transmission Log", headers, data);
+        return File(bytes, ExcelExportService.XlsxContentType, $"fiscal-transmission-log-{DateTime.UtcNow:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("fiscal/transmission-log/csv", Name = "ExportFiscalTransmissionLogCsv")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<IActionResult> ExportTransmissionLogCsv(Guid companyId, [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
+        [FromQuery] Guid? registerId = null)
+    {
+        var query = _db.FiscalTransmissionLogs.Where(l => l.CompanyId == companyId);
+        if (from is { } f) query = query.Where(l => l.Timestamp >= f.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        if (to is { } t) query = query.Where(l => l.Timestamp < t.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        if (registerId is { } rid) query = query.Where(l => l.RegisterId == rid);
+        var rows = await query.OrderBy(l => l.Timestamp).Take(10_000).ToListAsync();
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Timestamp,CouponId,CouponTotal,Result,HttpStatus,Message,DurationMs,Attempt");
+        foreach (var r in rows)
+        {
+            sb.AppendLine($"{r.Timestamp:yyyy-MM-dd HH:mm:ss},{r.CouponId},{r.CouponTotal},{r.Result},{r.HttpStatus},\"{Esc(r.AtkMessage)}\",{r.DurationMs},{r.AttemptNumber}");
+        }
+        return File(System.Text.Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"fiscal-transmission-log-{DateTime.UtcNow:yyyyMMdd}.csv");
+    }
+
+    [HttpGet("fiscal/unsent/csv", Name = "ExportUnsentCouponsCsv")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<IActionResult> ExportUnsentCouponsCsv(Guid companyId, [FromQuery] Guid? registerId = null)
+    {
+        var query = _db.FiscalDocuments.Where(d => d.CompanyId == companyId && d.AtkStatus != AtkStatus.Accepted && d.AtkStatus != AtkStatus.NotSent);
+        if (registerId is { } rid) query = query.Where(d => d.RegisterId == rid);
+        var docs = await query.OrderBy(d => d.IssuedAt).Take(10_000).ToListAsync();
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("CouponId,IssuedAt,Type,AtkStatus,Attempts,AtkError,SendBy,DailyNumber");
+        foreach (var d in docs)
+        {
+            sb.AppendLine($"{d.CouponId},{d.IssuedAt:yyyy-MM-dd HH:mm:ss},{d.Type},{d.AtkStatus},{d.Attempts},\"{Esc(d.AtkError)}\",{d.SendBy:yyyy-MM-dd HH:mm:ss},{d.DailyNumber}");
+        }
+        return File(System.Text.Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"unsent-coupons-{DateTime.UtcNow:yyyyMMdd}.csv");
+    }
+
+    [ProducesXlsx]
+    [HttpGet("fiscal/unsent/export", Name = "ExportUnsentCoupons")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<IActionResult> ExportUnsentCoupons(Guid companyId, [FromQuery] Guid? registerId = null)
+    {
+        var query = _db.FiscalDocuments.Where(d => d.CompanyId == companyId && d.AtkStatus != AtkStatus.Accepted && d.AtkStatus != AtkStatus.NotSent);
+        if (registerId is { } rid) query = query.Where(d => d.RegisterId == rid);
+        var docs = await query.OrderBy(d => d.IssuedAt).Take(10_000).ToListAsync();
+        var headers = new[] { "CouponId", "IssuedAt", "Type", "AtkStatus", "Attempts", "AtkError", "SendBy", "DailyNumber" };
+        var data = docs.Select(d => (IReadOnlyList<object?>)new object?[]
+        {
+            d.CouponId, d.IssuedAt.ToString("yyyy-MM-dd HH:mm:ss"), d.Type.ToString(), d.AtkStatus.ToString(),
+            d.Attempts, d.AtkError, d.SendBy?.ToString("yyyy-MM-dd HH:mm:ss"), d.DailyNumber,
+        }).ToList();
+        var bytes = ExcelExportService.BuildWorkbook("Unsent Coupons", headers, data);
+        return File(bytes, ExcelExportService.XlsxContentType, $"unsent-coupons-{DateTime.UtcNow:yyyyMMdd}.xlsx");
+    }
+
+    private static string Esc(string? s) => s?.Replace("\"", "\"\"") ?? "";
+
+    // ---- Fiscal report (Doc 4 Art. 25: "Raportimi fiskal") ----
+
+    [HttpGet("fiscal/report", Name = "GetFiscalReport")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<ActionResult<FiscalReportResponse>> FiscalReport(Guid companyId,
+        [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
+        [FromQuery] Guid? storeId = null, [FromQuery] Guid? registerId = null)
+    {
+        var f = from ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30));
+        var t = to ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        return Ok(await BuildFiscalReportAsync(companyId, f, t, storeId, registerId));
+    }
+
+    [ProducesXlsx]
+    [HttpGet("fiscal/report/export", Name = "ExportFiscalReport")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<IActionResult> ExportFiscalReport(Guid companyId,
+        [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
+        [FromQuery] Guid? storeId = null, [FromQuery] Guid? registerId = null)
+    {
+        var f = from ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30));
+        var t = to ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var report = await BuildFiscalReportAsync(companyId, f, t, storeId, registerId);
+        var headers = new[] { "Field", "Value" };
+        var rows = new List<IReadOnlyList<object?>>
+        {
+            new object?[] { "Period", $"{f:yyyy-MM-dd} to {t:yyyy-MM-dd}" },
+            new object?[] { "Total Coupons", report.TotalCoupons },
+            new object?[] { "Sales", report.Sales }, new object?[] { "Returns", report.Returns }, new object?[] { "Cancellations", report.Cancellations },
+            new object?[] { "Gross Total", report.GrossTotal }, new object?[] { "Total VAT", report.TotalTax },
+            new object?[] { "Total Excl. VAT", report.TotalNoTax }, new object?[] { "Total Discount", report.TotalDiscount },
+            new object?[] { "Accepted", report.Accepted }, new object?[] { "Pending", report.Pending }, new object?[] { "Rejected", report.Rejected },
+            new object?[] { "First Coupon", report.FirstCouponId }, new object?[] { "Last Coupon", report.LastCouponId },
+        };
+        foreach (var tx in report.Taxes)
+            rows.Add(new object?[] { $"VAT {tx.TaxLetter} ({tx.TaxRate:P0})", $"Gross: {tx.Gross:0.00}, Net: {tx.Net:0.00}, Tax: {tx.Tax:0.00}" });
+        foreach (var p in report.Payments)
+            rows.Add(new object?[] { $"Payment: {p.PaymentType}", $"{p.Amount:0.00} ({p.Count} coupons)" });
+        var bytes = ExcelExportService.BuildWorkbook("Fiscal Report", headers, rows);
+        return File(bytes, ExcelExportService.XlsxContentType, $"fiscal-report-{f:yyyyMMdd}-{t:yyyyMMdd}.xlsx");
+    }
+
+    private async Task<FiscalReportResponse> BuildFiscalReportAsync(Guid companyId, DateOnly from, DateOnly to, Guid? storeId, Guid? registerId)
+    {
+        var fromUtc = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var toUtc = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+
+        // Fiscal documents for the period.
+        var docsQuery = _db.FiscalDocuments.AsNoTracking()
+            .Where(d => d.CompanyId == companyId && d.IssuedAt >= fromUtc && d.IssuedAt < toUtc && d.Type != FiscalDocumentType.Training);
+        if (registerId is { } rid) docsQuery = docsQuery.Where(d => d.RegisterId == rid);
+        if (storeId is { } sid)
+        {
+            var registerIds = await _db.PosRegisters.AsNoTracking().Where(r => r.StoreId == sid).Select(r => r.Id).ToListAsync();
+            docsQuery = docsQuery.Where(d => registerIds.Contains(d.RegisterId));
+        }
+        var docs = await docsQuery.ToListAsync();
+        var orderIds = docs.Select(d => d.OrderId).ToHashSet();
+
+        // Order lines for the same orders (for tax and payment breakdown).
+        var lines = await _db.PosOrderLines.AsNoTracking().Where(l => orderIds.Contains(l.OrderId)).ToListAsync();
+        var payments = await _db.PosPayments.AsNoTracking().Where(p => orderIds.Contains(p.OrderId)).ToListAsync();
+        var methodNames = await _db.PaymentMethods.AsNoTracking().Where(m => m.CompanyId == companyId).ToDictionaryAsync(m => m.Id, m => m.Name);
+        var orders = await _db.PosOrders.AsNoTracking().Where(o => orderIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id);
+
+        var sales = docs.Count(d => d.Type == FiscalDocumentType.Sale);
+        var returns = docs.Count(d => d.Type == FiscalDocumentType.Return);
+        var cancellations = docs.Count(d => d.Type == FiscalDocumentType.Cancel);
+
+        // Tax breakdown: sign returns/cancels as negative.
+        var taxRows = lines.GroupBy(l => (l.TaxLetter, l.TaxRate)).OrderBy(g => g.Key.TaxLetter)
+            .Select(g =>
+            {
+                var signed = g.Select(l => { var o = orders.GetValueOrDefault(l.OrderId); var sign = o?.Kind == PosOrderKind.Sale ? 1m : -1m; return (l, sign); });
+                return new ReportTaxRow(g.Key.TaxLetter, g.Key.TaxRate,
+                    signed.Sum(x => x.l.Gross * x.sign), signed.Sum(x => x.l.Net * x.sign), signed.Sum(x => x.l.Tax * x.sign));
+            }).ToList();
+
+        // Payment breakdown by method.
+        var paymentRows = payments.GroupBy(p => p.PaymentMethodId).Select(g =>
+            new FiscalReportPaymentRow(methodNames.GetValueOrDefault(g.Key) ?? "?", g.Sum(p => p.Amount), g.Count())).ToList();
+
+        var grossTotal = docs.Sum(d => { var o = orders.GetValueOrDefault(d.OrderId); return o is null ? 0 : (o.Kind == PosOrderKind.Sale ? o.Total : -o.Total); });
+        var totalTax = docs.Sum(d => { var o = orders.GetValueOrDefault(d.OrderId); return o is null ? 0 : (o.Kind == PosOrderKind.Sale ? o.TotalTax : -o.TotalTax); });
+        var totalDiscount = docs.Sum(d => { var o = orders.GetValueOrDefault(d.OrderId); return o is null ? 0 : o.TotalDiscount; });
+
+        return new FiscalReportResponse(from, to, docs.Count, sales, returns, cancellations,
+            grossTotal, totalTax, grossTotal - totalTax, totalDiscount, taxRows, paymentRows,
+            docs.Count(d => d.AtkStatus == AtkStatus.Accepted),
+            docs.Count(d => d.AtkStatus == AtkStatus.Pending),
+            docs.Count(d => d.AtkStatus == AtkStatus.Rejected),
+            docs.Min(d => (long?)d.CouponId), docs.Max(d => (long?)d.CouponId));
     }
 
     private async Task<string?> ValidateRegisterAsync(Guid companyId, Guid? id, SaveRegisterRequest r)
@@ -348,9 +526,11 @@ public class PosController : ControllerBase
         var session = await _db.PosSessions.AsNoTracking().FirstOrDefaultAsync(s => s.RegisterId == registerId && s.State == PosSessionState.Open);
         var tenders = await _db.PaymentMethods.AsNoTracking().Where(m => m.CompanyId == companyId).OrderBy(m => m.Kind).ThenBy(m => m.Name)
             .Select(m => new PosTenderResponse(m.Id, m.Name, m.Kind)).ToListAsync();
+        var nui = PosService.BusinessIdOf(company);
         return Ok(new PosBootstrapResponse(await RegisterResponseAsync(register), ToResponse(store),
             session is null ? null : await SessionSummaryAsync(session, register.Code), tenders, PosService.CashLimitB2C,
-            company.Name, company.FiscalNumber, company.VatNumber));
+            company.Name, company.FiscalNumber, company.VatNumber,
+            Nui: nui > 0 ? nui.ToString() : null));
     }
 
     // The sellable catalogue for the till's store: price from the store's price list (then the
@@ -558,6 +738,7 @@ public class PosController : ControllerBase
         try
         {
             var session = await _pos.OpenSessionAsync(companyId, register, request.OpeningFloat, CurrentUserId);
+            AuditController.Stage(_db, companyId, "PosSession", session.Id.ToString(), "SignIn", CurrentUserId.ToString());
             await _db.SaveChangesAsync();
             return StatusCode(StatusCodes.Status201Created, await SessionSummaryAsync(session, register.Code));
         }
@@ -645,6 +826,7 @@ public class PosController : ControllerBase
         try
         {
             await _pos.CloseSessionAsync(company, session, register, request, CurrentUserId);
+            AuditController.Stage(_db, companyId, "PosSession", session.Id.ToString(), "SignOut", CurrentUserId.ToString());
             await _db.SaveChangesAsync();
             if (transaction is not null) await transaction.CommitAsync();
             return Ok(await _pos.ReportAsync(session, register));
@@ -702,8 +884,23 @@ public class PosController : ControllerBase
                 .Select(e => e.PersonalNumber)
                 .FirstOrDefaultAsync();
             var result = await _pos.SubmitOrderAsync(company, register, store, session, request, operatorId, operatorName, operatorCode);
+            if (!result.Duplicate)
+            {
+                var action = request.Kind switch { PosOrderKind.Cancel => "Cancel", PosOrderKind.Return => "Return", _ => "Sale" };
+                var changes = request.Kind != PosOrderKind.Sale ? $"{{\"reason\":\"{request.Reason?.Replace("\"", "\\\"") ?? ""}\"}}": null;
+                AuditController.Stage(_db, companyId, "PosOrder", result.Order.Id.ToString(), action, operatorId.ToString(), changes);
+            }
             await _db.SaveChangesAsync();
             if (transaction is not null) await transaction.CommitAsync();
+
+            // The coupon is now committed. Send to ATK AFTER the commit so we never have a coupon
+            // in ATK that PAKO has no record of (Doc 4, Art. 25 §5.1: write-once, read-many).
+            if (!result.Duplicate && result.Fiscal.AtkStatus == AtkStatus.Pending)
+            {
+                await _pos.TrySendToAtkAsync(result.Fiscal);
+                await _db.SaveChangesAsync();
+            }
+
             var response = await _pos.ToResponseAsync(result.Order, result.Fiscal);
             return result.Duplicate ? Ok(response) : StatusCode(StatusCodes.Status201Created, response);
         }
@@ -803,6 +1000,8 @@ public class PosController : ControllerBase
             return StatusCode(StatusCodes.Status429TooManyRequests, ex.Message);
         }
         if (found is null) return BadRequest(_localizer["PosPinWrong"].Value);
+        AuditController.Stage(_db, companyId, "PosOperator", found.Value.UserId.ToString(), "PinSignIn", found.Value.UserId.ToString());
+        await _db.SaveChangesAsync();
         return Ok(new PosOperatorResponse(found.Value.UserId, await _operators.NameAsync(companyId, found.Value.UserId), found.Value.Token, found.Value.ExpiresAt));
     }
 

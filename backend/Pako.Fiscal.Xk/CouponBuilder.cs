@@ -3,9 +3,14 @@ using Pako.Fiscal.Xk.Atk;
 namespace Pako.Fiscal.Xk;
 
 // Builds the PosCoupon and the CitizenCoupon of one fiscal coupon from the same figures, so they can
-// never disagree. Units follow ATK's samples: item prices and item totals in €0.0001, coupon totals,
-// tax groups and payments in cents [VERIFY item Total units against ATK's technical spec — the
-// sample's prose says cents, its numbers use €0.0001; see docs/POS_PLAN.md §16].
+// never disagree.
+//
+// Unit conventions (from pos-csharp readme "Important Notes"):
+//   CouponItem.Price:  €0.0001 (ten-thousandths), e.g. €1.50 = 15000
+//   CouponItem.Total:  €0.0001 — ATK's readme code uses 45000 for €4.50; their ModelBuilder.cs
+//                      has 450 (cents), which contradicts the readme. We follow the readme (x10000)
+//                      until ATK confirms. See ItemTotal below: one constant to switch.
+//   PosCoupon totals, TaxGroup, Payment.Amount: cents (€0.01), e.g. €18.20 = 1820
 //
 // VAT per letter is computed from the letter's gross total (net = gross / (1 + rate), rounded half
 // away from zero; VAT = gross − net), the same rule as PAKO's TaxComputationService.ComputeFromGross,
@@ -13,6 +18,12 @@ namespace Pako.Fiscal.Xk;
 public static class CouponBuilder
 {
     public const int MaxVerificationNoLength = 16;
+
+    // CouponItem.Total unit: ten-thousandths (x10000) per the pos-csharp readme code sample.
+    // ATK's ModelBuilder.cs uses cents (x100), contradicting its own readme. Our live tests pass
+    // with x10000. If ATK says cents, change this one line to ToCents and update the test.
+    // Question sent to ATK — see docs/atk-fix-tickets-review.html T09.
+    private static long ItemTotal(decimal euros) => ToTenThousandths(euros);
 
     public static BuiltCoupon Build(FiscalCouponRequest request)
     {
@@ -65,7 +76,7 @@ public static class CouponBuilder
             Price = ToTenThousandths(l.UnitPrice),
             Unit = l.Unit,
             Quantity = (float)l.Quantity,
-            Total = ToTenThousandths(l.LineTotal),
+            Total = ItemTotal(l.LineTotal),
             TaxRate = l.TaxLetter,
             Type = l.Category,
         }));

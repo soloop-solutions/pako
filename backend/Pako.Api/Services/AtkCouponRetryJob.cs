@@ -4,8 +4,9 @@ using Pako.Infrastructure;
 
 namespace Pako.Api.Services;
 
-// AI 01/2026 Art. 44: offline coupons must reach ATK within 48 hours. This job runs every minute
-// (from BackgroundJobsHostedService) and sends up to 20 pending fiscal documents per tick.
+// AI 01/2026 Art. 44: offline coupons must reach ATK within 48 hours. Doc 4 Art. 26 §5: rejected
+// coupons are also retried automatically. This job runs every minute (from BackgroundJobsHostedService)
+// and sends up to 20 documents per tick.
 public static class AtkCouponRetryJob
 {
     private const int BatchSize = 20;
@@ -16,15 +17,21 @@ public static class AtkCouponRetryJob
         var pos = services.GetRequiredService<PosService>();
         var logger = services.GetRequiredService<ILogger<PosService>>();
 
-        var pending = await db.FiscalDocuments
-            .Where(d => d.AtkStatus == AtkStatus.Pending)
+        var now = DateTime.UtcNow;
+
+        // Pick pending coupons (immediate retry) and rejected coupons whose backoff has elapsed.
+        var retryable = await db.FiscalDocuments
+            .Where(d =>
+                (d.AtkStatus == AtkStatus.Pending && (d.NextRetryAt == null || d.NextRetryAt <= now))
+                || (d.AtkStatus == AtkStatus.Rejected && d.NextRetryAt != null && d.NextRetryAt <= now
+                    && d.Attempts < FiscalDocument.MaxRetryAttempts))
             .OrderBy(d => d.IssuedAt)
             .Take(BatchSize)
             .ToListAsync(cancellationToken);
 
-        if (pending.Count == 0) return;
+        if (retryable.Count == 0) return;
 
-        foreach (var doc in pending)
+        foreach (var doc in retryable)
         {
             try
             {
@@ -38,10 +45,17 @@ public static class AtkCouponRetryJob
 
         await db.SaveChangesAsync(cancellationToken);
 
-        var overdue = pending.Count(d => d.AtkStatus == AtkStatus.Pending && d.SendBy.HasValue && d.SendBy.Value <= DateTime.UtcNow);
+        var overdue = retryable.Count(d => d.AtkStatus == AtkStatus.Pending && d.SendBy.HasValue && d.SendBy.Value <= now);
         if (overdue > 0)
         {
             logger.LogWarning("ATK: {Count} coupons have passed the 48-hour offline deadline", overdue);
+        }
+
+        var exhausted = retryable.Count(d => d.AtkStatus == AtkStatus.Rejected && d.Attempts >= FiscalDocument.MaxRetryAttempts);
+        if (exhausted > 0)
+        {
+            logger.LogCritical("ATK: {Count} rejected coupons have exhausted all {Max} retry attempts — manual investigation needed",
+                exhausted, FiscalDocument.MaxRetryAttempts);
         }
     }
 }

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using Pako.Domain.Pos;
 using Pako.Fiscal.Xk;
 using Pako.Fiscal.Xk.Atk;
 
@@ -189,8 +190,10 @@ public class FiscalSefTests
             Assert.Equal(("DETAILS", "SIG"), (body.RootElement.GetProperty("details").GetString(), body.RootElement.GetProperty("signature").GetString()));
         }
 
-        await client.SendCitizenCouponAsync("QR|SIG");
-        Assert.Equal("/citizen/coupon", fake.Calls[3].Path);
+        // /citizen/coupon is for ATK's citizen mobile app, not for POS (pos-csharp readme).
+        // The POS flow ends after /pos/coupon — exactly 3 calls: verify, signcsr, coupon.
+        Assert.Equal(3, fake.Calls.Count);
+        Assert.DoesNotContain(fake.Calls, c => c.Path == "/citizen/coupon");
     }
 
     [Fact]
@@ -204,6 +207,24 @@ public class FiscalSefTests
         var (failing, _) = Client((_, _) => JsonResponse(HttpStatusCode.InternalServerError, """{"error":"down"}"""));
         await Assert.ThrowsAsync<AtkUnavailableException>(() => failing.SendPosCouponAsync(new SignedPosCoupon("D", "S")));
         var (offline, _) = Client((_, _) => throw new HttpRequestException("no route to host"));
-        await Assert.ThrowsAsync<AtkUnavailableException>(() => offline.SendCitizenCouponAsync("QR|SIG"));
+        await Assert.ThrowsAsync<AtkUnavailableException>(() => offline.SendPosCouponAsync(new SignedPosCoupon("D", "S")));
+    }
+
+    // ---- Backoff schedule (Doc 4 Art. 26 §5) ----
+
+    [Fact]
+    public void Backoff_FollowsExponentialSchedule()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(1), FiscalDocument.BackoffFor(1));
+        Assert.Equal(TimeSpan.FromMinutes(5), FiscalDocument.BackoffFor(2));
+        Assert.Equal(TimeSpan.FromMinutes(15), FiscalDocument.BackoffFor(3));
+        Assert.Equal(TimeSpan.FromHours(1), FiscalDocument.BackoffFor(4));
+        Assert.Equal(TimeSpan.FromHours(1), FiscalDocument.BackoffFor(9)); // caps at hourly
+    }
+
+    [Fact]
+    public void Backoff_MaxRetryAttempts_IsTen()
+    {
+        Assert.Equal(10, FiscalDocument.MaxRetryAttempts);
     }
 }

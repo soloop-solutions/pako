@@ -133,9 +133,101 @@ public class FiscalAtkLiveTests
         var response = await client.SendPosCouponAsync(signed);
         Assert.True(response.TransactionId > 0,
             $"ATK should accept the coupon with {encoding} encoding and return a transaction ID — P0 #2 confirmed.");
+        // /citizen/coupon is for ATK's citizen mobile app only, not called from POS (pos-csharp readme).
+    }
 
-        // Also send the citizen coupon.
-        var qr = signer.QrCode(built.Citizen);
-        await client.SendCitizenCouponAsync(qr);
+    // ---- Extended tests: all coupon types (Doc 7, Faza e pare) ----
+
+    // Sends a sale, a return referencing it, and a cancellation referencing another sale.
+    // ATK must accept all three types with correct ReferenceNo.
+    [Fact]
+    public async Task AllCouponTypes_Sale_Return_Cancel()
+    {
+        if (!Enabled) return;
+
+        var client = CreateClient();
+        var issuer = new FiscalIssuer(Nui, BranchId, PosId, ApplicationId, "Prishtinë, Kosovë");
+
+        // Onboard.
+        var verify = await client.VerifyAsync(Nui, FiscalizationNo, PosId, BranchId, ApplicationId);
+        using var key = FiscalPki.GenerateKey();
+        var csr = FiscalPki.CreateCsr(key, Nui, BranchId, PosId, verify.BusinessName);
+        await client.SignCsrAsync(new AtkSignCsrRequest(
+            verify.BusinessName, Nui, BranchId, verify.VerificationCode, PosId, ApplicationId, csr));
+        using var signer = new CouponSigner(key, SignatureEncoding.Der);
+
+        var baseId = (ulong)(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % 1_000_000_000);
+
+        // 1. SALE
+        var saleId = baseId;
+        var sale = CouponBuilder.Build(new FiscalCouponRequest(issuer, saleId, FiscalCouponType.Sale,
+            DateTimeOffset.UtcNow, "PakoTest", Guid.NewGuid().ToString("N")[..16],
+            new[] { new FiscalCouponLine("Qumësht", "copë", 2m, 2.50m, 5.00m, TaxLetters.Reduced) },
+            new[] { new FiscalCouponPayment(FiscalPaymentType.Cash, 5.00m) }));
+        var saleResp = await client.SendPosCouponAsync(signer.SignPosCoupon(sale.Pos));
+        Assert.True(saleResp.TransactionId > 0, "ATK should accept the sale coupon.");
+
+        // 2. RETURN referencing the sale
+        var returnId = baseId + 1;
+        var ret = CouponBuilder.Build(new FiscalCouponRequest(issuer, returnId, FiscalCouponType.Return,
+            DateTimeOffset.UtcNow, "PakoTest", Guid.NewGuid().ToString("N")[..16],
+            new[] { new FiscalCouponLine("Qumësht", "copë", 1m, 2.50m, 2.50m, TaxLetters.Reduced) },
+            new[] { new FiscalCouponPayment(FiscalPaymentType.Cash, 2.50m) },
+            ReferenceNo: saleId));
+        var retResp = await client.SendPosCouponAsync(signer.SignPosCoupon(ret.Pos));
+        Assert.True(retResp.TransactionId > 0, "ATK should accept the return coupon with ReferenceNo.");
+
+        // 3. CANCEL — make a second sale first, then cancel it
+        var sale2Id = baseId + 2;
+        var sale2 = CouponBuilder.Build(new FiscalCouponRequest(issuer, sale2Id, FiscalCouponType.Sale,
+            DateTimeOffset.UtcNow, "PakoTest", Guid.NewGuid().ToString("N")[..16],
+            new[] { new FiscalCouponLine("Bukë", "copë", 1m, 0.80m, 0.80m, TaxLetters.Reduced) },
+            new[] { new FiscalCouponPayment(FiscalPaymentType.Cash, 0.80m) }));
+        await client.SendPosCouponAsync(signer.SignPosCoupon(sale2.Pos));
+
+        var cancelId = baseId + 3;
+        var cancel = CouponBuilder.Build(new FiscalCouponRequest(issuer, cancelId, FiscalCouponType.Cancel,
+            DateTimeOffset.UtcNow, "PakoTest", Guid.NewGuid().ToString("N")[..16],
+            new[] { new FiscalCouponLine("Bukë", "copë", 1m, 0.80m, 0.80m, TaxLetters.Reduced) },
+            new[] { new FiscalCouponPayment(FiscalPaymentType.Cash, 0.80m) },
+            ReferenceNo: sale2Id));
+        var cancelResp = await client.SendPosCouponAsync(signer.SignPosCoupon(cancel.Pos));
+        Assert.True(cancelResp.TransactionId > 0, "ATK should accept the cancellation coupon with ReferenceNo.");
+    }
+
+    // Simulates an offline scenario: build and sign a coupon, wait, then send it.
+    // ATK must accept coupons that arrive after a delay (within 48h).
+    [Fact]
+    public async Task OfflineCoupon_AcceptedAfterDelay()
+    {
+        if (!Enabled) return;
+
+        var client = CreateClient();
+        var issuer = new FiscalIssuer(Nui, BranchId, PosId, ApplicationId, "Prishtinë, Kosovë");
+
+        // Onboard.
+        var verify = await client.VerifyAsync(Nui, FiscalizationNo, PosId, BranchId, ApplicationId);
+        using var key = FiscalPki.GenerateKey();
+        var csr = FiscalPki.CreateCsr(key, Nui, BranchId, PosId, verify.BusinessName);
+        await client.SignCsrAsync(new AtkSignCsrRequest(
+            verify.BusinessName, Nui, BranchId, verify.VerificationCode, PosId, ApplicationId, csr));
+        using var signer = new CouponSigner(key, SignatureEncoding.Der);
+
+        // Build the coupon with a timestamp from 5 minutes ago (simulating offline).
+        var offlineTime = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var couponId = (ulong)(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % 1_000_000_000) + 100;
+        var request = new FiscalCouponRequest(issuer, couponId, FiscalCouponType.Sale,
+            offlineTime, "PakoTest", Guid.NewGuid().ToString("N")[..16],
+            new[] { new FiscalCouponLine("Makiato", "copë", 1m, 1.50m, 1.50m, TaxLetters.Standard) },
+            new[] { new FiscalCouponPayment(FiscalPaymentType.Cash, 1.50m) });
+        var built = CouponBuilder.Build(request);
+
+        // Sign it immediately (as the till would at the time of sale).
+        var signed = signer.SignPosCoupon(built.Pos);
+
+        // Now send it — simulating the offline queue delivering it after the outage.
+        var response = await client.SendPosCouponAsync(signed);
+        Assert.True(response.TransactionId > 0,
+            "ATK should accept a coupon signed earlier (offline scenario, within 48h deadline).");
     }
 }

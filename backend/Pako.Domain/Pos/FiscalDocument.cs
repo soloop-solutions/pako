@@ -48,5 +48,18 @@ public class FiscalDocument
     public int Attempts { get; set; }
     // AI 01/2026 Art. 44: an offline coupon must reach ATK within 48 hours.
     public DateTime? SendBy { get; set; }
+    // Doc 4 Art. 26 §5: rejected coupons are retried with exponential backoff.
+    public DateTime? NextRetryAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // Backoff schedule: 1 min, 5 min, 15 min, 1 hour, then hourly. Max 10 attempts total.
+    public const int MaxRetryAttempts = 10;
+
+    public static TimeSpan BackoffFor(int attempt) => attempt switch
+    {
+        <= 1 => TimeSpan.FromMinutes(1),
+        2 => TimeSpan.FromMinutes(5),
+        3 => TimeSpan.FromMinutes(15),
+        _ => TimeSpan.FromHours(1),
+    };
 }

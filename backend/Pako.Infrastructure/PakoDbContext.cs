@@ -109,6 +109,7 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
     public DbSet<Pako.Domain.Pos.PosOrderLine> PosOrderLines => Set<Pako.Domain.Pos.PosOrderLine>();
     public DbSet<Pako.Domain.Pos.PosPayment> PosPayments => Set<Pako.Domain.Pos.PosPayment>();
     public DbSet<Pako.Domain.Pos.FiscalDocument> FiscalDocuments => Set<Pako.Domain.Pos.FiscalDocument>();
+    public DbSet<Pako.Domain.Pos.FiscalTransmissionLog> FiscalTransmissionLogs => Set<Pako.Domain.Pos.FiscalTransmissionLog>();
     public DbSet<Pako.Domain.Pos.BarcodeRule> PosBarcodeRules => Set<Pako.Domain.Pos.BarcodeRule>();
     public DbSet<Pako.Domain.Pos.PosProgram> PosPrograms => Set<Pako.Domain.Pos.PosProgram>();
     public DbSet<Pako.Domain.Pos.PosProgramTarget> PosProgramTargets => Set<Pako.Domain.Pos.PosProgramTarget>();

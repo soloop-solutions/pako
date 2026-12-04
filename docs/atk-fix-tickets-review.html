@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATK SEF fix tickets - Complete list</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e9ecf5);--soft:light-dark(#55606f,#9aa4b8);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#d5dbea,#263052);--cob:#1240e0;--crit:light-dark(#c8102e,#ff5c6c);--high:light-dark(#b45309,#f5a524);--med:light-dark(#1240e0,#7d9bff);--low:light-dark(#5b6472,#9aa4b8);--ok:light-dark(#0f7a3d,#4ade80)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.id,.num{font-family:"Space Grotesk",Inter,sans-serif}
+.strip{background:var(--cob);color:#fff;padding:clamp(24px,4vw,44px) max(5vw,16px) 22px}
+.strip h1{margin:0;font-size:clamp(28px,4.5vw,42px);line-height:1.05;letter-spacing:-.02em;font-weight:700}
+.strip p{margin:10px 0 0;max-width:68ch;color:#dfe6ff}
+.sev{display:flex;height:14px;margin-top:22px;border-radius:3px;overflow:hidden;background:#3a5cf0;max-width:1240px}
+.sev span{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:14px;color:#dfe6ff}
+.legend b{font-family:"Space Grotesk",sans-serif;color:#fff}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(5vw,16px) 64px}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar button{font:500 14px Inter,sans-serif;min-height:40px;padding:0 14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bar .count{margin-left:auto;font-size:14px;color:var(--soft)}
+.howto{background:var(--zone);border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin:20px 0 8px;font-size:15px}
+.howto ol{margin:6px 0 0;padding-left:20px}
+.t{border:1px solid var(--line);border-left:6px solid var(--c);border-radius:8px;margin:16px 0;background:var(--bg)}
+.t.done{opacity:.55}
+.t.done h3{text-decoration:line-through}
+.head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:start;padding:16px 18px 12px}
+.id{font-size:15px;font-weight:700;color:var(--c);white-space:nowrap;padding-top:4px}
+.head h3{margin:0;font-size:21px;line-height:1.2;letter-spacing:-.01em;font-weight:600}
+.tags{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
+.tag{border:1px solid var(--line);border-radius:4px;padding:1px 8px;color:var(--soft)}
+.tag.s{border-color:var(--c);color:var(--c);font-weight:600}
+.chk{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--soft);white-space:nowrap;cursor:pointer;min-height:32px}
+.chk input{width:18px;height:18px;accent-color:var(--ok)}
+.body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px;padding:0 18px 4px}
+.body section{padding:8px 0}
+.body h4{margin:0 0 4px;font:600 13px Inter,sans-serif;color:var(--soft)}
+.body p{margin:0}
+.body ul{margin:0;padding-left:18px}
+.body li{margin:2px 0}
+.quote{background:var(--zone);border-left:3px solid var(--cob);padding:8px 12px;border-radius:0 6px 6px 0;font-size:15px}
+.quote cite{display:block;font-style:normal;font-size:13px;color:var(--soft);margin-bottom:4px}
+.quote q{quotes:"\201C" "\201D"}
+code{font:14px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;background:var(--zone);padding:0 4px;border-radius:3px}
+.foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 18px 16px;border-top:1px dashed var(--line);margin-top:8px}
+.copy{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border:0;border-radius:6px;background:var(--cob);color:#fff;cursor:pointer}
+.copy:focus-visible,.bar button:focus-visible,.chk input:focus-visible{outline:3px solid var(--high);outline-offset:2px}
+.copy.ok{background:var(--ok)}
+details summary{cursor:pointer;font-size:14px;color:var(--soft);min-height:44px;display:flex;align-items:center}
+details pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,monospace;background:var(--zone);padding:12px;border-radius:6px;margin:0 0 4px;overflow-x:auto}
+.foot details{flex:1 1 260px}
+.src{font-size:14px;color:var(--soft);margin-top:28px}
+@media(max-width:760px){.body{grid-template-columns:minmax(0,1fr)}.head{grid-template-columns:minmax(0,1fr) auto}.id{grid-column:1}.head h3{grid-column:1/-1}.tags{grid-column:1/-1}.chk{grid-column:2;grid-row:1;justify-self:end}}
+</style>
+</head>
+<body>
+<header class="strip">
+  <h1>ATK SEF certification: all fix tickets</h1>
+  <p>Combined findings from two independent cross-reviews of PAKO against ATK's specification and reference code. T01-T22 from review 1, N01-N05 from review 2. Copy a ticket's prompt and paste it into Claude Code to fix that one item.</p>
+  <div class="sev" id="sev" aria-hidden="true"></div>
+  <div class="legend" id="legend"></div>
+</header>
+<main class="wrap">
+  <div class="bar" role="toolbar" aria-label="Filter tickets" id="bar"></div>
+  <div class="howto">
+    <strong>How to work through these</strong>
+    <ol>
+      <li>Go by priority: Critical first, then High, Medium, Low. T08 is withdrawn.</li>
+      <li>Press <em>Copy prompt</em>, paste it into Claude Code, review the result, then tick <em>Done</em>. Ticks are kept in this browser only.</li>
+      <li>Tickets marked <em>Needs ATK</em> can't be closed by code alone.</li>
+    </ol>
+  </div>
+  <div id="list"></div>
+  <p class="src">Sources of truth: ATK documents 1-8 in <code>docs/atk-fiskalizimi-manual/</code> and <code>github.com/fiskalizimi/pos-csharp</code> at main. Nothing else.</p>
+</main>
+<script>
+{
+const SEV={crit:"Critical",high:"High",med:"Medium",low:"Low"};
+const T=[
+
+{id:"T01",s:"crit",title:"Stop sending /citizen/coupon from the POS",
+issue:"After ATK accepts each coupon, PosService also posts the QR to /citizen/coupon with citizen_id = 0. That endpoint exists only for ATK's citizen mobile app, so every sale also files a fake citizen verification with ATK.",
+cite:"pos-csharp readme, 'Sending Citizen Coupons' section",
+quote:"NOTE: This section applies to mobile app that will be used for verifying coupons. It is NOT relevant to POS systems.",
+code:["backend/Pako.Api/Services/PosService.cs, TrySendToAtkAsync (lines 1209-1214)","backend/Pako.Tests/FiscalAtkLiveTests.cs, end of SignAndSendCoupon","backend/Pako.Fiscal.Xk/AtkFiscalClient.cs, SendCitizenCouponAsync"],
+todo:["Remove the citizen-coupon call from TrySendToAtkAsync (lines 1209-1214: the try/catch block calling SendCitizenCouponAsync).","Remove the citizen coupon call from the live test (SignAndSendCoupon method, the await _atk.SendCitizenCouponAsync line).","Do NOT remove SendCitizenCouponAsync from AtkFiscalClient — keep it but add a comment: '// For ATK citizen mobile app only, not called from POS (pos-csharp readme)'.","Add a test proving a successful sale makes exactly one ATK call (to /pos/coupon), not two."],
+done:"No production code path calls /citizen/coupon; tests green."},
+
+{id:"T02",s:"crit",title:"Save the coupon before sending it to ATK",
+issue:"FiscalizeAsync sends the coupon to ATK before the order and FiscalDocument are saved to DB. If the save then fails (e.g. two tills race for the same CouponId and hit the unique index), ATK holds an accepted coupon that PAKO has no record of.",
+cite:"Doc 4, Art. 25 section 5.1 and Art. 26 section 4 (as amended by Doc 3, Art. 3)",
+quote:"SEF duhet te ruaje te dhenat e transaksioneve ne menyre te mbrojtur, duke garantuar integritet te te dhenave ne rast defekti ose nderprerjeje te papritur te funksionimit. Ruajtja e transaksioneve ne menyre te pandryshueshme (write-once, read-many).",
+code:["backend/Pako.Api/Services/PosService.cs, FiscalizeAsync (TrySendToAtkAsync at lines 1143 and 1190) and the SubmitOrderAsync method that calls SaveChanges after FiscalizeAsync"],
+todo:["Build and sign the coupon, create the FiscalDocument as Pending, save the order and FiscalDocument and commit the transaction FIRST.","Only AFTER the commit succeeds, call TrySendToAtkAsync and save the updated status in a second save.","If the insert hits the CouponId unique index, take the next number and re-sign before anything leaves the server.","Tests: a failing DB save means no ATK call was made; a CouponId clash is retried with the next id."],
+done:"A coupon can never reach ATK unless it is already committed in PAKO's database."},
+
+{id:"T03",s:"high",title:"Retry rejected coupons with backoff and max attempts",
+issue:"A 4xx answer from ATK sets the coupon to Rejected and it is never tried again; the retry job only picks Pending. Doc 4 Art. 26 section 5 says rejected coupons should also be retried.",
+cite:"Doc 4, Art. 26 section 5, 'Koha reale dhe sinjalizimi i deshtimit'",
+quote:"Per cdo transaksion te pa transmetuar ose te refuzuar nga sistemi informativ i ATK-se, softueri duhet te shfaqe nje mesazh gabimi per perdoruesin dhe te beje tentime automatike per ri-transmetim.",
+code:["backend/Pako.Api/Services/PosService.cs, TrySendToAtkAsync (catch AtkRejectedException)","backend/Pako.Api/Services/AtkCouponRetryJob.cs","backend/Pako.Domain/Pos/FiscalDocument.cs"],
+todo:["Add NextRetryAt (DateTime?) and MaxAttempts (default 10) to FiscalDocument. One migration, announced.","In the retry job, also pick Rejected coupons where NextRetryAt <= now and Attempts < MaxAttempts.","Use exponential backoff: 1 min, 5 min, 15 min, 1 hour, then hourly.","IMPORTANT: never re-sign a coupon on retry. Send the same signed bytes.","After MaxAttempts, leave as Rejected and log a critical warning. These need manual investigation.","Show a visible error on POS home and till while any coupon is Pending past deadline or Rejected with remaining retries.","Tests for the backoff schedule and for rejected coupons being picked up."],
+done:"Rejected coupons are retried with backoff, and the cashier sees errors until resolved."},
+
+{id:"T04",s:"high",title:"Refuse to issue coupons without a NUI",
+issue:"When the company has no NUI, CouponRequest replaces it with BusinessId 1. In SEF mode that coupon would be signed and sent to ATK under NUI 1, which is invalid.",
+cite:"AI MF 01/2026 (Doc 2), Art. 7 section 2.1; pos-csharp readme: BusinessId is the business NUI",
+quote:"Kuponi fiskal permban, te pakten: 2.1. Numrin Unik Identifikues/Numrin Fiskal te tatimpaguesit.",
+code:["backend/Pako.Api/Services/PosService.cs, CouponRequest (line 1240: businessId == 0 ? 1 : businessId)","backend/Pako.Api/Services/PosService.cs, BusinessIdOf (line 1229-1235)"],
+todo:["In SEF mode, check BusinessIdOf(company) BEFORE building the coupon. If it returns 0, fail with a localized error 'PosNuiMissing' (add to both resx files in EN and SQ).","Keep the placeholder '1' ONLY for Training mode, and make that explicit with a comment.","Tests: SEF sale without a NUI returns 400 with the error message; Training still works."],
+done:"No real coupon can carry a NUI that is not the company's registered number."},
+
+{id:"T05",s:"high",title:"Print the same NUI that the coupon sends to ATK",
+issue:"The receipt prints company.FiscalNumber as the NUI, while the coupon sent to ATK carries BusinessIdOf(company), which prefers BusinessNumber. If these two fields differ, the paper receipt contradicts the QR code.",
+cite:"AI MF 01/2026 (Doc 2), Art. 7 section 2.1; Doc 4, Art. 25 section 18 and Shtojca F ('NF-NUI: 810XXXXXX')",
+quote:"Numrin Unik Identifikues/Numrin Fiskal te Tatimpaguesit; Numrin identifikues te SEF-it ([Numri i Njsise] - [NUI] - [PosId], p.sh 5130484-812345678-11).",
+code:["backend/Pako.Api/Controllers/PosController.cs, boot response (company.FiscalNumber sent as issuer NUI)","backend/Pako.Api/Services/PosService.cs, BusinessIdOf (prefers BusinessNumber)","apps/web/src/pages/pos/CouponReceipt.tsx (NUI line and SEF line use issuer.fiscalNumber)"],
+todo:["First: check which company field holds the actual 9-digit NUI on real data. BusinessNumber (from ARBK) is the NUI. FiscalNumber (from ATK) is the tax/VAT number. They can differ.","Use ONE source for the NUI everywhere: the boot response should return the value that BusinessIdOf() computes, and the receipt prints THAT as 'NF-NUI' and in the SEF identifier.","Additive contract change to the boot response, client regenerated, fixture updated.","Tests proving the receipt NUI, the SEF identifier, and the coupon's BusinessId are always the same."],
+done:"The receipt NUI, the SEF identifier and the coupon's BusinessId are always the same number."},
+
+{id:"T06",s:"high",title:"Encrypt each till's private key at rest",
+issue:"Onboarding stores the till's ECDSA private key in clear text in a column named EncryptedPrivateKeyPem. The column name is a lie. The server signs with this key, and anyone with DB access can read every till's private key.",
+cite:"AI MF 01/2026 (Doc 2), Art. 34 section 2; pos-csharp readme, 'PKI Key Generation'",
+quote:"Per cdo SEF te instaluar, nga tatimpaguesi duhet te gjenerohet nje celes privat, i cili duhet te ruhet ne nje nivel te larte sigurie, duke garantuar konformitetin dhe konfidencialitetin e tij. / WARNING! Make sure to keep the private key safe.",
+code:["backend/Pako.Api/Controllers/PosController.cs, AtkOnboard (stores key in plain text)","backend/Pako.Api/Services/PosService.cs, FiscalizeAsync (reads key: ImportFromPem at line 1132)","backend/Pako.Domain/Pos/Store.cs, PosRegister.EncryptedPrivateKeyPem (line 74)","backend/Pako.Api/Program.cs (AddDataProtection is already configured)"],
+todo:["Encrypt the key with ASP.NET Data Protection (use a dedicated purpose string like 'FiscalKey') on write.","Decrypt only at signing time in FiscalizeAsync.","Existing clear-text rows: encrypt them on first read (read plain PEM, encrypt, save back).","Make sure the key NEVER appears in an API response, log, export, or audit entry.","Tests: the stored value in DB is not a valid PEM (it's encrypted); signing still verifies against the certificate."],
+done:"No private key is readable in the database in plain text."},
+
+{id:"T07",s:"med",title:"Fail loudly when ATK_APPLICATION_ID is missing",
+issue:"When ATK_APPLICATION_ID is not configured, PosService silently uses 1, so onboarding and every coupon carry a wrong SEF code. This would fail ATK validation or be accepted under someone else's certified application.",
+cite:"Doc 4, Art. 26 section 15; AI MF 01/2026 (Doc 2), Art. 35 section 8",
+quote:"Ky kod se bashku me NUI/NF te zhvilluesit te softuerit, duhet te integrohen ne zgjidhjen softuerike, ne menyre qe sistemi fiskal te identifikoje zhvilluesin dhe zgjidhjen softuerike te perdorur gjate cdo dergimi te kuponeve fiskale.",
+code:["backend/Pako.Api/Services/PosService.cs (line 43: _atkApplicationId defaults to 1UL)","backend/Pako.Api/Controllers/PosController.cs (onboarding endpoints use the same value)"],
+todo:["Read the setting in one place. If a register is in SEF mode and ATK_APPLICATION_ID is not set or is '1', onboarding and sales return a clear localized error (add keys to both EN and SQ resx files).","Training mode may still run without it.","Tests for both cases."],
+done:"No coupon or onboarding call can go out with a made-up application id."},
+
+{id:"T08",s:"low",withdrawn:true,title:"Accept verification_code as a number or a string (WITHDRAWN)",
+issue:"Withdrawn 3 Dec 2026: this finding came from ATK's live Swagger, which is not a source of truth. The pos-csharp readme gives verification_code as a string in both the /ca/verify answer and the /ca/signcsr request, which is what our code already does. Nothing to fix.",
+cite:"Withdrawn",
+quote:"No action needed.",
+code:["N/A"],
+todo:["No action needed. Already handles string correctly per pos-csharp readme."],
+done:"N/A - withdrawn."},
+
+{id:"T09",s:"med",atk:true,title:"Settle the unit of CouponItem.Total with ATK",
+issue:"We send CouponItem.Total in ten-thousandths (x10000). ATK's own reference disagrees with itself: the readme code sample shows 45000 for 4.50 EUR, but ModelBuilder.cs sends 450 (cents). The readme 'Important Notes' says item prices use x10000 but all 'totals' use cents.",
+cite:"pos-csharp readme 'Important Notes' and ModelBuilder.cs; Doc 4, Art. 25 section 4",
+quote:"Provide all item prices as integers, where the final four digits represent ten-thousandths of a euro. / vlera totale perfshine numrin e plote dhe dy shifra pas presjes dhjetore (p.sh. 0,00).",
+code:["backend/Pako.Fiscal.Xk/CouponBuilder.cs (line 68: Total = ToTenThousandths(l.LineTotal))"],
+todo:["Draft a short question to ATK in Albanian, quoting both the readme code (45000) and ModelBuilder.cs (450) for uje rugove at 4.50 EUR, asking which unit CouponItem.Total must use. Show it to me; don't send anything.","Put the item-total unit behind one named constant in CouponBuilder, with a comment pointing to ATK's answer, so the switch is a one-line change.","Do NOT change the default (x10000) until I give you ATK's answer. Our live tests pass with x10000."],
+done:"Question ready to send, and the unit changes in one place once ATK answers."},
+
+{id:"T10",s:"crit",title:"Issue an OFFLINE coupon with QR when internet is down",
+issue:"In the browser till connected to the cloud, a sale made without internet is only queued in localStorage (unencrypted). No fiscal coupon, QR or paper receipt with fiscal data exists at the moment of payment; the coupon is created hours later when the sale syncs. The desktop main-PC setup (local server) does not have this problem.",
+cite:"Doc 4, Art. 25 section 6 and 15, Art. 26 section 12, Art. 28 sections 3 and 6; AI MF 01/2026 (Doc 2), Art. 6 section 1",
+quote:"SEF duhet te operoje edhe ne mungese te lidhjes me ATK. Cdo kupon i gjeneruar ne modalitetin offline duhet te kete mbishkrimin 'OFFLINE' dhe te respektohet kronologjia e numrit te kuponeve fiskal. / Kodin QR si element i detyrueshm [...] edhe ne rastet kur kuponi fiskal nuk mund te fiskalizohet.",
+code:["apps/web/src/pages/pos/offlineQueue.ts","apps/web/src/pages/pos/Till.tsx, payment submit (lines 2064-2091)"],
+todo:["Plan first, no code. Lay out the options and their cost: (a) SEF registers must run on the desktop main PC, and the cloud browser till refuses sales while offline with a clear message; (b) signing in the browser with a non-extractable WebCrypto key, local numbering and encrypted storage.","Recommend one, then stop and ask me to choose.","After I choose: implement it with tests, including OFFLINE on the printed coupon and unbroken coupon numbering."],
+done:"No sale can be paid without a fiscal coupon (with QR and OFFLINE when needed) printed at that moment."},
+
+{id:"T11",s:"high",title:"Log every transmission attempt and connection event",
+issue:"For each coupon we keep only the last error and an attempt count. There is no history of when each attempt was made, what ATK answered, or when the connection was lost and restored.",
+cite:"Doc 4, Art. 26 section 6 and Art. 25 section 15",
+quote:"SEF duhet te ruaje gjurme te detajuara per: Gjurmet e transaksionit te derguar dhe atij te deshtuar (data, ora, minuta, sekonda, nr. i kuponit fiskal, shuma totale e kuponit fiskal); Gabimet; Nderhyrjet ose modifikimet ne SEF. / si dhe te regjistoje nje ngjarje teknike te detajuar.",
+code:["backend/Pako.Api/Services/PosService.cs, TrySendToAtkAsync","backend/Pako.Domain/Pos/FiscalDocument.cs"],
+todo:["Add an append-only FiscalTransmissionLog entity (Timestamp to the second, RegisterId, CouponId, CouponTotal, Result enum {Accepted/Unavailable/Rejected}, HttpStatus, AtkMessage, DurationMs). One migration, announced.","Write a row on every TrySendToAtkAsync attempt.","Record connection events: first failure after a success (lost) and first success after failures (restored), with how many coupons were waiting.","A read-only paged list in the POS area, filterable by date, register and result.","Tests."],
+done:"Every send attempt and every outage is on record with a timestamp to the second."},
+
+{id:"T12",s:"high",title:"Export logs and unsent coupons as CSV and PDF",
+issue:"There is no way to hand ATK the transmission log or the coupons not yet transmitted in a standard format.",
+cite:"Doc 4, Art. 26 section 7; Doc 3 (amendment), Art. 3",
+quote:"Duhet te mundesohet eksportimi i log-ve ne njeren prej formateve standarde si: CSV, PDF. / Te dhenat e pa transmetuara ne Sistemin Informativ te ATK-se duhet te mundesohet te eksportohen ne formate te pershtatshme si: CSV, PDF vetm me kerkese te ATK-se.",
+code:["Depends on T11. New endpoints under the POS controller; PDF pattern described at the end of docs/REPORTS.md (QuestPDF)"],
+todo:["Depends on T11 being done first.","Add CSV and PDF exports of (1) the transmission log and (2) untransmitted coupons, by period and register.","Admin-only, language-aware labels in both resx files, export buttons in the POS area.","Tests for the CSV content and that the PDF renders."],
+done:"An admin can download both lists as CSV and PDF for any period."},
+
+{id:"T13",s:"high",title:"Put POS actions in the audit trail",
+issue:"No class in Pako.Domain/Pos carries [Audited], so changes to registers, stores, payment methods and events like sign-in, sale, cancellation and return are not in the hash-chained audit trail.",
+cite:"Doc 4, Art. 25 section 5.3",
+quote:"Sistemi ruan audit logs per te gjitha veprimet e perdoruesve: hyrje, shitje, anulim, ndryshim konfigurimi. Log-et ruhen sipas nje afati ligjor dhe mbrohen me kriptim dhe kontroll te integritetit.",
+code:["backend/Pako.Domain/Pos/*.cs (Store, PosRegister, PosOrder, etc.)","docs/AUDIT_TRAIL.md, PakoDbContext.SaveChanges, AuditController.Stage"],
+todo:["Read docs/AUDIT_TRAIL.md first. Mark the POS configuration entities [Audited]: Store, PosRegister, PaymentMethod. NEVER audit key material (the EncryptedPrivateKeyPem field).","Stage semantic audit events (via AuditController.Stage pattern) for: till sign-in, sign-out, sale, cancellation (with reason), return, and reprint.","Tests that each action writes an audit entry and the chain still verifies."],
+done:"Every POS configuration change and every till action shows in the audit trail."},
+
+{id:"T14",s:"med",title:"Print 'TOTALI PA TVSH' (total without VAT) on the coupon",
+issue:"The receipt shows the tax base per tax rate but no line for the grand total without VAT. Every ATK SEF sample coupon in Shtojca F shows this line.",
+cite:"AI MF 01/2026 (Doc 2), Art. 7 section 2.12; Doc 4, Art. 25 section 18 and Shtojca F",
+quote:"Kuponi fiskal permban: 2.12. Shumen totale pa tatim;",
+code:["apps/web/src/pages/pos/CouponReceipt.tsx (after the tax table, before the sequential number section)","backend/Pako.Api/Contracts/PosContracts.cs (PosOrderResponse needs totalNoTax)"],
+todo:["The browser must NOT compute it. Add totalNoTax to the order response (additive contract change, client regenerated, fixture updated), taken from the same figure as the coupon's TotalNoTax.","Print it after the VAT lines as in Shtojca F: 'TOTALI PA TVSH    11.32 EUR'.","i18n labels in EN ('TOTAL EXCL. VAT'), SQ ('TOTALI PA TVSH'), and SR ('UKUPNO BEZ PDV').","Tests on both sides."],
+done:"The printed total without VAT equals the coupon's TotalNoTax."},
+
+{id:"T15",s:"med",title:"Print unit prices with four decimals on the coupon",
+issue:"The receipt prints unit prices through formatMoney, which shows two decimals. The spec requires four decimals for unit prices and two for totals. Shtojca F page 79 shows '2 X 2.5012'.",
+cite:"Doc 4, Art. 25 section 4",
+quote:"SEF duhet te operoje ne regjimin e cmimeve te shprehura ne euro per njesi, me format numerik qe perfshine numra te plote dhe kater shifra pas presjes dhjetore (p.sh. 0,0000), ndersa vlera totale perfshine numrin e plote dhe dy shifra pas presjes dhjetore (p.sh. 0,00).",
+code:["apps/web/src/pages/pos/CouponReceipt.tsx (line 79: money(l.unitPrice) uses formatMoney = 2 decimals)","apps/web/src/lib/format.ts or apps/web/src/lib/amount.ts (formatMoney function)"],
+todo:["On the coupon receipt ONLY, show the unit price with exactly four decimals. Create a formatPrice4 helper or use formatNumber with minFractionDigits:4, maxFractionDigits:4.","Keep line amounts (gross) and totals at two decimals.","Check the till screen and the price entry also accept four-decimal input where needed.","Update the receipt tests."],
+done:"Coupon shows unit prices like '2 x 2.5012' and totals like '5.00'."},
+
+{id:"T16",s:"med",title:"Match Shtojca F layout for cancellation and return coupons",
+issue:"A cancellation coupon doesn't print the reason, although PosOrder.Reason stores it. Cancellation and return coupons print only the original coupon id, not its number and date, and the return coupon doesn't follow Shtojca F's layout (pages 82-83).",
+cite:"Doc 4, Art. 25 sections 9-11 and Shtojca F, pages 82-83",
+quote:"SEF duhet te gjeneroje nje kupon 'Kupon i Anulimit' ne te cilin duhet te pershkruhet arsyeja e anulimit dhe ai kupon te lidhet drejtperdrejt me kuponin e rregullt fiskal origjinal. / Shtojca F: 'KUPON FISKAL NR. 0001 DATE: 16/05/2026 13:28', 'ARSYEJA E ANULIMIT: ...', 'KTHIMI I ARTIKUJVE', 'TOTALI I KTHIMIT', 'TOTALI I MBETUR'.",
+code:["apps/web/src/pages/pos/CouponReceipt.tsx","backend/Pako.Api/Contracts/PosContracts.cs","backend/Pako.Api/Services/PosService.cs (order response mapping)"],
+todo:["Return the reason and the original coupon's number and issue time in the order response (additive contract change).","Cancellation receipt: print 'KUPON FISKAL I ANULUAR', the original coupon line ('KUPON FISKAL NR. XXXX DATE: dd/mm/yyyy hh:mm'), and 'ARSYEJA E ANULIMIT: {reason}'.","Return receipt: print the original coupon line, the returned items with negative amounts, 'TOTALI I KTHIMIT' and 'TOTALI I MBETUR', as on Shtojca F page 82.","Make sure a reason is REQUIRED for a cancellation (validate on submission).","i18n labels in EN, SQ, and SR. Tests."],
+done:"Cancellation and return coupons look like Shtojca F pages 82-83."},
+
+{id:"T17",s:"med",atk:true,title:"Print the official RKS fiscal logo",
+issue:"The coupon prints the word 'RKS'. The spec requires the fiscal logo graphic (coat of arms with 'RKS MF') at a set size.",
+cite:"AI MF 01/2026 (Doc 2), Art. 7 section 2.18; Doc 4, 'Shtojca per SEF - Logoja fiskale', page 78",
+quote:"Te gjith SEF duhet te kene mundesine te gjenerojne dhe te perkrahin shtypjen e teksteve te ndryshme ose edhe grafikeve. Dimensioni i logos fiskale eshte min 15 mm x 8 mm, max 20mm x 10mm.",
+code:["apps/web/src/pages/pos/CouponReceipt.tsx ('RKS' text near the QR code, line 195)"],
+todo:["Ask me for the official logo file from ATK first; do NOT draw or copy an emblem from anywhere else.","Once I provide it: render it at 18 x 9 mm below the QR, monochrome and crisp on thermal paper, and keep the 'e-kuponi' text under it as in Shtojca F.","Update the receipt test."],
+done:"The official logo prints at a size inside 15x8 to 20x10 mm."},
+
+{id:"T18",s:"med",atk:true,title:"Confirm the SEF identifier's unit number with ATK",
+issue:"The SEF identifier on the receipt must be [Numri i Njsise]-[NUI]-[PosId]. ATK's example unit number is a 7-digit registry number (5130484); we print Store.FiscalBranchNumber, a small integer that we also send as BranchId. It is not confirmed whether ATK's BranchId is that registry number. NOTE: the second reviewer disagrees with this ticket, arguing that BranchId IS the unit number registered via /ca/verify. This ticket is included for completeness so you can decide.",
+cite:"Doc 4, Art. 25 section 18",
+quote:"Numri i njesise nga ku leshohet kuponi fiskal (Numer i gjeneruar nga Agjencioni i Regjistrimit te Tatimpaguesve); Numrin identifikues te SEF-it ([Numri i Njsise] - [NUI] - [PosId], p.sh 5130484-812345678-11).",
+code:["backend/Pako.Domain/Pos/Store.cs (FiscalBranchNumber)","apps/web/src/pages/pos/CouponReceipt.tsx (SEF line: store.fiscalBranchNumber-nui-pos)"],
+todo:["Draft a short question to ATK in Albanian: is the API's BranchId the same as the 'Numri i Njsise' shown on the receipt (the 7-digit example 5130484)? Where does a business find this number? Show it to me; don't send.","Meanwhile add an optional Store.UnitRegistryNumber (nullable string, one migration, announced), editable in store setup. Print the SEF identifier with it when set, falling back to FiscalBranchNumber.","Do NOT change what is sent as BranchId in the API until ATK answers."],
+done:"Receipt shows the correct unit number, and the question to ATK is ready."},
+
+{id:"T19",s:"low",title:"One line per identical article, enforced by the server",
+issue:"The till merges repeated scans of the same item, but the server accepts the same article on several lines, so other clients (restaurant, hotel, API) can still produce duplicate lines on a fiscal coupon.",
+cite:"Doc 4, Art. 25 section 18",
+quote:"emrin e artikullit apo sherbimit (nese artikulli eshte i njejte duhet te behet grupimi me nje rresht, pra nuk duhet te shfaqet i njejti artikull ne shume rreshta ne kuponin fiskal);",
+code:["backend/Pako.Api/Services/PosService.cs (order lines before pricing and CouponRequest)","apps/web/src/pages/pos/Till.tsx (client-side merge)"],
+todo:["Before pricing in the submit flow, merge lines with the same ItemId, unit price, discount rate and tax letter, summing quantities.","Keep weighed and open-priced lines separate (as the till already does).","Make sure the stock moves, journal entry, and coupon all use the merged lines.","Tests."],
+done:"A fiscal coupon never shows the same article on two lines."},
+
+{id:"T20",s:"med",title:"Fiscal report for ATK inspections",
+issue:"Only the session report exists. There is no report of fiscal coupons by period that an ATK inspector can check on demand.",
+cite:"Doc 4, Art. 25 functional requirements, 'Raportimi fiskal'",
+quote:"Raportimi fiskal: SEF duhet te siguroje mundesine e krijimit te raporteve per kontroll dhe verifikim per nevoja te ATK-se;",
+code:["Report suite conventions in CLAUDE.md and docs/REPORTS.md"],
+todo:["Add a fiscal-coupon report by period, store and register: count and totals per coupon type, per tax letter (net, VAT, gross), payments by type, and ATK status (accepted, pending, rejected) with coupon number ranges.","Excel and PDF exports with language-aware labels; screen in the POS reports area.","Tests that the totals equal the sum of the signed coupons."],
+done:"An inspector can be handed one report per period that matches the coupons sent to ATK."},
+
+{id:"T21",s:"low",title:"Prepare the certification dossier",
+issue:"The application needs documents besides the software: technical description, user manual, compliance declaration, component list. Upload rules: max 5 files, 5MB each, PDF/DOCX/XLSX only.",
+cite:"Doc 6, Art. 5 sections 5.1-5.7; Doc 8 (application form); Doc 7 (upload rules)",
+quote:"5.5. Pershkrimi i pergjithshem i zgjidhjes softuerike, perfshire, funksionalitetet dhe menyren e integrimit si dhe listen e teknologjive; 5.6. Manuali i perdoruesit; 5.7. Nenshkrimin e deklarates se pajtueshmrise se softuerit. Lejohen vetem dokumente PDF, DOCX ose XLSX, maksimumi 5 fajlla ne total dhe maksimumi 5MB per secilin fajll.",
+code:["docs/atk-fiskalizimi-manual/ (the official documents to reference)"],
+todo:["Do this AFTER all code tickets are done.","Draft in Albanian, under docs/atk-dossier/: software description with integration and technology list, user manual, and the compliance declaration for signature.","Keep it to at most 5 files of 5 MB each, as PDF or DOCX.","List what I still need to supply (ID copy, ARBK certificate)."],
+done:"A complete, uploadable set of files with only signatures and certificates left to add."},
+
+{id:"T22",s:"low",title:"Re-verify against ATK's test system",
+issue:"The live tests (FiscalAtkLiveTests) need to be extended and run against ATK's test endpoint to verify all fixes work end-to-end.",
+cite:"Doc 7, 'Faza e pare - aplikimi per testim'; Doc 6, Art. 6 section 2",
+quote:"Cdo i interesuar per certifikim te SEF, se pari duhet te testojne SEF-in para se te Aplikojne per Certifikim. Komisioni vlerson: Saktsine e gjenerimit te kuponeve fiskale; Raportimin korrekt dhe ne kohe reale; Ruajtjen dhe transmetimin automatik te transaksioneve pas rivendosjes se komunikimit.",
+code:["backend/Pako.Tests/FiscalAtkLiveTests.cs"],
+todo:["Ask me before running anything against ATK.","Extend the live tests to send: a sale, a return referencing it, a cancellation referencing it, and an offline coupon sent after simulating an outage.","Run them with ATK_LIVE_TEST=true once I agree, and report each ATK answer verbatim."],
+done:"All coupon types accepted by ATK's test system."},
+
+{id:"N01",s:"med",title:"Add phone number to the fiscal coupon receipt",
+issue:"Every ATK SEF sample coupon in Shtojca F (Doc 4, pages 79-83) shows a 'TELEFONI: +383XXXXXXXX' line in the header. PAKO's CouponReceipt.tsx does not print a phone number. The StoreResponse contract also has no phone field.",
+cite:"Doc 4, Shtojca F pages 79-83 (every sample shows TELEFONI line); also Neni 25 section 18",
+quote:"Kuponi fiskal i printuar ose i derguar ne forme elektronike, duhet te jete i lexueshem dhe duhet te permbaje te dhenat si ne vijim: Adresa e njesise ku leshohet kuponi fiskal. [Shtojca F shows TELEFONI as part of the header on every sample.]",
+code:["apps/web/src/pages/pos/CouponReceipt.tsx (header section, after store address/location)","backend/Pako.Domain/Pos/Store.cs (Store entity, needs a Phone field)","backend/Pako.Api/Contracts/PosContracts.cs (StoreResponse, needs phone)","backend/Pako.Api/Controllers/PosController.cs (boot response maps store fields)"],
+todo:["Add a Phone string field to the Store entity. One migration, announced.","Expose it in StoreResponse and the POS boot response. Additive contract change, regenerate API client.","Print it on CouponReceipt.tsx after the VENDI line: 'TELEFONI: {phone}'. Only print the line when phone is set.","Add the field to PosSetup.tsx store form so users can enter it.","i18n key: 'coupon.phone' = 'TEL' / 'TELEFONI' / 'TELEFON'.","Update the receipt test."],
+done:"The receipt prints the phone number matching ATK's Shtojca F layout."},
+
+{id:"N02",s:"low",title:"Support business logo on the fiscal coupon receipt",
+issue:"Every ATK SEF sample coupon in Shtojca F shows a 'LOGO E BIZNESIT' placeholder at the top. This is the taxpayer's own business logo, separate from the RKS fiscal logo at the bottom. PAKO only has text-based ReceiptHeader.",
+cite:"Doc 4, Shtojca F pages 79-83; Art. 25 section 18: 'Logon e tatimpaguesit (nese pajisja ka kete mundesi)'",
+quote:"Kuponi fiskal duhet te permbaje Logon e tatimpaguesit (nese pajisja ka kete mundesi). [Shtojca F shows LOGO E BIZNESIT at the top of every sample.]",
+code:["apps/web/src/pages/pos/CouponReceipt.tsx (top of receipt, before company name)","backend/Pako.Domain/Pos/Store.cs (has ReceiptHeader text but no logo image)"],
+todo:["This is OPTIONAL per the spec ('nese pajisja ka kete mundesi').","Add a nullable LogoUrl field to Store. One migration, announced.","Expose in StoreResponse. Additive contract change, regenerate API client.","In CouponReceipt.tsx, if logoUrl is set, render an img at the top (max width 60mm, centered) before the company name.","Add a file upload in PosSetup.tsx store form for the logo.","Do NOT make this blocking. If no logo is set, the receipt starts with company name as now."],
+done:"Stores with a logo print it at the top of every coupon; stores without one still work."},
+
+{id:"N03",s:"med",title:"Print item count on the fiscal coupon receipt",
+issue:"Every ATK SEF sample coupon in Shtojca F shows an item count line like 'ARTIKUJ - 3' near the sequential number. Return coupons show 'ARTIKUJ TE KTHYER - 2'. PAKO does not print this line.",
+cite:"Doc 4, Shtojca F page 79: 'ARTIKUJ - 3'; page 82: 'ARTIKUJ TE KTHYER - 2'; page 83: 'ARTIKUJ - 3'",
+quote:"The item count appears on every ATK SEF sample coupon. Shtojca F page 79 shows: '0000000321 ARTIKUJ - 3 / DATA DHE ORA 16/05/2026 13:28'",
+code:["apps/web/src/pages/pos/CouponReceipt.tsx (bottom section, near the sequential coupon number)"],
+todo:["In CouponReceipt.tsx, add a line after the sequential coupon number showing the item count.","For regular sales and cancellations: 'ARTIKUJ - {count}'.","For returns: 'ARTIKUJ TE KTHYER - {count}'.","The count is order.lines.length. The browser is NOT computing money, just counting lines.","i18n keys in EN, SQ, SR: 'coupon.itemCount' / 'coupon.itemCountReturned'.","Update the receipt test."],
+done:"The receipt shows the item count matching ATK's Shtojca F layout."},
+
+{id:"N04",s:"low",atk:true,title:"Verify unit code KWH vs ATK official table row 21",
+issue:"The ATK measurement units table (Doc 4, page 86, row 21) may show 'KEH' rather than 'KWH'. The scanned PDF quality makes it ambiguous. The table's note says additional units beyond the table are allowed.",
+cite:"Doc 4, page 86, measurement units table row 21",
+quote:"Row 21 shows a code that could be KEH or KWH. Note: 'Ne kete tabele jane disa prej njsive matese, mund te kete edhe njesi tjera qe nuk jane ne tabele.'",
+code:["apps/web/src/lib/atk-codes.ts (line 23: { code: 'KWH' })"],
+todo:["This is RESEARCH only, not a code fix.","Try to get a digital (non-scanned) copy of the official document, or ask ATK directly whether the code for energy/power is KWH or KEH.","If ATK says KEH, rename it in atk-codes.ts and update the alias mapping.","If KWH, no change needed. The note says additional units are allowed, so KWH likely works either way.","Do NOT change anything until confirmed."],
+done:"The energy unit code is confirmed correct against ATK's official list."},
+
+{id:"N05",s:"low",title:"Add Serbian language for POS and receipt strings",
+issue:"Doc 4 Neni 11 section 24 says Albanian and Serbian are the two required language modes. PAKO has Albanian + English. Some Serbian POS strings exist (messages.ts lines 4647-4649) but coverage is incomplete. All 41+ certified SEFs use Albanian + English in practice.",
+cite:"Doc 4, Neni 11 section 24 (page 18); Neni 25 section 14 (page 46)",
+quote:"PEF/SF duhet te kete nje parameter per shume gjuhesi. Ky parameter duhet t'i kete dy (2) gjendje. Ne varshmeri nga kjo gjendje, PEF/SF duhet te punoj ne gjuhen shqipe dhe serbe.",
+code:["apps/web/src/i18n/messages.ts (Serbian translations exist for some keys around line 4647)","apps/web/src/i18n/messages.pos.ts (POS-specific strings need Serbian equivalents)","apps/web/src/pages/pos/CouponReceipt.tsx"],
+todo:["LOW priority. All certified SEFs use Albanian + English in practice, so this is unlikely to block certification.","If needed: extend the Serbian translations to cover all POS and receipt strings. The pattern is already established.","Receipt labels (KUPON FISKAL, ARTIKUJ, TOTALI PER PAGESE, etc.) need Serbian equivalents.","Only do this if ATK explicitly asks for Serbian during certification review."],
+done:"Serbian translations cover all POS and receipt strings."}
+];
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const prompt=t=>[
+`Fix ATK ticket ${t.id}: ${t.title}`,
+"",
+"Problem:",t.issue,
+"",
+`ATK requirement (${t.cite}):`,`"${t.quote}"`,
+"",
+"Where in our code:",...t.code.map(c=>"- "+c),
+"",
+"What to do:",...t.todo.map((x,i)=>`${i+1}. ${x}`),
+"",
+"Done when: "+t.done,
+"",
+"IMPORTANT RULES:",
+"- Sources of truth are ONLY: the ATK documents 1-8 in docs/atk-fiskalizimi-manual/ and ATK's reference implementation at https://github.com/fiskalizimi/pos-csharp (main branch). Do NOT use pos-golang, the live Swagger, or any other site as a reference.",
+"- After implementing, cross-reference your changes against Shtojca F in Doc 4 (pages 79-83) to verify the receipt layout matches ATK's official SEF coupon samples.",
+"- Do NOT introduce regressions. Run the build and relevant tests after your changes: dotnet build backend/Pako.Api/Pako.Api.csproj && dotnet test backend/Pako.Tests/Pako.Tests.csproj for backend changes; pnpm --filter web typecheck && pnpm --filter web lint && pnpm --filter web test for frontend changes.",
+"- Follow CLAUDE.md and the backend/frontend rules: user strings in EN and SQ (and SR for POS receipt strings), at most one announced migration per day, regenerate the API client after a contract change.",
+"- At the end, show me: (1) what you changed and why, (2) the test/build output proving no regressions, (3) how to verify the fix matches ATK's spec.",
+"- Fix ONLY this ticket. Do not commit. Do not touch unrelated code."
+].join("\n");
+
+let filter="all",done={};
+try{done=JSON.parse(localStorage.getItem("atkAllTicketsDone")||"{}")}catch(e){done={}}
+const save=()=>{try{localStorage.setItem("atkAllTicketsDone",JSON.stringify(done))}catch(e){}};
+const col=s=>`var(--${s})`;
+
+function renderTop(){
+  const active=T.filter(t=>!t.withdrawn);
+  const n=active.length,cnt={crit:0,high:0,med:0,low:0},open={crit:0,high:0,med:0,low:0};
+  active.forEach(t=>{cnt[t.s]++;if(!done[t.id])open[t.s]++});
+  const left=active.filter(t=>!done[t.id]).length;
+  document.getElementById("sev").innerHTML=Object.keys(SEV).map(k=>`<span style="width:${open[k]/n*100}%;background:${k==="med"?"#9fb4ff":col(k)}" title="${SEV[k]}"></span>`).join("")+`<span style="width:${(n-left)/n*100}%;background:#0f7a3d"></span>`;
+  document.getElementById("legend").innerHTML=Object.keys(SEV).map(k=>`<span><b>${open[k]}</b> of ${cnt[k]} ${SEV[k].toLowerCase()} open</span>`).join("")+`<span><b>${n-left}</b> done</span>`;
+  const btn=[["all","All"],["crit","Critical"],["high","High"],["med","Medium"],["low","Low"],["atk","Needs ATK"],["open","Open only"]];
+  document.getElementById("bar").innerHTML=btn.map(([k,l])=>`<button type="button" data-f="${k}" aria-pressed="${filter===k}">${l}</button>`).join("")+`<span class="count">${left} of ${active.length} open</span>`;
+}
+
+function renderList(){
+  const shown=T.filter(t=>{
+    if(t.withdrawn && filter!=="all") return false;
+    if(filter==="all") return true;
+    if(filter==="open") return !done[t.id] && !t.withdrawn;
+    if(filter==="atk") return t.atk;
+    return t.s===filter;
+  });
+  document.getElementById("list").innerHTML=shown.map(t=>`
+<article class="t${done[t.id]?" done":""}${t.withdrawn?" done":""}" style="--c:${col(t.s)}" id="${t.id.toLowerCase()}">
+  <div class="head">
+    <span class="id">${t.id}</span>
+    <h3>${esc(t.title)}</h3>
+    ${t.withdrawn?"":`<label class="chk"><input type="checkbox" data-done="${t.id}" ${done[t.id]?"checked":""}> Done</label>`}
+    <div class="tags"><span class="tag s">${SEV[t.s]}</span>${t.atk?`<span class="tag">Needs ATK</span>`:""}</div>
+  </div>
+  <div class="body">
+    ${t.withdrawn?`<section style="grid-column:1/-1"><p class="quote"><strong>${esc(t.issue)}</strong></p></section>`:`
+    <section><h4>The issue</h4><p>${esc(t.issue)}</p></section>
+    <section><h4>What the ATK document says</h4><div class="quote"><cite>${esc(t.cite)}</cite><q>${esc(t.quote)}</q></div></section>
+    <section><h4>Where in the code</h4><ul>${t.code.map(c=>`<li><code>${esc(c)}</code></li>`).join("")}</ul></section>
+    <section><h4>What to do</h4><ul>${t.todo.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><p style="margin-top:6px"><strong>Done when:</strong> ${esc(t.done)}</p></section>`}
+  </div>
+  ${t.withdrawn?"":`<div class="foot">
+    <button type="button" class="copy" data-copy="${t.id}">Copy prompt</button>
+    <details><summary>Show the prompt</summary><pre>${esc(prompt(t))}</pre></details>
+  </div>`}
+</article>`).join("")||"<p>No tickets in this view.</p>";
+}
+
+function render(){renderTop();renderList()}
+
+document.addEventListener("click",async e=>{
+  const f=e.target.closest("[data-f]");
+  if(f){filter=f.dataset.f;render();return}
+  const b=e.target.closest("[data-copy]");
+  if(!b)return;
+  const t=T.find(x=>x.id===b.dataset.copy),text=prompt(t);
+  let ok=false;
+  try{await navigator.clipboard.writeText(text);ok=true}catch(err){
+    const ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();
+    try{ok=document.execCommand("copy")}catch(e2){ok=false}
+    ta.remove();
+  }
+  b.textContent=ok?"Copied!":"Select the prompt below and copy it";
+  b.classList.toggle("ok",ok);
+  if(!ok)b.nextElementSibling.open=true;
+  setTimeout(()=>{b.textContent="Copy prompt";b.classList.remove("ok")},2200);
+});
+document.addEventListener("change",e=>{
+  const c=e.target.closest("[data-done]");
+  if(!c)return;
+  if(c.checked)done[c.dataset.done]=true;else delete done[c.dataset.done];
+  save();render();
+});
+render();
+}
+</script>
+</body>
+</html>

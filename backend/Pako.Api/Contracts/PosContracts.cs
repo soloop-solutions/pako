@@ -8,10 +8,12 @@ namespace Pako.Api.Contracts;
 
 public record StoreResponse(Guid Id, string Code, string Name, string? Address, int FiscalBranchNumber, string Location,
     Guid WarehouseId, Guid? PriceListId, string? ReceiptHeader, string? ReceiptFooter, bool IsActive, Guid? TipsAccountId = null,
-    Guid? TouristTaxItemId = null, string? BookingToken = null);
+    Guid? TouristTaxItemId = null, string? BookingToken = null, string? UnitRegistryNumber = null, string? Phone = null,
+    string? LogoUrl = null);
 public record SaveStoreRequest(string Code, string Name, string? Address, int FiscalBranchNumber, string Location,
     Guid WarehouseId, Guid? PriceListId = null, string? ReceiptHeader = null, string? ReceiptFooter = null, bool IsActive = true,
-    Guid? TipsAccountId = null, Guid? TouristTaxItemId = null);
+    Guid? TipsAccountId = null, Guid? TouristTaxItemId = null, string? UnitRegistryNumber = null, string? Phone = null,
+    string? LogoUrl = null);
 
 // CertificateNotAfter is null until the till has been onboarded with ATK.
 public record RegisterResponse(Guid Id, Guid StoreId, string StoreName, string Code, string Name, RegisterProfile Profile,
@@ -45,6 +47,14 @@ public record SessionReportResponse(Guid SessionId, string RegisterCode, int Num
     Guid? JournalEntryId);
 public record ReportTaxRow(string TaxLetter, decimal TaxRate, decimal Gross, decimal Net, decimal Tax);
 public record ReportTenderRow(Guid PaymentMethodId, string Name, decimal Expected, decimal? Counted, decimal? Difference);
+
+// Doc 4 Art. 25: fiscal coupon report for ATK inspections.
+public record FiscalReportResponse(DateOnly From, DateOnly To, int TotalCoupons, int Sales, int Returns, int Cancellations,
+    decimal GrossTotal, decimal TotalTax, decimal TotalNoTax, decimal TotalDiscount,
+    List<ReportTaxRow> Taxes, List<FiscalReportPaymentRow> Payments,
+    int Accepted, int Pending, int Rejected,
+    long? FirstCouponId, long? LastCouponId);
+public record FiscalReportPaymentRow(string PaymentType, decimal Amount, int Count);
 
 public record SessionSummaryResponse(Guid Id, Guid RegisterId, string RegisterCode, int Number, PosSessionState State,
     DateOnly BusinessDate, DateTime OpenedAt, DateTime? ClosedAt, decimal NetSales, Guid? JournalEntryId);
@@ -119,12 +129,16 @@ public record PosOrderResponse(Guid Id, Guid ClientUuid, string Number, PosOrder
     List<PosOrderLineResponse> Lines, List<PosPaymentResponse> Payments, FiscalDocumentResponse? Fiscal, decimal Change,
     // Per VAT letter, as the coupon prints them; the register the order was rung up on.
     List<ReportTaxRow> Taxes, Guid RegisterId,
+    // AI MF 01/2026 Art. 7 §2.12: the total without VAT, printed on the coupon as "TOTALI PA TVSH".
+    decimal TotalNoTax = 0m,
     // P2: gift cards and store credit this order loaded or spent (balances after), and loyalty.
     List<PosCardResponse>? Cards = null, decimal PointsEarned = 0m, decimal PointsRedeemed = 0m, decimal? PointsBalance = null,
     // P5: event tickets this sale issued (their codes go on the QR).
     List<TicketResponse>? Tickets = null,
     // ATK Neni 7.2.5: the operator's personal number.
-    string? OperatorCode = null);
+    string? OperatorCode = null,
+    // Doc 4 Art. 25 §9-11, Shtojca F: cancellation/return coupons show the reason and original coupon.
+    string? Reason = null, string? OriginalCouponNumber = null, DateTime? OriginalCouponDate = null);
 public record PosCardResponse(string Number, GiftCardKind Kind, decimal Change, decimal Balance);
 public record PosOrderLineResponse(Guid Id, int LineNo, Guid? ItemId, string Description, string Unit, decimal Quantity,
     decimal UnitPrice, decimal DiscountAmount, string TaxLetter, decimal Gross, decimal Net, decimal Tax, decimal? Returnable,
@@ -170,7 +184,9 @@ public record PosCatalogItemResponse(Guid Id, int Code, string Name, string Unit
     string? ActiveIngredient = null, bool IsPrescriptionOnly = false, bool IsControlled = false, decimal? MaxRetailPrice = null);
 public record PosTenderResponse(Guid Id, string Name, Domain.Companies.PaymentMethodKind Kind);
 public record PosBootstrapResponse(RegisterResponse Register, StoreResponse Store, SessionSummaryResponse? Session,
-    List<PosTenderResponse> Tenders, decimal CashLimitB2C, string CompanyName, string? FiscalNumber, string? VatNumber);
+    List<PosTenderResponse> Tenders, decimal CashLimitB2C, string CompanyName, string? FiscalNumber, string? VatNumber,
+    // The NUI (BusinessIdOf) that the coupon sends to ATK — the receipt must print this same number.
+    string? Nui = null);
 
 // ---- P2: scanning and in-store barcodes ----
 

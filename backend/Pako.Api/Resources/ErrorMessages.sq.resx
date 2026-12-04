@@ -1245,6 +1245,12 @@ Nëse nuk ishit ju, injorojeni këtë email — fjalëkalimi mbetet i njëjtë.<
   <data name="PosFiscalRequired" xml:space="preserve">
     <value>Kjo arkë fiskalizon me SEF: porosia duhet të ketë kuponin e nënshkruar.</value>
   </data>
+  <data name="PosApplicationIdMissing" xml:space="preserve">
+    <value>ATK_APPLICATION_ID nuk është konfiguruar. Vendosni kodin e certifikuar të SEF-it para se të përdorni mënyrën SEF ose regjistrimin.</value>
+  </data>
+  <data name="PosNuiMissing" xml:space="preserve">
+    <value>Kompania nuk ka NUI (numër biznesi). Vendoseni në cilësimet e kompanisë para se të përdorni SEF.</value>
+  </data>
   <data name="PosRegisterNotOnboarded" xml:space="preserve">
     <value>Kjo arkë ende nuk ka certifikatë nga ATK. Regjistrojeni më parë.</value>
   </data>

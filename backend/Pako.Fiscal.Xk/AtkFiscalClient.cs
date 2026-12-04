@@ -45,7 +45,8 @@ public sealed class AtkFiscalClient
     public Task<AtkPosCouponResponse> SendPosCouponAsync(SignedPosCoupon coupon, CancellationToken cancellationToken = default) =>
         PostAsync<AtkPosCouponResponse>("pos/coupon", new { details = coupon.Details, signature = coupon.Signature }, cancellationToken);
 
-    // Sends the citizen (QR) coupon.
+    // For ATK's citizen mobile app only, not called from POS (pos-csharp readme: "This section
+    // applies to mobile app that will be used for verifying coupons. It is NOT relevant to POS systems.").
     public Task<AtkMessageResponse> SendCitizenCouponAsync(string qrCode, ulong citizenId = 0, CancellationToken cancellationToken = default) =>
         PostAsync<AtkMessageResponse>("citizen/coupon", new { citizen_id = citizenId, qr_code = qrCode }, cancellationToken);
 

@@ -1245,6 +1245,12 @@ If it wasn't you, ignore this email — your password stays the same.</value></d
   <data name="PosFiscalRequired" xml:space="preserve">
     <value>This register fiscalizes with SEF: the order must carry its signed coupon.</value>
   </data>
+  <data name="PosApplicationIdMissing" xml:space="preserve">
+    <value>ATK_APPLICATION_ID is not configured. Set the certified SEF application ID before using SEF mode or onboarding.</value>
+  </data>
+  <data name="PosNuiMissing" xml:space="preserve">
+    <value>The company has no NUI (business number). Set it in company settings before using SEF.</value>
+  </data>
   <data name="PosRegisterNotOnboarded" xml:space="preserve">
     <value>This register has no ATK certificate yet. Onboard it first.</value>
   </data>

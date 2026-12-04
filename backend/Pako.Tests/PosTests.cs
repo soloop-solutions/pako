@@ -112,9 +112,12 @@ public class PosTests : IAsyncLifetime
             throw new HttpRequestException("ATK is offline in tests");
     }
 
+    private static readonly Microsoft.Extensions.Configuration.IConfiguration TestConfig =
+        new Microsoft.Extensions.Configuration.ConfigurationManager { ["ATK_APPLICATION_ID"] = "895741008848" };
+
     private static PosController Pos(Co c) =>
         As(new PosController(c.Db, new PosService(c.Db, new StockService(c.Db, new NullStringLocalizer<ErrorMessages>()), new NullStringLocalizer<ErrorMessages>(),
-            new AtkFiscalClient(new HttpClient(new OfflineAtk()) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }), NullLogger<PosService>.Instance, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()),
+            new AtkFiscalClient(new HttpClient(new OfflineAtk()) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }), NullLogger<PosService>.Instance, TestConfig, Protection),
             new PriceListService(c.Db, new StockService(c.Db, new NullStringLocalizer<ErrorMessages>()), new NumberSeriesService(c.Db), new NullStringLocalizer<ErrorMessages>()),
             new NullStringLocalizer<ErrorMessages>(), CompanyAccessContext.Unrestricted(), Operators(c)), c.UserId);
 

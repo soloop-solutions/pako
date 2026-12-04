@@ -204,6 +204,20 @@ public class FiscalDocumentConfiguration : IEntityTypeConfiguration<FiscalDocume
     }
 }
 
+public class FiscalTransmissionLogConfiguration : IEntityTypeConfiguration<FiscalTransmissionLog>
+{
+    public void Configure(EntityTypeBuilder<FiscalTransmissionLog> builder)
+    {
+        builder.ToTable("fiscal_transmission_logs");
+        builder.HasKey(l => l.Id);
+        builder.Property(l => l.Result).HasConversion<string>().HasMaxLength(16);
+        builder.Property(l => l.AtkMessage).HasMaxLength(1000);
+        builder.Property(l => l.CouponTotal).HasPrecision(18, 2);
+        builder.HasIndex(l => new { l.CompanyId, l.Timestamp });
+        builder.HasIndex(l => new { l.CompanyId, l.RegisterId, l.Timestamp });
+    }
+}
+
 public class BarcodeRuleConfiguration : IEntityTypeConfiguration<BarcodeRule>
 {
     public void Configure(EntityTypeBuilder<BarcodeRule> builder)

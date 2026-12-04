@@ -37756,6 +37756,8 @@ export interface PosBootstrapResponse {
     companyName: string;
     fiscalNumber: string | undefined;
     vatNumber: string | undefined;
+    /** The NUI (BusinessIdOf) that the coupon sends to ATK — the receipt prints this same number. */
+    nui: string | undefined;
 
     [key: string]: any;
 }
@@ -37949,12 +37951,20 @@ export interface PosOrderResponse {
     change: number;
     taxes: ReportTaxRow[];
     registerId: string;
+    /** AI MF 01/2026 Art. 7 §2.12: total without VAT, printed as "TOTALI PA TVSH". */
+    totalNoTax: number;
     cards?: PosCardResponse[] | undefined;
     pointsEarned?: number;
     pointsRedeemed?: number;
     pointsBalance?: number | undefined;
     tickets?: TicketResponse[] | undefined;
     operatorCode?: string | undefined;
+    /** Doc 4 Shtojca F: cancellation/return reason. */
+    reason?: string | undefined;
+    /** The original coupon's CouponId (for cancel/return). */
+    originalCouponNumber?: string | undefined;
+    /** The original coupon's issue date (for cancel/return). */
+    originalCouponDate?: string | undefined;
 
     [key: string]: any;
 }
@@ -40655,6 +40665,12 @@ export interface StoreResponse {
     tipsAccountId?: string | undefined;
     touristTaxItemId?: string | undefined;
     bookingToken?: string | undefined;
+    /** Doc 4 Art. 25 §18: ARBK unit number for the SEF identifier (overrides fiscalBranchNumber on receipt). */
+    unitRegistryNumber?: string | undefined;
+    /** Doc 4 Shtojca F: phone number printed on the coupon header. */
+    phone?: string | undefined;
+    /** Doc 4 Shtojca F: business logo at the top of the coupon (optional). */
+    logoUrl?: string | undefined;
 
     [key: string]: any;
 }
