@@ -2062,6 +2062,7 @@ export function PaymentDialog({
   }
 
   const isOffline = !navigator.onLine;
+  const sefOffline = isOffline && boot.register.fiscalMode === FiscalMode.Sef;
   const orderRequest: PosOrderRequest = {
     clientUuid, sessionId, kind: PosOrderKind.Sale, orderedAt: new Date().toISOString(), lines, payments: paymentRequests, createdOffline: isOffline,
     ...extras,
@@ -2075,8 +2076,8 @@ export function PaymentDialog({
       try {
         return await apiClient.submitPosOrder(companyId, orderRequest);
       } catch (err) {
-        if (!navigator.onLine) {
-          // The waiter's sign-in goes with it: whoever is signed in when it syncs didn't ring it up.
+        if (!navigator.onLine && boot.register.fiscalMode !== FiscalMode.Sef) {
+          // Training mode: queue offline and sync later.
           enqueueOfflineOrder(companyId, { ...orderRequest, operatorToken: getPosOperator()?.token });
           return null; // signal offline success
         }
@@ -2240,11 +2241,16 @@ export function PaymentDialog({
             ))}
           </ul>
         )}
+        {sefOffline && (
+          <p className="rounded-md border border-destructive bg-destructive/10 p-3 text-sm font-medium text-destructive">
+            {t("till.offlineBlocked")}
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={submit.isPending}>{t("common.cancel")}</Button>
           <Button
             className="h-12 text-lg"
-            disabled={!settled || submit.isPending || quote.data?.cashLimitExceeded}
+            disabled={!settled || submit.isPending || quote.data?.cashLimitExceeded || sefOffline}
             onClick={() => {
               setError(null);
               if (due >= 1000) {
@@ -2301,7 +2307,7 @@ export function DoneDialog({ boot, order, onClose }: { boot: PosBootstrapRespons
             order={order}
             store={boot.store}
             register={boot.register}
-            issuer={{ companyName: boot.companyName, fiscalNumber: boot.fiscalNumber, vatNumber: boot.vatNumber }}
+            issuer={{ companyName: boot.companyName, fiscalNumber: boot.fiscalNumber, vatNumber: boot.vatNumber, nui: boot.nui ?? undefined }}
             isCopy={printed}
           />
         </div>

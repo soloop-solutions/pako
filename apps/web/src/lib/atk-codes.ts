@@ -20,7 +20,7 @@ export const ATK_UNITS = [
   { code: "MTS", name: "m2", description: "Njesi matese e siperfaqes" },
   { code: "MTV", name: "m3", description: "Njesi matese e vellimit" },
   { code: "MSK", name: "m/s2", description: "Njesi matese e largesise" },
-  { code: "KWH", name: "kWh", description: "Njesi matese e Fuqise" },
+  { code: "KËH", name: "Këh", description: "Njesi matese e Fuqise" },
   { code: "NFJ", name: "Numri i fjalëve", description: "Njesi matese e tekstit" },
   { code: "NFQ", name: "Numri i faqeve", description: "Njesi matese e largesise" },
   { code: "PRQ", name: "Përqindje për njëqind", description: "" },
@@ -110,7 +110,7 @@ const UNIT_ALIASES: Record<string, string> = {
   m: "LM", m2: "MTS", m3: "MTV", km: "KMT",
   hour: "HUR", "orë": "HUR", ore: "HUR", day: "DAY", "ditë": "DAY", dite: "DAY",
   month: "MON", muaj: "MON", year: "ANN", vit: "ANN", vite: "ANN",
-  ton: "TN", kwh: "KWH", set: "SET", kuti: "XBX", box: "XBX", pako: "PK", pack: "PK",
+  ton: "TN", kwh: "KËH", kWh: "KËH", KWH: "KËH", set: "SET", kuti: "XBX", box: "XBX", pako: "PK", pack: "PK",
   "palë": "PAL", pallet: "PAL",
 };
 

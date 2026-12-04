@@ -37756,6 +37756,7 @@ export interface PosBootstrapResponse {
     companyName: string;
     fiscalNumber: string | undefined;
     vatNumber: string | undefined;
+    nui: string | undefined;
 
     [key: string]: any;
 }
@@ -37956,6 +37957,9 @@ export interface PosOrderResponse {
     tickets?: TicketResponse[] | undefined;
     operatorCode?: string | undefined;
     netTotal?: number;
+    reason?: string | undefined;
+    originalCouponNumber?: string | undefined;
+    originalCouponDate?: string | undefined;
 
     [key: string]: any;
 }
@@ -40656,6 +40660,9 @@ export interface StoreResponse {
     tipsAccountId?: string | undefined;
     touristTaxItemId?: string | undefined;
     bookingToken?: string | undefined;
+    unitRegistryNumber?: string | undefined;
+    phone?: string | undefined;
+    logoUrl?: string | undefined;
 
     [key: string]: any;
 }
