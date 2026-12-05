@@ -296,6 +296,7 @@ function OrderDialog({ orderId, onClose }: { orderId: string; onClose: () => voi
             register={register}
             issuer={{ companyName: boot.data.companyName, fiscalNumber: boot.data.fiscalNumber, vatNumber: boot.data.vatNumber, nui: boot.data.nui ?? undefined }}
             isCopy
+            companyPhone={boot.data.companyPhone ?? undefined}
           />
         </div>
       ) : (

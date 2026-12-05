@@ -181,7 +181,7 @@ public record PosCatalogItemResponse(Guid Id, int Code, string Name, string Unit
 public record PosTenderResponse(Guid Id, string Name, Domain.Companies.PaymentMethodKind Kind);
 public record PosBootstrapResponse(RegisterResponse Register, StoreResponse Store, SessionSummaryResponse? Session,
     List<PosTenderResponse> Tenders, decimal CashLimitB2C, string CompanyName, string? FiscalNumber, string? VatNumber,
-    string? Nui = null);
+    string? Nui = null, string? CompanyPhone = null);
 
 // ---- P2: scanning and in-store barcodes ----
 

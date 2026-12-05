@@ -155,7 +155,7 @@ describe("Till", () => {
       payments: [{ paymentMethodId: "cash", amount: 1.9, tendered: 5 }],
     });
     expect(await screen.findByText("Change: 3.10")).toBeInTheDocument();
-    expect(screen.getAllByText("*** TRAINING — NOT A FISCAL COUPON ***")).toHaveLength(2);
+    expect(screen.getAllByText("*** TRAJNIM — NUK ËSHTË KUPON FISKAL ***")).toHaveLength(2);
     expect(screen.getByText("NUI: 811234567")).toBeInTheDocument();
     // The rate arrives as a fraction and prints as a percentage.
     expect(within(screen.getByTestId("coupon")).getByText("D 8%")).toBeInTheDocument();
@@ -639,7 +639,7 @@ describe("Till — programs, loyalty and gift cards (P2)", () => {
 
     // The coupon lists the card spent and its balance, and the loyalty points.
     const cards = await screen.findByTestId("coupon-cards");
-    expect(within(cards).getByText("Spent")).toBeInTheDocument();
+    expect(within(cards).getByText("Shpenzuar")).toBeInTheDocument();
     expect(within(cards).getByText("19.05")).toBeInTheDocument();
     expect(within(screen.getByTestId("coupon-loyalty")).getByText("121")).toBeInTheDocument();
   });

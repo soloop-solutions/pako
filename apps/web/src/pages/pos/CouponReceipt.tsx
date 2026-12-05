@@ -2,8 +2,9 @@ import { forwardRef, useEffect, useState } from "react";
 import { formatMoney } from "@/lib/amount";
 import type { PosOrderResponse, RegisterResponse, StoreResponse, TicketResponse } from "@pako/shared";
 import QRCode from "qrcode";
-import { useIntl } from "react-intl";
+import { IntlProvider, useIntl } from "react-intl";
 
+import { messages } from "@/i18n/messages";
 import { AtkStatus, FiscalDocumentType, PosOrderKind, giftCardKindKey } from "@/lib/pos-enums";
 import { formatDate, formatNumber, formatRate, formatTime } from "@/lib/format";
 
@@ -20,13 +21,32 @@ const price4 = (v: number) => formatNumber(v, { minFractionDigits: 4, maxFractio
 // docs/POS_PLAN.md §11.4: what the coupon must show (AI MF 01/2026 art. 9) — issuer, NUI, the
 // lines with their VAT letter, VAT per rate, payments, coupon id and the verification QR.
 // Every amount is the server's; nothing here is computed.
+// ATK coupons must always render in Albanian regardless of the UI language.
+// Wrap the receipt in an sq IntlProvider so all fiscal text is in Albanian.
 export const CouponReceipt = forwardRef<HTMLDivElement, {
   order: PosOrderResponse;
   store: StoreResponse;
   register: RegisterResponse;
   issuer: CouponIssuer;
   isCopy?: boolean;
-}>(function CouponReceipt({ order, store, register, issuer, isCopy }, ref) {
+  companyPhone?: string;
+}>(function CouponReceipt(props, ref) {
+  const sq = messages["sq"] ?? messages["en"];
+  return (
+    <IntlProvider locale="sq" messages={sq} defaultLocale="en">
+      <CouponReceiptInner {...props} ref={ref} />
+    </IntlProvider>
+  );
+});
+
+const CouponReceiptInner = forwardRef<HTMLDivElement, {
+  order: PosOrderResponse;
+  store: StoreResponse;
+  register: RegisterResponse;
+  issuer: CouponIssuer;
+  isCopy?: boolean;
+  companyPhone?: string;
+}>(function CouponReceiptInner({ order, store, register, issuer, isCopy, companyPhone }, ref) {
   const intl = useIntl();
   const t = (id: string, values?: Record<string, string | number>) => intl.formatMessage({ id }, values);
   const fiscal = order.fiscal;
@@ -61,7 +81,7 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
       {issuer.vatNumber && <p className="text-center">{t("coupon.vat")}: {issuer.vatNumber}</p>}
       <p className="text-center">{store.name}{store.address ? `, ${store.address}` : ""}</p>
       <p className="text-center">{store.location}</p>
-      {store.phone && <p className="text-center">{t("coupon.phone")}: {store.phone}</p>}
+      {(store.phone || companyPhone) && <p className="text-center">{t("coupon.phone")}: {store.phone || companyPhone}</p>}
       <hr className="my-1 border-dashed border-black" />
       <p className="text-center font-bold">{t(title)}</p>
       {fiscal && <p className="text-center text-[10px]">e-kupon</p>}
@@ -107,7 +127,7 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
       {(order.taxes?.length ?? 0) > 0 && (
         <div className="flex justify-between" data-testid="coupon-total-net">
           <span>{t("coupon.totalNet")}</span>
-          <span>{money(order.netTotal ?? 0)}</span>
+          <span>{money(order.netTotal || (order.taxes ?? []).reduce((s, tx) => s + tx.net, 0))}</span>
         </div>
       )}
       <table className="mt-1 w-full">
@@ -210,9 +230,9 @@ export const CouponReceipt = forwardRef<HTMLDivElement, {
           {qr && <img src={qr} alt="QR" className="mx-auto my-1 size-[42mm]" />}
           {!training && <p className="text-center">{t("coupon.verify")}</p>}
           {fiscal.atkStatus === AtkStatus.Pending && <p className="text-center font-bold">{t("coupon.offline")}</p>}
-          <div className="mt-1 flex items-center justify-center gap-1">
-            <img src="/rks-fiscal-logo.png" alt="" className="h-[9mm] w-auto" />
-            <span className="text-xs font-bold leading-tight">RKS<br />MF</span>
+          <div className="mt-1 flex flex-col items-center justify-center">
+            <img src="/rks-fiscal-logo.png" alt="RKS MF" className="h-[12mm] w-auto" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+            <span className="text-xs font-bold">RKS – MF</span>
           </div>
         </>
       )}

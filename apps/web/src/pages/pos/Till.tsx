@@ -2309,6 +2309,7 @@ export function DoneDialog({ boot, order, onClose }: { boot: PosBootstrapRespons
             register={boot.register}
             issuer={{ companyName: boot.companyName, fiscalNumber: boot.fiscalNumber, vatNumber: boot.vatNumber, nui: boot.nui ?? undefined }}
             isCopy={printed}
+            companyPhone={boot.companyPhone ?? undefined}
           />
         </div>
         <div className="flex justify-end gap-2">

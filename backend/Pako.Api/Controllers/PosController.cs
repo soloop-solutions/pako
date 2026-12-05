@@ -547,7 +547,7 @@ public class PosController : ControllerBase
         return Ok(new PosBootstrapResponse(await RegisterResponseAsync(register), ToResponse(store),
             session is null ? null : await SessionSummaryAsync(session, register.Code), tenders, PosService.CashLimitB2C,
             company.Name, company.FiscalNumber, company.VatNumber,
-            Nui: nui > 0 ? nui.ToString() : null));
+            Nui: nui > 0 ? nui.ToString() : null, CompanyPhone: company.Phone));
     }
 
     // The sellable catalogue for the till's store: price from the store's price list (then the
