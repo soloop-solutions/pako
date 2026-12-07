@@ -1,5 +1,7 @@
 # ATK SEF: architecture options
 
+> **Note (2026-12-07, branch `feat/sef-separation`):** this is a dated decision paper, written 2026-12-03 on another branch. Parts are stale on this branch: coupon numbering is now locked, and citizen-coupon retry is intentionally not done (T01). For the current state see `CLAUDE.md` and `docs/superpowers/specs/2026-12-07-sef-separation-design.md`.
+
 Status: decision paper, 2026-12-03, branch `feat/atk-security-hardening`. Written from code plus the facts Erion gathered; nothing here is an ATK position unless marked "ATK-stated". Estimates are rough person-weeks (pw) for one developer who knows the repo.
 
 ## 1. The decision

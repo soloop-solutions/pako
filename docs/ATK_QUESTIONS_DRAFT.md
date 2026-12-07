@@ -14,11 +14,11 @@ Suggested channel: info@atk-ks.org (as listed in the decision paper; Erion to co
 
 ### Framing (EN)
 
-Soloop is developing PAKO, an accounting and ERP product, and intends to apply for certification of its fiscal module (SEF) under Administrative Instruction MF 01/2026. We plan to apply for a Cloud entry and, separately, a Desktop Windows entry. Before we file, we would like ATK's guidance on the points below, so that our design and our application follow your requirements.
+Soloop is developing PAKO, an accounting and ERP product, and intends to apply for certification of its fiscal module (SEF) under Administrative Instruction MF 01/2026. We are considering applying for a Cloud entry and, separately, a Desktop Windows entry. [ERION TO CONFIRM] Before we file, we would like ATK's guidance on the points below, so that our design and our application follow your requirements.
 
 ### Kornizë (SQ)
 
-Soloop po zhvillon PAKO, një produkt kontabiliteti dhe ERP, dhe synon të aplikojë për certifikimin e modulit të vet fiskal (SEF) sipas Udhëzimit Administrativ MF 01/2026. Planifikojmë të aplikojmë për një regjistrim të llojit Cloud dhe, veçmas, për një regjistrim Desktop Windows. Para se të aplikojmë, na nevojitet udhëzimi i ATK-së për pikat e mëposhtme, që dizajni dhe aplikimi ynë të jenë në përputhje me kërkesat tuaja.
+Soloop po zhvillon PAKO, një produkt kontabiliteti dhe ERP, dhe synon të aplikojë për certifikimin e modulit të vet fiskal (SEF) sipas Udhëzimit Administrativ MF 01/2026. Po shqyrtojmë mundësinë të aplikojmë për një regjistrim të llojit Cloud dhe, veçmas, për një regjistrim Desktop Windows. [ERION TO CONFIRM] Para se të aplikojmë, na nevojitet udhëzimi i ATK-së për pikat e mëposhtme, që dizajni dhe aplikimi ynë të jenë në përputhje me kërkesat tuaja.
 
 ### Questions / Pyetjet
 
@@ -39,8 +39,8 @@ Soloop po zhvillon PAKO, një produkt kontabiliteti dhe ERP, dhe synon të aplik
    - SQ: A kërkon njoftim sipas Nenit 7(4) të Kushteve publikimi i një versioni të ERP-së ose të softuerit pritës që nuk ndryshon mënyrën e gjenerimit, ruajtjes apo dërgimit të të dhënave fiskale?
 
 5. **Meaning of "its own thing".**
-   - EN: ATK has told us that the SEF should be "its own thing". What exactly does this require: a separate repository, a separate ApplicationId, a separate deployment, or only a separate certification?
-   - SQ: ATK na ka thënë që SEF-i duhet të jetë "një gjë më vete". Çfarë kërkohet saktësisht me këtë: repozitor i veçantë, ApplicationId i veçantë, instalim (deployment) i veçantë, apo vetëm certifikim i veçantë?
+   - EN: We have been advised that the SEF should be "its own thing". [ERION TO CONFIRM: who said the SEF should be its own thing, ATK or certified developers] What exactly does this require: a separate repository, a separate ApplicationId, a separate deployment, or only a separate certification?
+   - SQ: Na është sugjeruar që SEF-i duhet të jetë "një gjë më vete". Çfarë kërkohet saktësisht me këtë: repozitor i veçantë, ApplicationId i veçantë, instalim (deployment) i veçantë, apo vetëm certifikim i veçantë?
 
 6. **Querying received coupons.**
    - EN: Does ATK expose any API through which a developer can query the coupons ATK holds for a given register?

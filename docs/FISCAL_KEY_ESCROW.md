@@ -59,7 +59,9 @@ in one transaction. Build and test on a staging copy first. Do not hand-edit the
 Rotation steps (suggestion, with the limitation above):
 1. Generate the new key (section 2) and store its escrow copy before deploying.
 2. Deploy with old key plus new key plus `PAKO_FISCAL_KEY_ACTIVE=<new id>`.
-3. Verify startup is clean and a register can still sign a test coupon (training mode or staging).
+3. Verify by decrypting, not by startup or training mode: startup never decrypts an existing `fk1.`
+   blob, and a training-mode coupon is signed with a throw-away key. Run the key check in section 6
+   (every register must report `ok`) against a staging copy with the new configuration.
 4. Confirm the switch took effect: a newly onboarded or re-onboarded register's blob must start
    with `fk1.<new id>.` (suggestion: inspect the first two dot-separated parts only, never the rest).
    If it still shows `fk1.v1.`, `PAKO_FISCAL_KEY_ACTIVE` is missing or not applied.
@@ -100,18 +102,68 @@ whether database backups exist and where, and who holds the key today.
 
 Run against a staging database copy and a staging API, never production. Record the date in section 5.
 
+**The restored API must not reach ATK.** The backup holds Pending coupons, and `AtkCouponRetryJob`
+(started by `BackgroundJobsHostedService`, `Program.cs`) sends them within a minute of startup. Start
+the drill API with `BackgroundJobs__Enabled=false` (configuration key `BackgroundJobs:Enabled`) and
+an `ATK_BASE_URL` that is unreachable (for example `http://127.0.0.1:9/`) or ATK's test environment,
+and not with `ASPNETCORE_ENVIRONMENT=Production` (hosted Production refuses a test or non-https URL).
+
+What proves the key: only an actual decryption. Startup does not decrypt existing blobs
+(`FiscalKeyMigration` touches legacy plaintext rows only), and training mode never reads
+`EncryptedPrivateKeyPem` (it signs with a key generated per coupon). A clean startup and a training
+coupon therefore prove nothing about the escrowed key.
+
+Key check (manual procedure, no production code): a throw-away .NET 10 file-based script, kept
+outside the repo, that decrypts every register's blob with `IFiscalKeyProtector.Unprotect` and prints
+only `ok` or `FAILED` per register id, never the key:
+
+```csharp
+#:sdk Microsoft.NET.Sdk.Web
+#:project <repo>/backend/Pako.Api/Pako.Api.csproj
+using Microsoft.Extensions.Configuration;
+using Npgsql;
+using Pako.Api.Services.Fiscal;
+
+var config = new ConfigurationBuilder().AddEnvironmentVariables().Build();
+var keys = FiscalKeyProtector.From(config, allowDevFallback: false);
+await using var db = new NpgsqlConnection(config["CHECK_DB"]);
+await db.OpenAsync();
+await using var cmd = new NpgsqlCommand("SELECT \"Id\", \"EncryptedPrivateKeyPem\" FROM pos_registers WHERE \"EncryptedPrivateKeyPem\" IS NOT NULL", db);
+await using var rows = await cmd.ExecuteReaderAsync();
+var failed = 0;
+while (await rows.ReadAsync())
+{
+    var id = rows.GetGuid(0);
+    try { keys.Unprotect(rows.GetString(1), id); Console.WriteLine($"{id} ok"); }
+    catch (Exception ex) { failed++; Console.WriteLine($"{id} FAILED {ex.GetType().Name}"); }
+}
+Console.WriteLine(failed == 0 ? "all readable" : $"{failed} unreadable");
+return failed == 0 ? 0 : 1;
+```
+
+Run it as `PAKO_FISCAL_KEY=... CHECK_DB="<scratch connection string>" dotnet run check-fiscal-keys.cs`
+(plus `PAKO_FISCAL_KEY_<ID>` for every other key id in the data). It reads the database only.
+Checked 2026-12-07 against a scratch table: the right key prints `ok`, a wrong 32-byte key prints
+`FAILED FiscalKeyUnreadableException` and exits 1.
+
 1. Take a recent database backup and restore it to a scratch database (not the production host).
 2. Retrieve the escrow copy from the custody location in section 5. Note who did it and how long it took.
 3. Confirm its length: it must decode to 32 bytes (suggested: `printf '%s' "$KEY" | base64 -d | wc -c` prints 32).
 4. Start a staging API against the restored database with only that key as `PAKO_FISCAL_KEY`
-   (and `PAKO_FISCAL_KEY_<ID>` + `PAKO_FISCAL_KEY_ACTIVE` for every key id present in the data).
-   Startup must complete without throwing.
+   (and `PAKO_FISCAL_KEY_<ID>` + `PAKO_FISCAL_KEY_ACTIVE` for every key id present in the data),
+   `BackgroundJobs__Enabled=false` and an unreachable or test `ATK_BASE_URL` (see above). Startup
+   must complete without throwing; this checks only the key's format, not that it is the right key.
 5. Check which key ids the rows use: `SELECT split_part("EncryptedPrivateKeyPem", '.', 2), count(*)
    FROM pos_registers GROUP BY 1;` (suggestion: verify the real table and column names first). Every
    id must be configured.
-6. Sign a coupon on a staging register in training mode. It must succeed without
-   `PosFiscalKeyUnavailable` or `FiscalKeyUnreadableException`.
-7. Negative test: start with a wrong 32-byte key. Signing must fail and no data may change.
+6. Run the key check above against the restored database. Every register must print `ok`.
+   Optionally also make one server-signed test sale (SEF mode, no till signature) on a restored
+   register: it must be stored as Pending, not refused with `PosFiscalKeyUnavailable`. The
+   register's certificate must be valid today, since an expired certificate is refused before the
+   key is read.
+7. Negative test: run the key check with a wrong 32-byte key. Every register must print `FAILED`
+   and the script exits 1; it writes nothing. (A server-signed sale under the wrong key is refused
+   with 503 `PosFiscalKeyUnavailable` and nothing is saved.)
 8. Destroy the scratch database and any copies of the key on the test machine. Record the drill date.
 
 ## 7. Open questions for ATK
