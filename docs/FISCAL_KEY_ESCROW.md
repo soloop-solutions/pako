@@ -22,11 +22,12 @@ decisions only Erion makes.
 - Format: base64 of exactly 32 bytes. Anything else fails startup ("must be a base64-encoded 32-byte key").
 - Generate (from the ATK audit, section 18): `openssl rand -base64 32`. Never reuse a key across
   environments. Never commit it, paste it in tickets or logs.
+- Setting both `PAKO_FISCAL_KEY` and `PAKO_FISCAL_KEY_V1` fails startup ("configured twice", `FiscalKeyProtector.cs:54`).
 - Plain `PAKO_FISCAL_KEY` has key id `v1`. Named keys `PAKO_FISCAL_KEY_<ID>` (id 1-16 letters or
   digits, lowercased) have id `<id>`. The id is written into each blob.
 - Hosted Production refuses to start without a key (`Program.cs`, `strictFiscalConfig`).
-- Development and Testing fall back to a built-in `dev` key derived from a constant in source. It is
-  public. Blobs written under it are worthless as protection and must never reach production data.
+- Development and Testing use a built-in `dev` key derived from a constant in source, only when no key
+  is configured (`FiscalKeyProtector.cs:58-63`). It is public. Blobs written under it are worthless as protection and must never reach production data.
 - Desktop edition is exempt: without a key it boots, warns, and refuses fiscal onboarding and
   server-side signing. Desktop key custody is undecided (ATK audit section 18).
 
@@ -35,8 +36,11 @@ decisions only Erion makes.
 What the code does:
 
 - Configure the new key as `PAKO_FISCAL_KEY_V2` (suggested name), keep the old one configured, set
-  `PAKO_FISCAL_KEY_ACTIVE=v2`. With several keys and no `_ACTIVE` the API refuses to start. An
-  `_ACTIVE` that names an unconfigured key also refuses to start.
+  `PAKO_FISCAL_KEY_ACTIVE=v2`. Without `_ACTIVE`, the active key defaults to `v1` when a v1 key
+  exists (plain `PAKO_FISCAL_KEY` or `PAKO_FISCAL_KEY_V1`), `FiscalKeyProtector.cs:68`. **A forgotten
+  `_ACTIVE` does not stop startup: the old v1 key silently stays active and new blobs keep using it.**
+  Startup fails only when several keys are configured, none is `v1` and `_ACTIVE` is unset (`:69`), or
+  when `_ACTIVE` names an unconfigured key.
 - New and re-onboarded registers are encrypted under the active key. Existing blobs stay readable
   as long as the key named in their blob is still configured.
 - Startup `FiscalKeyMigration` only encrypts legacy plaintext rows (those not starting with `fk1.`).
@@ -56,14 +60,18 @@ Rotation steps (suggestion, with the limitation above):
 1. Generate the new key (section 2) and store its escrow copy before deploying.
 2. Deploy with old key plus new key plus `PAKO_FISCAL_KEY_ACTIVE=<new id>`.
 3. Verify startup is clean and a register can still sign a test coupon (training mode or staging).
-4. Keep the old key configured and escrowed until a re-encryption job exists and has been verified.
+4. Confirm the switch took effect: a newly onboarded or re-onboarded register's blob must start
+   with `fk1.<new id>.` (suggestion: inspect the first two dot-separated parts only, never the rest).
+   If it still shows `fk1.v1.`, `PAKO_FISCAL_KEY_ACTIVE` is missing or not applied.
+5. Keep the old key configured and escrowed until a re-encryption job exists and has been verified.
 
 ## 4. Loss scenario
 
 If every copy of a key is lost:
 
 - Every register whose blob names that key id cannot be decrypted. No server-side signing, no
-  certificate upload checks against the held key.
+  manual certificate upload cannot be validated against the held key (`PosController.cs:223`
+  decrypts it for the public-key comparison).
 - Each affected register must be re-onboarded with ATK (new key, new CSR, new certificate). Re-onboarding
   is refused while the register has Pending coupons (ATK audit, 31.5), so those must be resolved first.
 - Coupons already signed and stored as Pending do not need the key: their signature is in
@@ -97,7 +105,7 @@ Run against a staging database copy and a staging API, never production. Record 
 3. Confirm its length: it must decode to 32 bytes (suggested: `printf '%s' "$KEY" | base64 -d | wc -c` prints 32).
 4. Start a staging API against the restored database with only that key as `PAKO_FISCAL_KEY`
    (and `PAKO_FISCAL_KEY_<ID>` + `PAKO_FISCAL_KEY_ACTIVE` for every key id present in the data).
-   Startup must succeed and the log must not report a key error.
+   Startup must complete without throwing.
 5. Check which key ids the rows use: `SELECT split_part("EncryptedPrivateKeyPem", '.', 2), count(*)
    FROM pos_registers GROUP BY 1;` (suggestion: verify the real table and column names first). Every
    id must be configured.
