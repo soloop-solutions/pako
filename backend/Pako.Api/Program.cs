@@ -169,6 +169,7 @@ builder.Services.AddSingleton(atkOptions);
 builder.Services.AddSingleton<Pako.Api.Services.Fiscal.IFiscalKeyProtector>(fiscalKeyProtector);
 builder.Services.AddSingleton<Pako.Api.Services.Fiscal.AtkClockDriftMonitor>();
 builder.Services.AddTransient<Pako.Api.Services.Fiscal.AtkClockDriftHandler>();
+builder.Services.AddScoped<Pako.Fiscal.Xk.Issuing.IFiscalNumbering, Pako.Api.Services.Fiscal.EfFiscalNumbering>();
 builder.Services.AddHttpClient<Pako.Fiscal.Xk.AtkFiscalClient>(client =>
 {
     client.BaseAddress = atkOptions.BaseUrl;
