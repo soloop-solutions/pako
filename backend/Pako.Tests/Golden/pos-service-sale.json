@@ -1,0 +1,58 @@
+{
+  "pos": {
+    "BusinessId": "811234567",
+    "CouponId": "10010000000001",
+    "BranchId": "1",
+    "Location": "Prishtin\u00EB",
+    "OperatorId": "arta",
+    "PosId": "1",
+    "ApplicationId": "77",
+    "Type": "Sale",
+    "Time": "1793448000",
+    "Items": [
+      {
+        "Name": "Laptop",
+        "Price": "2360000",
+        "Unit": "cop\u00EB",
+        "Quantity": 1,
+        "Total": "2360000",
+        "TaxRate": "E",
+        "Type": "TT"
+      }
+    ],
+    "Payments": [
+      {
+        "Type": "Cash",
+        "Amount": "23600"
+      }
+    ],
+    "Total": "23600",
+    "TaxGroups": [
+      {
+        "TaxRate": "E",
+        "TotalForTax": "20000",
+        "TotalTax": "3600"
+      }
+    ],
+    "TotalTax": "3600",
+    "TotalNoTax": "20000"
+  },
+  "citizen": {
+    "BusinessId": "811234567",
+    "CouponId": "10010000000001",
+    "BranchId": "1",
+    "PosId": "1",
+    "Type": "Sale",
+    "Time": "1793448000",
+    "Total": "23600",
+    "TaxGroups": [
+      {
+        "TaxRate": "E",
+        "TotalForTax": "20000",
+        "TotalTax": "3600"
+      }
+    ],
+    "TotalTax": "3600",
+    "TotalNoTax": "20000"
+  }
+}

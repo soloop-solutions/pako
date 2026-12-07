@@ -1,0 +1,112 @@
+{
+  "pos": "CIfq6YIDEKSNBhgBIgpQcmlzaHRpbsOrKgpvcGVyYXRvci0xMAE4TUIQQTFCMkMzRDRFNUY2MDcxOEgBUKiV2tgGWh8KBEJ1a2UQsFQaBGNvcGUlAABAQCiQ/QEyAUQ6AlRUWh8KA1VqZRCowwEaBGNvcGUlAACAPyignAEyAUU6AlRUWiUKCUNva29sbGF0ZRD4zAMaBGNvcGUlAAAAQCjwmQcyAUU6AlRUYgUIARDoB2IFCAIQwAVoqA1yCAoBRBCsAhgYcgkKAUUQkQkY0wF46wGAAb0LmAEy",
+  "citizen": "CIfq6YIDEKSNBhgBIAEqEEExQjJDM0Q0RTVGNjA3MTgwATioldrYBkCoDUoICgFEEKwCGBhKCQoBRRCRCRjTAVDrAVi9Cw==",
+  "posJson": {
+    "BusinessId": "811234567",
+    "CouponId": "100004",
+    "BranchId": "1",
+    "Location": "Prishtin\u00EB",
+    "OperatorId": "operator-1",
+    "PosId": "1",
+    "ApplicationId": "77",
+    "VerificationNo": "A1B2C3D4E5F60718",
+    "Type": "Sale",
+    "Time": "1796639400",
+    "Items": [
+      {
+        "Name": "Buke",
+        "Price": "10800",
+        "Unit": "cope",
+        "Quantity": 3,
+        "Total": "32400",
+        "TaxRate": "D",
+        "Type": "TT"
+      },
+      {
+        "Name": "Uje",
+        "Price": "25000",
+        "Unit": "cope",
+        "Quantity": 1,
+        "Total": "20000",
+        "TaxRate": "E",
+        "Type": "TT"
+      },
+      {
+        "Name": "Cokollate",
+        "Price": "59000",
+        "Unit": "cope",
+        "Quantity": 2,
+        "Total": "118000",
+        "TaxRate": "E",
+        "Type": "TT"
+      }
+    ],
+    "Payments": [
+      {
+        "Type": "Cash",
+        "Amount": "1000"
+      },
+      {
+        "Type": "CreditCard",
+        "Amount": "704"
+      }
+    ],
+    "Total": "1704",
+    "TaxGroups": [
+      {
+        "TaxRate": "D",
+        "TotalForTax": "300",
+        "TotalTax": "24"
+      },
+      {
+        "TaxRate": "E",
+        "TotalForTax": "1169",
+        "TotalTax": "211"
+      }
+    ],
+    "TotalTax": "235",
+    "TotalNoTax": "1469",
+    "TotalDiscount": "50"
+  },
+  "citizenJson": {
+    "BusinessId": "811234567",
+    "CouponId": "100004",
+    "BranchId": "1",
+    "PosId": "1",
+    "VerificationNo": "A1B2C3D4E5F60718",
+    "Type": "Sale",
+    "Time": "1796639400",
+    "Total": "1704",
+    "TaxGroups": [
+      {
+        "TaxRate": "D",
+        "TotalForTax": "300",
+        "TotalTax": "24"
+      },
+      {
+        "TaxRate": "E",
+        "TotalForTax": "1169",
+        "TotalTax": "211"
+      }
+    ],
+    "TotalTax": "235",
+    "TotalNoTax": "1469"
+  },
+  "taxTotals": [
+    {
+      "letter": "D",
+      "net": 3,
+      "tax": 0.24,
+      "gross": 3.24
+    },
+    {
+      "letter": "E",
+      "net": 11.69,
+      "tax": 2.11,
+      "gross": 13.80
+    }
+  ],
+  "total": 17.04,
+  "totalTax": 2.35,
+  "totalNoTax": 14.69
+}
