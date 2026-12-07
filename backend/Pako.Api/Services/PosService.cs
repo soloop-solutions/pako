@@ -11,6 +11,7 @@ using Pako.Domain.Tax;
 using Pako.Fiscal.Xk;
 using Pako.Api.Services.Fiscal;
 using Pako.Fiscal.Xk.Atk;
+using Pako.Fiscal.Xk.Issuing;
 using Pako.Infrastructure;
 
 namespace Pako.Api.Services;
@@ -37,11 +38,13 @@ public class PosService
     private readonly ulong _atkApplicationId;
     private readonly SignatureEncoding _signatureEncoding;
     private readonly IFiscalKeyProtector _keys;
+    private readonly CouponIssuer _issuer;
     private readonly TimeProvider _clock;
 
     public PosService(PakoDbContext db, StockService stock, IStringLocalizer<ErrorMessages> localizer, AtkFiscalClient atk, ILogger<PosService> logger, AtkOptions atkOptions,
-        IFiscalKeyProtector keys, TimeProvider? clock = null)
+        IFiscalKeyProtector keys, CouponIssuer issuer, TimeProvider? clock = null)
     {
+        _issuer = issuer;
         _db = db;
         _stock = stock;
         _localizer = localizer;
@@ -1130,16 +1133,9 @@ public class PosService
     // branch (3 digits) · POS (3 digits) · the till's own running number (10 digits).
     public static long CouponIdFor(int branch, int pos, long sequence) => (long)branch * 10_000_000_000_000L + (long)pos * 10_000_000_000L + sequence;
 
-    // The next number in this branch·POS range, whoever used it before (a register renumbered, or
-    // replaced): counting the register's own coupons could hand out an id already taken.
-    private async Task<long> NextCouponIdAsync(Guid companyId, int branch, int pos)
-    {
-        var first = CouponIdFor(branch, pos, 1);
-        var last = CouponIdFor(branch, pos, 9_999_999_999L);
-        var max = await _db.FiscalDocuments.Where(d => d.CompanyId == companyId && d.CouponId >= first && d.CouponId <= last)
-            .MaxAsync(d => (long?)d.CouponId);
-        return (max ?? first - 1) + 1;
-    }
+    private Task<IssuedCoupon> IssueAsync(Company company, PosRegister register, Store store, FiscalCouponRequest r, ECDsa key) =>
+        _issuer.IssueAsync(new IssueRequest(company.Id, register.Id, store.FiscalBranchNumber, register.FiscalPosNumber, r.Issuer, r.Type,
+            r.Time, r.OperatorId, r.Lines, r.Payments, r.ReferenceNo, r.TotalDiscount), key, CancellationToken.None);
 
     private async Task<FiscalDocument> FiscalizeAsync(Company company, PosRegister register, Store store, PosOrder order, PosOrder? original,
         PosFiscalRequest? fiscal, Dictionary<Guid, PaymentMethod> methods, Guid userId)
@@ -1169,19 +1165,15 @@ public class PosService
         {
             // Training (D4): built and signed like a real coupon so the till and the printout behave
             // the same, but with a throw-away key and never sent to ATK.
-            var couponId = await NextCouponIdAsync(company.Id, store.FiscalBranchNumber, register.FiscalPosNumber);
-            var request = CouponRequest(order, register, store, businessId, (ulong)couponId, RandomVerificationNo(), order.OrderedAt,
-                originalDoc?.CouponId, type, methods, itemCategories: itemCategories);
-            var built = CouponBuilder.Build(request);
             using var key = FiscalPki.GenerateKey();
-            using var signer = new CouponSigner(key, _signatureEncoding);
-            var signed = signer.SignPosCoupon(built.Pos);
+            var issued = await IssueAsync(company, register, store, CouponRequest(order, register, store, businessId, 0, "", order.OrderedAt,
+                originalDoc?.CouponId, type, methods, itemCategories: itemCategories), key);
             return new FiscalDocument
             {
                 Id = Guid.NewGuid(), CompanyId = company.Id, RegisterId = register.Id, OrderId = order.Id, Type = FiscalDocumentType.Training,
-                CouponId = couponId, DailyNumber = await DailyNumberAsync(register.Id, order.OrderedAt), ReferenceCouponId = originalDoc?.CouponId,
-                VerificationNo = request.VerificationNo, IssuedAt = order.OrderedAt, PosCouponDetails = signed.Details, Signature = signed.Signature,
-                QrCode = signer.QrCode(built.Citizen), AtkStatus = AtkStatus.NotSent,
+                CouponId = (long)issued.CouponId, DailyNumber = issued.DailyNumber, ReferenceCouponId = originalDoc?.CouponId,
+                VerificationNo = issued.VerificationNo, IssuedAt = order.OrderedAt, PosCouponDetails = issued.Details, Signature = issued.Signature,
+                QrCode = issued.QrCode, AtkStatus = AtkStatus.NotSent,
             };
         }
 
@@ -1197,10 +1189,6 @@ public class PosService
             var (certificateKey, validFrom, validUntil, _) = FiscalPki.ReadCertificate(register.CertificatePem);
             certificateKey.Dispose();
             if (serverIssuedAt < validFrom || serverIssuedAt > validUntil) throw Fail("PosCertificateExpired");
-            var couponId = await NextCouponIdAsync(company.Id, store.FiscalBranchNumber, register.FiscalPosNumber);
-            var request = CouponRequest(order, register, store, businessId, (ulong)couponId, RandomVerificationNo(), serverIssuedAt,
-                originalDoc?.CouponId, type, methods, null, _atkApplicationId, itemCategories);
-            var built = CouponBuilder.Build(request);
             using var key = ECDsa.Create();
             string pem;
             try
@@ -1216,14 +1204,14 @@ public class PosService
                 throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
             }
             key.ImportFromPem(pem);
-            using var signer = new CouponSigner(key, _signatureEncoding);
-            var signed = signer.SignPosCoupon(built.Pos);
+            var issued = await IssueAsync(company, register, store, CouponRequest(order, register, store, businessId, 0, "", serverIssuedAt,
+                originalDoc?.CouponId, type, methods, null, _atkApplicationId, itemCategories), key);
             var serverDoc = new FiscalDocument
             {
                 Id = Guid.NewGuid(), CompanyId = company.Id, RegisterId = register.Id, OrderId = order.Id, Type = (FiscalDocumentType)type,
-                CouponId = couponId, DailyNumber = await DailyNumberAsync(register.Id, serverIssuedAt), ReferenceCouponId = originalDoc?.CouponId,
-                VerificationNo = request.VerificationNo, IssuedAt = serverIssuedAt, PosCouponDetails = signed.Details, Signature = signed.Signature,
-                QrCode = signer.QrCode(built.Citizen), AtkStatus = AtkStatus.Pending,
+                CouponId = (long)issued.CouponId, DailyNumber = issued.DailyNumber, ReferenceCouponId = originalDoc?.CouponId,
+                VerificationNo = issued.VerificationNo, IssuedAt = serverIssuedAt, PosCouponDetails = issued.Details, Signature = issued.Signature,
+                QrCode = issued.QrCode, AtkStatus = AtkStatus.Pending,
                 SendBy = serverIssuedAt + OfflineDeadline,
             };
             // ATK send happens AFTER the DB commit — see the controller (T02: Doc 4, Art. 25 §5.1).
@@ -1378,17 +1366,6 @@ public class PosService
         PaymentMethodKind.Voucher or PaymentMethodKind.GiftCard => FiscalPaymentType.Voucher,
         _ => FiscalPaymentType.Other,
     };
-
-    private static string RandomVerificationNo() => Convert.ToHexString(RandomNumberGenerator.GetBytes(8));
-
-    private async Task<int> DailyNumberAsync(Guid registerId, DateTime at)
-    {
-        // Kosovo's calendar day, expressed back in UTC for the query.
-        var local = LocalTime(at).Date;
-        var day = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Kosovo);
-        var next = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local.AddDays(1), DateTimeKind.Unspecified), Kosovo);
-        return await _db.FiscalDocuments.CountAsync(d => d.RegisterId == registerId && d.IssuedAt >= day && d.IssuedAt < next) + 1;
-    }
 
     // ---- Stock ----
 
