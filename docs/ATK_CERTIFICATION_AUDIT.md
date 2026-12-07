@@ -163,7 +163,7 @@ Zapper prohibition (Art. 43): Coupons are immutable once created. `FiscalDocumen
 | Must work offline | Art. 32(3) | Frontend: local quote + localStorage queue; Backend: `CreatedOffline` flag | PASS |
 | 48-hour deadline | Art. 44 | `OfflineDeadline = 48h`, `FiscalDocument.SendBy = IssuedAt + 48h` | PASS |
 | Auto-retry | Art. 44 | `AtkCouponRetryJob` runs every 60s, batch of 20, FIFO by IssuedAt | PASS |
-| Overdue monitoring | Art. 44 | Job logs warning for `SendBy <= now` coupons | PASS |
+| Overdue monitoring | Art. 44 | Job logs warning for `SendBy <= now` coupons. Updated 2026-12-07: the fiscal response also carries a computed `Overdue` flag (AtkStatus Pending and `SendBy` <= server now) and the till shows "Overdue: send to ATK now"; the job claims pending coupons in a transaction with `FOR UPDATE SKIP LOCKED`, so overlapping runs cannot send the same coupon | PASS |
 | QR code even offline | Art. 39(3-4) | QR generated at sale time, before ATK confirmation | PASS |
 | ATK unavailable handling | - | `AtkUnavailableException` (5xx/timeout) -> stays Pending | PASS |
 | ATK rejection handling | - | `AtkRejectedException` (4xx) -> Rejected, error stored, no auto-retry | PASS |
@@ -239,7 +239,7 @@ The 41 certified SEF vendors likely implement session-based reports too. **Needs
 | `/ca/verify/{nui}` | POST | Verify business | `AtkFiscalClient.VerifyAsync()` | PASS |
 | `/ca/signcsr` | POST | Sign CSR | `AtkFiscalClient.SignCsrAsync()` | PASS |
 | `/pos/coupon` | POST | Send signed coupon | `AtkFiscalClient.SendPosCouponAsync()` | PASS |
-| `/citizen/coupon` | POST | Send citizen QR | `AtkFiscalClient.SendCitizenCouponAsync()` | IMPLEMENTED but NOT CALLED |
+| `/citizen/coupon` | POST | Send citizen QR | `AtkFiscalClient.SendCitizenCouponAsync()` | IMPLEMENTED but NOT CALLED. Updated 2026-12-07: intentional per T01 (`PosService.cs`): the endpoint is for ATK's citizen mobile app only, so the server never sends it |
 
 ---
 
@@ -329,7 +329,7 @@ Documentation needed for formal submission at https://apps.atk-ks.org/sefaplikim
 |---|------|--------|---------|
 | 4 | **Map item categories** to ATK's published category codes (not just "TT") | Small | `FiscalCoupon.cs`, item seed |
 | 5 | **Verify unit codes** against ATK's measurement units document | Small | Item seed data |
-| 6 | **Call `SendCitizenCouponAsync`** after PosCoupon acceptance | Tiny | `PosService.cs` |
+| 6 | **Call `SendCitizenCouponAsync`** after PosCoupon acceptance. Updated 2026-12-07: dropped, intentionally not called (T01) | Tiny | `PosService.cs` |
 | 7 | **Calendar-day Z-report**: clarify with ATK if session-based is sufficient for SEF | Research | — |
 
 ### Must complete for formal application (P2)
@@ -366,7 +366,7 @@ Based on the 41 certified SEFs (Zen365, Kendrix, ProBooks, BeProg, ShariX, etc.)
 
 **Conclusion:** PAKO's technical implementation scores **96%** against ATK's requirements. The
 core fiscal engine (protobuf, signing, certificates, offline queue, receipt, audit) is complete
-and correct. The remaining gaps are: (1) item category code mapping, (2) citizen coupon sending,
+and correct. The remaining gaps are: (1) item category code mapping, (2) citizen coupon sending (Updated 2026-12-07: intentionally not sent, T01),
 (3) verifying a few type/encoding details against the live ATK test endpoint, and (4) the
 certification documentation package which is ~20% complete.
 

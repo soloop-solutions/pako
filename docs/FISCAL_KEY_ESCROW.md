@@ -69,8 +69,8 @@ Rotation steps (suggestion, with the limitation above):
 
 If every copy of a key is lost:
 
-- Every register whose blob names that key id cannot be decrypted. No server-side signing, no
-  manual certificate upload cannot be validated against the held key (`PosController.cs:223`
+- Every register whose blob names that key id cannot be decrypted. No server-side signing, and a
+  manually uploaded certificate cannot be validated against the held key (`PosController.cs:223`
   decrypts it for the public-key comparison).
 - Each affected register must be re-onboarded with ATK (new key, new CSR, new certificate). Re-onboarding
   is refused while the register has Pending coupons (ATK audit, 31.5), so those must be resolved first.
