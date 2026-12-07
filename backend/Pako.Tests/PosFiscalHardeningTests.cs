@@ -349,7 +349,7 @@ public partial class PosTests
             var handler = new LongErrorAtk();
             var pos = new PosService(c.Db, new StockService(c.Db, new NullStringLocalizer<Pako.Api.ErrorMessages>()), new NullStringLocalizer<Pako.Api.ErrorMessages>(),
                 new AtkFiscalClient(new HttpClient(handler) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }),
-                Microsoft.Extensions.Logging.Abstractions.NullLogger<PosService>.Instance, new AtkOptions(), Keys, new FixedClock(TillNow));
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<PosService>.Instance, new AtkOptions { ApplicationId = 77 }, Keys, new FixedClock(TillNow));
             var controller = As(new PosController(c.Db, pos, null!, new NullStringLocalizer<Pako.Api.ErrorMessages>(), Pako.Api.Authorization.CompanyAccessContext.Unrestricted(), Operators(c)), c.UserId);
             var result = await controller.SubmitOrder(c.Id, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) },
                 fiscal: SignedCoupon(key, PosService.CouponIdFor(1, 1, 1), 1m, 236m)));
