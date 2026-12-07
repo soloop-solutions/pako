@@ -2139,4 +2139,7 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="PosCertificateReplacementRefused" xml:space="preserve">
     <value>This register already has a valid certificate; it can only be replaced by one that matches its key or chains to the ATK authority.</value>
   </data>
+  <data name="PosCouponBeingSent" xml:space="preserve">
+    <value>This coupon is being sent to ATK right now. Wait a moment and refresh.</value>
+  </data>
 </root>

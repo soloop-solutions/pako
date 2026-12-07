@@ -374,16 +374,26 @@ public class PosController : ControllerBase
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<AtkRetryResponse>> AtkRetry(Guid companyId, Guid orderId)
     {
-        var doc = await _db.FiscalDocuments.FirstOrDefaultAsync(d => d.OrderId == orderId && d.CompanyId == companyId);
-        if (doc is null) return NotFound();
-        if (doc.AtkStatus is AtkStatus.Accepted or AtkStatus.NotSent) return BadRequest("Coupon already accepted or not applicable.");
-        var previous = doc.AtkStatus;
-        doc.AtkStatus = AtkStatus.Pending;
-        await _pos.TrySendToAtkAsync(doc);
-        AuditController.Stage(_db, companyId, "FiscalDocument", doc.Id.ToString(), "AtkRetry", CurrentUserId.ToString(),
-            $"couponId={doc.CouponId}; from={previous}; to={doc.AtkStatus}");
-        await _db.SaveChangesAsync();
-        return Ok(new AtkRetryResponse((int)doc.AtkStatus, doc.AtkTransactionNo, doc.AtkError));
+        var docId = await _db.FiscalDocuments.Where(d => d.OrderId == orderId && d.CompanyId == companyId).Select(d => (Guid?)d.Id).FirstOrDefaultAsync();
+        if (docId is null) return NotFound();
+        if (!await _pos.TryBeginSendAsync(docId.Value)) return Conflict(_localizer["PosCouponBeingSent"].Value);
+        try
+        {
+            var doc = await _db.FiscalDocuments.FirstAsync(d => d.Id == docId.Value);
+            await _db.Entry(doc).ReloadAsync();
+            if (doc.AtkStatus is AtkStatus.Accepted or AtkStatus.NotSent) return BadRequest("Coupon already accepted or not applicable.");
+            var previous = doc.AtkStatus;
+            doc.AtkStatus = AtkStatus.Pending;
+            await _pos.TrySendToAtkAsync(doc);
+            AuditController.Stage(_db, companyId, "FiscalDocument", doc.Id.ToString(), "AtkRetry", CurrentUserId.ToString(),
+                $"couponId={doc.CouponId}; from={previous}; to={doc.AtkStatus}");
+            await _db.SaveChangesAsync();
+            return Ok(new AtkRetryResponse((int)doc.AtkStatus, doc.AtkTransactionNo, doc.AtkError));
+        }
+        finally
+        {
+            await _pos.EndSendAsync(docId.Value);
+        }
     }
 
     private void ArchiveCertificate(PosRegister register)
@@ -903,10 +913,17 @@ public class PosController : ControllerBase
             if (transaction is not null) await transaction.CommitAsync();
 
             // T02: send to ATK AFTER the DB commit (Doc 4, Art. 25 §5.1: write-once, read-many).
-            if (!result.Duplicate && result.Fiscal.AtkStatus == AtkStatus.Pending)
+            if (!result.Duplicate && result.Fiscal.AtkStatus == AtkStatus.Pending && await _pos.TryBeginSendAsync(result.Fiscal.Id))
             {
-                await _pos.TrySendToAtkAsync(result.Fiscal);
-                await _db.SaveChangesAsync();
+                try
+                {
+                    await _pos.TrySendToAtkAsync(result.Fiscal);
+                    await _db.SaveChangesAsync();
+                }
+                finally
+                {
+                    await _pos.EndSendAsync(result.Fiscal.Id);
+                }
             }
 
             var response = await _pos.ToResponseAsync(result.Order, result.Fiscal);

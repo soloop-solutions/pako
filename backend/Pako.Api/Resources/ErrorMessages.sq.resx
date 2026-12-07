@@ -2139,4 +2139,7 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="PosCertificateReplacementRefused" xml:space="preserve">
     <value>Kjo arkë ka tashmë një certifikatë të vlefshme; mund të zëvendësohet vetëm me një që përputhet me çelësin e saj ose që vjen nga autoriteti i ATK-së.</value>
   </data>
+  <data name="PosCouponBeingSent" xml:space="preserve">
+    <value>Ky kupon po dërgohet në ATK pikërisht tani. Prisni pak dhe rifreskoni.</value>
+  </data>
 </root>

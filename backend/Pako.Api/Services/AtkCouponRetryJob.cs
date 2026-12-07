@@ -10,6 +10,7 @@ namespace Pako.Api.Services;
 public static class AtkCouponRetryJob
 {
     private const int BatchSize = 20;
+    public static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(5);
 
     public static async Task RunAsync(IServiceProvider services, CancellationToken cancellationToken)
     {
@@ -18,37 +19,45 @@ public static class AtkCouponRetryJob
         var logger = services.GetRequiredService<ILogger<PosService>>();
 
         var now = DateTime.UtcNow;
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
+        var lease = now + ClaimLease;
         var maxAttempts = FiscalDocument.MaxRetryAttempts;
         var retryable = await db.FiscalDocuments
             .FromSqlInterpolated($"""
-                SELECT * FROM fiscal_documents
-                WHERE ("AtkStatus" = 'Pending' AND ("NextRetryAt" IS NULL OR "NextRetryAt" <= {now}))
-                   OR ("AtkStatus" = 'Rejected' AND "NextRetryAt" IS NOT NULL AND "NextRetryAt" <= {now} AND "Attempts" < {maxAttempts})
-                ORDER BY "IssuedAt"
-                LIMIT {BatchSize}
-                FOR UPDATE SKIP LOCKED
+                UPDATE fiscal_documents SET "NextRetryAt" = {lease}
+                WHERE "Id" IN (
+                    SELECT "Id" FROM fiscal_documents
+                    WHERE ("AtkStatus" = 'Pending' AND ("NextRetryAt" IS NULL OR "NextRetryAt" <= {now}))
+                       OR ("AtkStatus" = 'Rejected' AND "NextRetryAt" IS NOT NULL AND "NextRetryAt" <= {now} AND "Attempts" < {maxAttempts})
+                    ORDER BY "IssuedAt"
+                    LIMIT {BatchSize}
+                    FOR UPDATE SKIP LOCKED)
+                RETURNING *
                 """)
             .ToListAsync(cancellationToken);
 
         if (retryable.Count == 0) return;
 
-        foreach (var doc in retryable)
+        foreach (var doc in retryable.OrderBy(d => d.IssuedAt))
         {
+            if (!await pos.TryBeginSendAsync(doc.Id)) continue;
             try
             {
+                await db.Entry(doc).ReloadAsync(cancellationToken);
                 await pos.TrySendToAtkAsync(doc);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 logger.LogWarning(ex, "ATK retry failed for coupon {CouponId}", doc.CouponId);
             }
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            finally
+            {
+                await pos.EndSendAsync(doc.Id);
+            }
         }
-
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
 
         var overdue = retryable.Count(d => d.AtkStatus == AtkStatus.Pending && d.SendBy.HasValue && d.SendBy.Value <= now);
         if (overdue > 0)

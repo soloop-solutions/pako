@@ -29,6 +29,7 @@ public class PosService
     // AI 01/2026 Art. 26(5): sale time comes from the server's clock, not the till's.
     public static readonly TimeSpan SaleTimeFutureSkew = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan SaleTimeMaxAge = OfflineDeadline + TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan SendGrace = TimeSpan.FromMinutes(2);
 
     private readonly PakoDbContext _db;
     private readonly StockService _stock;
@@ -1195,7 +1196,7 @@ public class PosService
         {
             if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) throw Fail("PosFiscalRequired");
             var serverIssuedAt = ServerNow;
-            var (certificateKey, validFrom, validUntil, _) = FiscalPki.ReadCertificate(register.CertificatePem);
+            var (certificateKey, validFrom, validUntil, _) = ReadRegisterCertificate(register.CertificatePem);
             certificateKey.Dispose();
             if (serverIssuedAt < validFrom || serverIssuedAt > validUntil) throw Fail("PosCertificateExpired");
             using var key = ECDsa.Create();
@@ -1221,7 +1222,7 @@ public class PosService
                 CouponId = (long)issued.CouponId, DailyNumber = issued.DailyNumber, ReferenceCouponId = originalDoc?.CouponId,
                 VerificationNo = issued.VerificationNo, IssuedAt = serverIssuedAt, PosCouponDetails = issued.Details, Signature = issued.Signature,
                 QrCode = issued.QrCode, AtkStatus = AtkStatus.Pending,
-                SendBy = serverIssuedAt + OfflineDeadline,
+                SendBy = serverIssuedAt + OfflineDeadline, NextRetryAt = DateTime.UtcNow + SendGrace,
             };
             // ATK send happens AFTER the DB commit — see the controller (T02: Doc 4, Art. 25 §5.1).
             return serverDoc;
@@ -1237,7 +1238,7 @@ public class PosService
         {
             throw Fail("PosFiscalCouponIdOutOfRange");
         }
-        var (publicKey, notBefore, notAfter, _) = FiscalPki.ReadCertificate(register.CertificatePem);
+        var (publicKey, notBefore, notAfter, _) = ReadRegisterCertificate(register.CertificatePem);
         using (publicKey)
         {
             if (issuedAt < notBefore || issuedAt > notAfter) throw Fail("PosCertificateExpired");
@@ -1266,7 +1267,7 @@ public class PosService
             CouponId = fiscal.CouponId, DailyNumber = fiscal.DailyNumber, ReferenceCouponId = originalDoc?.CouponId,
             VerificationNo = fiscal.VerificationNo, IssuedAt = issuedAt,
             PosCouponDetails = fiscal.Details, Signature = fiscal.Signature, QrCode = fiscal.QrCode,
-            AtkStatus = AtkStatus.Pending, SendBy = issuedAt + OfflineDeadline,
+            AtkStatus = AtkStatus.Pending, SendBy = issuedAt + OfflineDeadline, NextRetryAt = DateTime.UtcNow + SendGrace,
         };
 
         if (issuedAt < ServerNow - SaleTimeMaxAge)
@@ -1286,6 +1287,46 @@ public class PosService
     // T01: /citizen/coupon is NOT called — it's for ATK's citizen mobile app only (pos-csharp readme).
     // T03: rejected coupons are retried with exponential backoff (Doc 4 Art. 26 §5).
     // T11: every attempt is logged to fiscal_transmission_logs (Doc 4 Art. 26 §6).
+    private (ECDsa PublicKey, DateTime NotBefore, DateTime NotAfter, string Thumbprint) ReadRegisterCertificate(string certificatePem)
+    {
+        try
+        {
+            return FiscalPki.ReadCertificate(certificatePem);
+        }
+        catch (CryptographicException)
+        {
+            throw Fail("PosCertificateInvalid");
+        }
+    }
+
+    public async Task<bool> TryBeginSendAsync(Guid fiscalDocumentId)
+    {
+        if (!_db.Database.SupportsRowLocking()) return true;
+        await _db.Database.OpenConnectionAsync();
+        var claimed = await _db.Database
+            .SqlQuery<bool>($"SELECT pg_try_advisory_lock(hashtextextended({SendLockKey(fiscalDocumentId)}, 0)) AS \"Value\"")
+            .SingleAsync();
+        if (!claimed) await _db.Database.CloseConnectionAsync();
+        return claimed;
+    }
+
+    public async Task EndSendAsync(Guid fiscalDocumentId)
+    {
+        if (!_db.Database.SupportsRowLocking()) return;
+        try
+        {
+            await _db.Database
+                .SqlQuery<bool>($"SELECT pg_advisory_unlock(hashtextextended({SendLockKey(fiscalDocumentId)}, 0)) AS \"Value\"")
+                .SingleAsync();
+        }
+        finally
+        {
+            await _db.Database.CloseConnectionAsync();
+        }
+    }
+
+    private static string SendLockKey(Guid fiscalDocumentId) => "fiscal-send:" + fiscalDocumentId;
+
     public async Task TrySendToAtkAsync(FiscalDocument doc)
     {
         if (doc.AtkStatus is not (AtkStatus.Pending or AtkStatus.Rejected)) return;
