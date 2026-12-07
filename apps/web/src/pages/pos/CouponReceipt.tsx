@@ -116,6 +116,12 @@ const CouponReceiptInner = forwardRef<HTMLDivElement, {
       ))}
       <hr className="my-1 border-dashed border-black" />
       {order.totalDiscount > 0 && (
+        <div className="flex justify-between" data-testid="coupon-subtotal">
+          <span>{t("till.receipt.subtotal")}</span>
+          <span>{money(order.total + order.totalDiscount)}</span>
+        </div>
+      )}
+      {order.totalDiscount > 0 && (
         <div className="flex justify-between">
           <span>{t("coupon.discount")}</span>
           <span>−{money(order.totalDiscount)}</span>
@@ -127,7 +133,7 @@ const CouponReceiptInner = forwardRef<HTMLDivElement, {
       </div>
       {(order.taxes?.length ?? 0) > 0 && (
         <div className="flex justify-between" data-testid="coupon-total-net">
-          <span>{t("coupon.totalNet")}</span>
+          <span>{t("till.receipt.totalNoTax")}</span>
           <span>{money(order.netTotal || (order.taxes ?? []).reduce((s, tx) => s + tx.net, 0))}</span>
         </div>
       )}
