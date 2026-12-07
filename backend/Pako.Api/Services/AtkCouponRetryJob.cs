@@ -19,14 +19,18 @@ public static class AtkCouponRetryJob
 
         var now = DateTime.UtcNow;
 
-        // Pick pending coupons (immediate retry) and rejected coupons whose backoff has elapsed.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var maxAttempts = FiscalDocument.MaxRetryAttempts;
         var retryable = await db.FiscalDocuments
-            .Where(d =>
-                (d.AtkStatus == AtkStatus.Pending && (d.NextRetryAt == null || d.NextRetryAt <= now))
-                || (d.AtkStatus == AtkStatus.Rejected && d.NextRetryAt != null && d.NextRetryAt <= now
-                    && d.Attempts < FiscalDocument.MaxRetryAttempts))
-            .OrderBy(d => d.IssuedAt)
-            .Take(BatchSize)
+            .FromSqlInterpolated($"""
+                SELECT * FROM fiscal_documents
+                WHERE ("AtkStatus" = 'Pending' AND ("NextRetryAt" IS NULL OR "NextRetryAt" <= {now}))
+                   OR ("AtkStatus" = 'Rejected' AND "NextRetryAt" IS NOT NULL AND "NextRetryAt" <= {now} AND "Attempts" < {maxAttempts})
+                ORDER BY "IssuedAt"
+                LIMIT {BatchSize}
+                FOR UPDATE SKIP LOCKED
+                """)
             .ToListAsync(cancellationToken);
 
         if (retryable.Count == 0) return;
@@ -44,6 +48,7 @@ public static class AtkCouponRetryJob
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         var overdue = retryable.Count(d => d.AtkStatus == AtkStatus.Pending && d.SendBy.HasValue && d.SendBy.Value <= now);
         if (overdue > 0)

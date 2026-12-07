@@ -3,6 +3,7 @@ using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Pako.Api.Contracts;
 using Pako.Api.Controllers;
@@ -357,6 +358,64 @@ public partial class PosTests
             var doc = await c.Db.FiscalDocuments.AsNoTracking().SingleAsync();
             Assert.Equal((AtkStatus.Rejected, 1000), (doc.AtkStatus, doc.AtkError!.Length));
         }
+    }
+
+    private sealed class SlowAcceptingAtk : HttpMessageHandler
+    {
+        private int _calls;
+        public int Calls => _calls;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var n = Interlocked.Increment(ref _calls);
+            await Task.Delay(300, cancellationToken);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"message\":\"ok\",\"transaction_id\":" + (1000 + n) + "}", System.Text.Encoding.UTF8, "application/json"),
+            };
+        }
+    }
+
+    private IServiceProvider RetryScope(Pako.Infrastructure.PakoDbContext db, HttpMessageHandler handler)
+    {
+        var pos = new PosService(db, new StockService(db, new NullStringLocalizer<Pako.Api.ErrorMessages>()), new NullStringLocalizer<Pako.Api.ErrorMessages>(),
+            new AtkFiscalClient(new HttpClient(handler) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<PosService>.Instance, new AtkOptions { ApplicationId = 77 }, Keys, new FixedClock(TillNow));
+        return new Microsoft.Extensions.DependencyInjection.ServiceCollection()
+            .AddSingleton(db)
+            .AddSingleton(pos)
+            .AddSingleton<Microsoft.Extensions.Logging.ILogger<PosService>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<PosService>.Instance)
+            .BuildServiceProvider();
+    }
+
+    [Fact]
+    public async Task RetryJob_TwoOverlappingRuns_SendEachPendingCouponOnce_Neni44()
+    {
+        var c = await SeedAsync();
+        var (_, register) = await SetupAsync(c, FiscalMode.Sef);
+        var session = await OpenAsync(c, register.Id);
+        var (key, certificate) = TillCertificate(811234567);
+        using (key)
+        {
+            Assert.IsType<OkObjectResult>(await Upload(c, register.Id, certificate));
+            for (var n = 1; n <= 3; n++)
+            {
+                var r = Assert.IsAssignableFrom<ObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) },
+                    fiscal: SignedCoupon(key, PosService.CouponIdFor(1, 1, n), 1m, 236m))));
+                Assert.True(r.Value is PosOrderResponse, r.StatusCode + " " + r.Value);
+            }
+        }
+        await c.Db.Database.ExecuteSqlRawAsync("UPDATE fiscal_documents SET \"NextRetryAt\" = NULL");
+        Assert.Equal(3, await c.Db.FiscalDocuments.CountAsync(d => d.AtkStatus == AtkStatus.Pending));
+
+        var handler = new SlowAcceptingAtk();
+        await using var other = PostgresTestDatabase.CreateAdditionalContext(c.Db);
+        await Task.WhenAll(
+            AtkCouponRetryJob.RunAsync(RetryScope(c.Db, handler), CancellationToken.None),
+            AtkCouponRetryJob.RunAsync(RetryScope(other, handler), CancellationToken.None));
+
+        Assert.Equal(3, handler.Calls);
+        Assert.Equal(3, await c.Db.FiscalDocuments.AsNoTracking().CountAsync(d => d.AtkStatus == AtkStatus.Accepted));
     }
 
     private sealed class LongErrorAtk : HttpMessageHandler
