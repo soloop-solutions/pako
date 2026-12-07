@@ -302,7 +302,6 @@ function OrderDialog({ orderId, onClose }: { orderId: string; onClose: () => voi
       ) : (
         <p className="text-muted-foreground">{t("common.loading")}</p>
       )}
-      {o?.fiscal?.overdue && <Badge variant="warning" className="mt-2">{t("till.fiscal.overdue")}</Badge>}
       {o?.fiscal?.atkError && <p className="mt-2 text-sm text-destructive">{o.fiscal.atkError}</p>}
       <AtkRetryButton orderId={orderId} atkStatus={o?.fiscal?.atkStatus} />
       <div className="mt-3 flex justify-end gap-2">
