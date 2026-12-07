@@ -77,6 +77,26 @@ public partial class PosTests
     }
 
     [Fact]
+    public async Task ServerSignedCoupon_WithAnExpiredCertificate_IsRefusedBeforeSigning_Neni26_5()
+    {
+        var c = await SeedAsync();
+        var (_, register) = await SetupAsync(c, FiscalMode.Sef);
+        var session = await OpenAsync(c, register.Id);
+        using var key = FiscalPki.GenerateKey();
+        var request = new CertificateRequest("C=RKS, O=811234567, OU=1, L=1, CN=X", key, HashAlgorithmName.SHA256);
+        using var expired = request.CreateSelfSigned(TillNow.AddYears(-2), TillNow.AddDays(-1));
+        var entity = await c.Db.PosRegisters.SingleAsync();
+        entity.CertificatePem = expired.ExportCertificatePem();
+        entity.EncryptedPrivateKeyPem = Keys.Protect(key.ExportECPrivateKeyPem(), entity.Id);
+        await c.Db.SaveChangesAsync();
+
+        var refused = Assert.IsAssignableFrom<ObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) }))!);
+        Assert.Equal(400, refused.StatusCode);
+        Assert.Equal(Msg("PosCertificateExpired"), refused.Value);
+        Assert.Empty(await c.Db.FiscalDocuments.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
     public async Task TillCannotSelfAttestAtkAcceptance_Neni25_5()
     {
         var c = await SeedAsync();

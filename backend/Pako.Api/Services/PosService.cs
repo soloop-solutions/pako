@@ -1194,6 +1194,9 @@ public class PosService
         {
             if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) throw Fail("PosFiscalRequired");
             var serverIssuedAt = ServerNow;
+            var (certificateKey, validFrom, validUntil, _) = FiscalPki.ReadCertificate(register.CertificatePem);
+            certificateKey.Dispose();
+            if (serverIssuedAt < validFrom || serverIssuedAt > validUntil) throw Fail("PosCertificateExpired");
             var couponId = await NextCouponIdAsync(company.Id, store.FiscalBranchNumber, register.FiscalPosNumber);
             var request = CouponRequest(order, register, store, businessId, (ulong)couponId, RandomVerificationNo(), serverIssuedAt,
                 originalDoc?.CouponId, type, methods, null, _atkApplicationId, itemCategories);
