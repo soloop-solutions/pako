@@ -13,7 +13,7 @@ public sealed class EfFiscalNumbering(PakoDbContext db) : IFiscalNumbering
             throw new InvalidOperationException("Coupon numbering must run inside the caller's transaction.");
         }
 
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({registerId.ToString()}, 0))", ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({$"{companyId}:{branch}:{pos}"}, 0))", ct);
 
         var first = PosService.CouponIdFor(branch, pos, 1);
         var last = PosService.CouponIdFor(branch, pos, 9_999_999_999L);

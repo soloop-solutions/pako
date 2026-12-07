@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Pako.Api.Contracts;
 using Pako.Api.Services;
 using Pako.Api.Services.Fiscal;
 using Pako.Domain.Pos;
@@ -60,6 +62,35 @@ public partial class PosTests
         var first = (ulong)PosService.CouponIdFor(till.Branch, till.Pos, 1);
         Assert.Equal(Enumerable.Range(0, 40).Select(i => first + (ulong)i), results.Select(r => r.CouponId).OrderBy(id => id));
         Assert.Equal(Enumerable.Range(1, 40), results.Select(r => r.DailyNumber).OrderBy(n => n));
+    }
+
+    [Fact]
+    public async Task ReserveNext_TwoRegistersSharingABranchAndPos_NeverShareACouponId_Neni26_8()
+    {
+        var (c, till) = await TillAsync();
+        var store = await c.Db.PosStores.AsNoTracking().SingleAsync(s => s.Id == till.StoreId);
+        var cash = c.Account("100100");
+        var old = (RegisterResponse)Assert.IsAssignableFrom<ObjectResult>((await Pos(c).CreateRegister(c.Id,
+            new SaveRegisterRequest(store.Id, "K2", "Arka 2", RegisterProfile.Retail, FiscalMode.Training, 2, cash))).Result).Value!;
+        Assert.IsType<OkObjectResult>((await Pos(c).UpdateRegister(c.Id, old.Id,
+            new SaveRegisterRequest(store.Id, "K2", "Arka 2", RegisterProfile.Retail, FiscalMode.Training, 3, cash))).Result);
+        var replacement = (RegisterResponse)Assert.IsAssignableFrom<ObjectResult>((await Pos(c).CreateRegister(c.Id,
+            new SaveRegisterRequest(store.Id, "K3", "Arka 3", RegisterProfile.Retail, FiscalMode.Training, 2, cash))).Result).Value!;
+        var range = till with { Pos = 2 };
+        var time = new DateTimeOffset(2026, 10, 31, 10, 0, 0, TimeSpan.Zero);
+
+        async Task<(ulong CouponId, int DailyNumber)> Worker(Guid registerId)
+        {
+            await using var db = PostgresTestDatabase.CreateAdditionalContext(c.Db);
+            await Task.Yield();
+            return await IssueAsync(db, range with { RegisterId = registerId }, time);
+        }
+
+        var rounds = Enumerable.Range(0, 20).Select(async _ => await Task.WhenAll(Worker(old.Id), Worker(replacement.Id)));
+        var ids = (await Task.WhenAll(rounds)).SelectMany(pair => pair).Select(r => r.CouponId).ToList();
+
+        var first = (ulong)PosService.CouponIdFor(range.Branch, range.Pos, 1);
+        Assert.Equal(Enumerable.Range(0, 40).Select(i => first + (ulong)i), ids.OrderBy(id => id));
     }
 
     [Fact]
