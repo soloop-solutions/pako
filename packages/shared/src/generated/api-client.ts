@@ -19933,6 +19933,216 @@ export class PakoApiClient {
     }
 
     /**
+     * @param from (optional) 
+     * @param to (optional) 
+     * @param registerId (optional) 
+     * @return OK
+     */
+    exportFiscalTransmissionLog(companyId: string, from: string | undefined, to: string | undefined, registerId: string | undefined): Promise<FileResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/fiscal/transmission-log/export?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (from === null)
+            throw new globalThis.Error("The parameter 'from' cannot be null.");
+        else if (from !== undefined)
+            url_ += "from=" + encodeURIComponent("" + from) + "&";
+        if (to === null)
+            throw new globalThis.Error("The parameter 'to' cannot be null.");
+        else if (to !== undefined)
+            url_ += "to=" + encodeURIComponent("" + to) + "&";
+        if (registerId === null)
+            throw new globalThis.Error("The parameter 'registerId' cannot be null.");
+        else if (registerId !== undefined)
+            url_ += "registerId=" + encodeURIComponent("" + registerId) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processExportFiscalTransmissionLog(_response);
+        });
+    }
+
+    protected processExportFiscalTransmissionLog(response: Response): Promise<FileResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200 || status === 206) {
+            const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
+            let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
+            let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
+            if (fileName) {
+                fileName = decodeURIComponent(fileName);
+            } else {
+                fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
+                fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
+            }
+            return response.blob().then(blob => { return { fileName: fileName, data: blob, status: status, headers: _headers }; });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<FileResponse>(null as any);
+    }
+
+    /**
+     * @param from (optional) 
+     * @param to (optional) 
+     * @param registerId (optional) 
+     * @return OK
+     */
+    exportFiscalTransmissionLogCsv(companyId: string, from: string | undefined, to: string | undefined, registerId: string | undefined): Promise<void> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/fiscal/transmission-log/csv?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (from === null)
+            throw new globalThis.Error("The parameter 'from' cannot be null.");
+        else if (from !== undefined)
+            url_ += "from=" + encodeURIComponent("" + from) + "&";
+        if (to === null)
+            throw new globalThis.Error("The parameter 'to' cannot be null.");
+        else if (to !== undefined)
+            url_ += "to=" + encodeURIComponent("" + to) + "&";
+        if (registerId === null)
+            throw new globalThis.Error("The parameter 'registerId' cannot be null.");
+        else if (registerId !== undefined)
+            url_ += "registerId=" + encodeURIComponent("" + registerId) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processExportFiscalTransmissionLogCsv(_response);
+        });
+    }
+
+    protected processExportFiscalTransmissionLogCsv(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * @param registerId (optional) 
+     * @return OK
+     */
+    exportUnsentCouponsCsv(companyId: string, registerId: string | undefined): Promise<void> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/fiscal/unsent/csv?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (registerId === null)
+            throw new globalThis.Error("The parameter 'registerId' cannot be null.");
+        else if (registerId !== undefined)
+            url_ += "registerId=" + encodeURIComponent("" + registerId) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processExportUnsentCouponsCsv(_response);
+        });
+    }
+
+    protected processExportUnsentCouponsCsv(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * @param from (optional) 
+     * @param to (optional) 
+     * @param storeId (optional) 
+     * @param registerId (optional) 
+     * @return OK
+     */
+    getFiscalReport(companyId: string, from: string | undefined, to: string | undefined, storeId: string | undefined, registerId: string | undefined): Promise<FiscalReportResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/fiscal/report?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (from === null)
+            throw new globalThis.Error("The parameter 'from' cannot be null.");
+        else if (from !== undefined)
+            url_ += "from=" + encodeURIComponent("" + from) + "&";
+        if (to === null)
+            throw new globalThis.Error("The parameter 'to' cannot be null.");
+        else if (to !== undefined)
+            url_ += "to=" + encodeURIComponent("" + to) + "&";
+        if (storeId === null)
+            throw new globalThis.Error("The parameter 'storeId' cannot be null.");
+        else if (storeId !== undefined)
+            url_ += "storeId=" + encodeURIComponent("" + storeId) + "&";
+        if (registerId === null)
+            throw new globalThis.Error("The parameter 'registerId' cannot be null.");
+        else if (registerId !== undefined)
+            url_ += "registerId=" + encodeURIComponent("" + registerId) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetFiscalReport(_response);
+        });
+    }
+
+    protected processGetFiscalReport(response: Response): Promise<FiscalReportResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as FiscalReportResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<FiscalReportResponse>(null as any);
+    }
+
+    /**
      * @return OK
      */
     getPosBootstrap(companyId: string, registerId: string): Promise<PosBootstrapResponse> {
@@ -35498,6 +35708,37 @@ export interface FiscalDocumentResponse {
     atkTransactionNo: number | undefined;
     atkError: string | undefined;
     sendBy: string | undefined;
+    overdue?: boolean;
+
+    [key: string]: any;
+}
+
+export interface FiscalReportPaymentRow {
+    paymentType: string;
+    amount: number;
+    count: number;
+
+    [key: string]: any;
+}
+
+export interface FiscalReportResponse {
+    from: string;
+    to: string;
+    totalCoupons: number;
+    sales: number;
+    returns: number;
+    cancellations: number;
+    grossTotal: number;
+    totalTax: number;
+    totalNoTax: number;
+    totalDiscount: number;
+    taxes: ReportTaxRow[];
+    payments: FiscalReportPaymentRow[];
+    accepted: number;
+    pending: number;
+    rejected: number;
+    firstCouponId: number | undefined;
+    lastCouponId: number | undefined;
 
     [key: string]: any;
 }
@@ -37756,7 +37997,8 @@ export interface PosBootstrapResponse {
     companyName: string;
     fiscalNumber: string | undefined;
     vatNumber: string | undefined;
-    nui: string | undefined;
+    nui?: string | undefined;
+    companyPhone?: string | undefined;
 
     [key: string]: any;
 }
@@ -40660,9 +40902,6 @@ export interface StoreResponse {
     tipsAccountId?: string | undefined;
     touristTaxItemId?: string | undefined;
     bookingToken?: string | undefined;
-    unitRegistryNumber?: string | undefined;
-    phone?: string | undefined;
-    logoUrl?: string | undefined;
 
     [key: string]: any;
 }

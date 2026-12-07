@@ -338,6 +338,37 @@ public partial class PosTests
     }
 
     [Fact]
+    public async Task FiscalResponse_PendingPastSendBy_IsOverdue_Neni44_5()
+    {
+        var c = await SeedAsync();
+        var (_, register) = await SetupAsync(c, FiscalMode.Sef);
+        var session = await OpenAsync(c, register.Id);
+        var (key, certificate) = TillCertificate(811234567);
+        using (key)
+        {
+            Assert.IsType<OkObjectResult>(await Upload(c, register.Id, certificate));
+            Assert.IsAssignableFrom<ObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) },
+                fiscal: SignedCoupon(key, PosService.CouponIdFor(1, 1, 1), 1m, 236m))));
+            var order = await c.Db.PosOrders.AsNoTracking().Include(o => o.Lines).Include(o => o.Payments).SingleAsync();
+            var doc = await c.Db.FiscalDocuments.AsNoTracking().SingleAsync();
+            var pos = new PosService(c.Db, new StockService(c.Db, new NullStringLocalizer<Pako.Api.ErrorMessages>()), new NullStringLocalizer<Pako.Api.ErrorMessages>(),
+                new AtkFiscalClient(new HttpClient { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<PosService>.Instance, new AtkOptions { ApplicationId = 77 }, Keys, new FixedClock(TillNow));
+
+            doc.AtkStatus = AtkStatus.Pending;
+            doc.SendBy = TillNow.AddHours(-1);
+            Assert.True((await pos.ToResponseAsync(order, doc)).Fiscal!.Overdue);
+
+            doc.SendBy = TillNow.AddHours(1);
+            Assert.False((await pos.ToResponseAsync(order, doc)).Fiscal!.Overdue);
+
+            doc.AtkStatus = AtkStatus.Accepted;
+            doc.SendBy = TillNow.AddHours(-1);
+            Assert.False((await pos.ToResponseAsync(order, doc)).Fiscal!.Overdue);
+        }
+    }
+
+    [Fact]
     public async Task AtkError_IsTruncatedToTheColumnMax()
     {
         var c = await SeedAsync();

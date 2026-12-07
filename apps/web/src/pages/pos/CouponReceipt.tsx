@@ -4,6 +4,7 @@ import type { PosOrderResponse, RegisterResponse, StoreResponse, TicketResponse 
 import QRCode from "qrcode";
 import { IntlProvider, useIntl } from "react-intl";
 
+import { Badge } from "@/components/ui/badge";
 import { messages } from "@/i18n/messages";
 import { AtkStatus, FiscalDocumentType, PosOrderKind, giftCardKindKey } from "@/lib/pos-enums";
 import { formatDate, formatNumber, formatRate, formatTime } from "@/lib/format";
@@ -230,6 +231,11 @@ const CouponReceiptInner = forwardRef<HTMLDivElement, {
           {qr && <img src={qr} alt="QR" className="mx-auto my-1 size-[42mm]" />}
           {!training && <p className="text-center">{t("coupon.verify")}</p>}
           {fiscal.atkStatus === AtkStatus.Pending && <p className="text-center font-bold">{t("coupon.offline")}</p>}
+          {fiscal.overdue && (
+            <div className="flex justify-center print:hidden">
+              <Badge variant="warning" data-testid="coupon-overdue">{t("till.fiscal.overdue")}</Badge>
+            </div>
+          )}
           <div className="mt-1 flex flex-col items-center justify-center">
             <img src="/rks-fiscal-logo.png" alt="RKS MF" className="h-[12mm] w-auto" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
             <span className="text-xs font-bold">RKS – MF</span>

@@ -141,7 +141,8 @@ public record PosOrderLineResponse(Guid Id, int LineNo, Guid? ItemId, string Des
     string? ProgramName = null, string? SerialNumber = null, string? PackageNumber = null, string? MembershipNumber = null);
 public record PosPaymentResponse(Guid PaymentMethodId, string Name, decimal Amount, decimal? Tendered, decimal Tip = 0m);
 public record FiscalDocumentResponse(FiscalDocumentType Type, long CouponId, int DailyNumber, long? ReferenceCouponId, string VerificationNo,
-    DateTime IssuedAt, string QrCode, AtkStatus AtkStatus, ulong? AtkTransactionNo, string? AtkError, DateTime? SendBy);
+    DateTime IssuedAt, string QrCode, AtkStatus AtkStatus, ulong? AtkTransactionNo, string? AtkError, DateTime? SendBy,
+    bool Overdue = false);
 
 public record PosOrderSummaryResponse(Guid Id, string Number, PosOrderKind Kind, PosOrderState State, DateTime OrderedAt,
     string RegisterCode, string OperatorName, decimal Total, long? CouponId, AtkStatus? AtkStatus);
