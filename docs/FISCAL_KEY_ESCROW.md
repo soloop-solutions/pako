@@ -1,0 +1,126 @@
+# Fiscal key escrow procedure
+
+Custody of `PAKO_FISCAL_KEY`, the master key that protects every register's ATK signing key.
+Code facts below were checked against `backend/Pako.Api/Services/Fiscal/FiscalKeyProtector.cs`,
+`FiscalKeyMigration.cs` and `backend/Pako.Api/Program.cs`. Items in `[ERION TO FILL: ...]` are
+decisions only Erion makes.
+
+## 1. What the key protects
+
+- One ECDSA P-256 private key per POS register, generated server-side at onboarding. Each register's
+  coupons are signed with it.
+- Stored in `PosRegister.EncryptedPrivateKeyPem` as `fk1.<keyId>.<nonce>.<ciphertext>.<tag>`
+  (base64 parts): AES-256-GCM, 12-byte nonce, 16-byte tag, AAD `pako-fiscal-key:<registerId>`.
+  A blob copied to another register's row does not decrypt.
+- Read only through `IFiscalKeyProtector` (`Protect`/`Unprotect`). Never select, return or log that
+  column.
+- `PAKO_FISCAL_KEY` is the AES key that wraps all of them. It is not stored in the database.
+
+## 2. Where the key lives, format, generation
+
+- Environment variable (any .NET configuration source) on the API host: `PAKO_FISCAL_KEY`.
+- Format: base64 of exactly 32 bytes. Anything else fails startup ("must be a base64-encoded 32-byte key").
+- Generate (from the ATK audit, section 18): `openssl rand -base64 32`. Never reuse a key across
+  environments. Never commit it, paste it in tickets or logs.
+- Plain `PAKO_FISCAL_KEY` has key id `v1`. Named keys `PAKO_FISCAL_KEY_<ID>` (id 1-16 letters or
+  digits, lowercased) have id `<id>`. The id is written into each blob.
+- Hosted Production refuses to start without a key (`Program.cs`, `strictFiscalConfig`).
+- Development and Testing fall back to a built-in `dev` key derived from a constant in source. It is
+  public. Blobs written under it are worthless as protection and must never reach production data.
+- Desktop edition is exempt: without a key it boots, warns, and refuses fiscal onboarding and
+  server-side signing. Desktop key custody is undecided (ATK audit section 18).
+
+## 3. Rotation
+
+What the code does:
+
+- Configure the new key as `PAKO_FISCAL_KEY_V2` (suggested name), keep the old one configured, set
+  `PAKO_FISCAL_KEY_ACTIVE=v2`. With several keys and no `_ACTIVE` the API refuses to start. An
+  `_ACTIVE` that names an unconfigured key also refuses to start.
+- New and re-onboarded registers are encrypted under the active key. Existing blobs stay readable
+  as long as the key named in their blob is still configured.
+- Startup `FiscalKeyMigration` only encrypts legacy plaintext rows (those not starting with `fk1.`).
+  It does not touch rows already `fk1.`. **There is no automatic re-encryption on rotation, and no
+  command or endpoint for it in the repo.** The ATK audit lists this as open.
+
+Consequence: rotating the active key does not retire the old key. Removing the old key from
+configuration makes every register still encrypted under it unreadable (`FiscalKeyUnreadableException`),
+the same as a loss (section 4). Until a re-encryption tool exists, keep every key that any row
+still references.
+
+Manual re-encryption (gap, not implemented): would need a one-off job that, per register, runs
+`Unprotect` then `Protect` under the active key, round-trip checks like `FiscalKeyMigration` does,
+in one transaction. Build and test on a staging copy first. Do not hand-edit the column.
+
+Rotation steps (suggestion, with the limitation above):
+1. Generate the new key (section 2) and store its escrow copy before deploying.
+2. Deploy with old key plus new key plus `PAKO_FISCAL_KEY_ACTIVE=<new id>`.
+3. Verify startup is clean and a register can still sign a test coupon (training mode or staging).
+4. Keep the old key configured and escrowed until a re-encryption job exists and has been verified.
+
+## 4. Loss scenario
+
+If every copy of a key is lost:
+
+- Every register whose blob names that key id cannot be decrypted. No server-side signing, no
+  certificate upload checks against the held key.
+- Each affected register must be re-onboarded with ATK (new key, new CSR, new certificate). Re-onboarding
+  is refused while the register has Pending coupons (ATK audit, 31.5), so those must be resolved first.
+- Coupons already signed and stored as Pending do not need the key: their signature is in
+  `fiscal_documents`, which is write-once, and sending them to ATK still works.
+- There is no recovery from the database alone. AES-256-GCM cannot be brute-forced.
+- Not verified: whether ATK permits or charges for re-onboarding many registers, and how long it takes.
+
+## 5. Escrow and custody
+
+Not verifiable from code, to be completed by Erion:
+
+| Item | Value |
+| --- | --- |
+| Custodians holding an escrow copy | [ERION TO FILL: custodian names] |
+| Storage location of escrow copy | [ERION TO FILL: storage location of escrow copy] |
+| Date of last restore drill | [ERION TO FILL: date of last restore drill] |
+
+Principles (suggestions): at least two custodians, each copy stored apart from the database backups
+(a backup that sits beside its own key protects nothing), every key id still referenced by any row
+escrowed, access logged, the escrow list reviewed when a custodian changes.
+
+Not verified by me: where the production API is hosted, how `PAKO_FISCAL_KEY` is injected there,
+whether database backups exist and where, and who holds the key today.
+
+## 6. Restore drill checklist
+
+Run against a staging database copy and a staging API, never production. Record the date in section 5.
+
+1. Take a recent database backup and restore it to a scratch database (not the production host).
+2. Retrieve the escrow copy from the custody location in section 5. Note who did it and how long it took.
+3. Confirm its length: it must decode to 32 bytes (suggested: `printf '%s' "$KEY" | base64 -d | wc -c` prints 32).
+4. Start a staging API against the restored database with only that key as `PAKO_FISCAL_KEY`
+   (and `PAKO_FISCAL_KEY_<ID>` + `PAKO_FISCAL_KEY_ACTIVE` for every key id present in the data).
+   Startup must succeed and the log must not report a key error.
+5. Check which key ids the rows use: `SELECT split_part("EncryptedPrivateKeyPem", '.', 2), count(*)
+   FROM pos_registers GROUP BY 1;` (suggestion: verify the real table and column names first). Every
+   id must be configured.
+6. Sign a coupon on a staging register in training mode. It must succeed without
+   `PosFiscalKeyUnavailable` or `FiscalKeyUnreadableException`.
+7. Negative test: start with a wrong 32-byte key. Signing must fail and no data may change.
+8. Destroy the scratch database and any copies of the key on the test machine. Record the drill date.
+
+## 7. Open questions for ATK
+
+Regulatory context: `docs/ATK_SEF_ARCHITECTURE_OPTIONS.md` (requirements R1 to R6, questions Q1 to
+Q6; not present on branch `feat/sef-separation` when this was written, so the section numbers were
+not re-checked) and `docs/ATK_CERTIFICATION_AUDIT.md` section 18.
+
+This document does not claim compliance. In particular:
+
+- Whether a master key held on a server meets Neni 34.2 ("high security level") is **unconfirmed**.
+  The reading is ours, ATK has not answered.
+- Whether ATK expects the master key in a KMS or HSM. Today it is an environment variable. The audit
+  lists HSM/KMS custody as not done.
+- Whether the server holding every register's key conflicts with Neni 31.5 "private key per instance"
+  (audit section 18 marks this open).
+- Whether the absence of automatic re-encryption on rotation is acceptable to ATK.
+- Whether re-onboarding all registers after a key loss is permitted without penalty.
+
+Put these in the question set to ATK (plan task: draft the questions, spec section 9).
