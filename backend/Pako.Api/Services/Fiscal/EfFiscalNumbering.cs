@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Pako.Fiscal.Xk;
 using Pako.Fiscal.Xk.Issuing;
 using Pako.Infrastructure;
 
@@ -19,6 +20,10 @@ public sealed class EfFiscalNumbering(PakoDbContext db) : IFiscalNumbering
         var last = PosService.CouponIdFor(branch, pos, 9_999_999_999L);
         var max = await db.FiscalDocuments.Where(d => d.CompanyId == companyId && d.CouponId >= first && d.CouponId <= last)
             .MaxAsync(d => (long?)d.CouponId, ct);
+        if (max == last)
+        {
+            throw new FiscalCouponIdRangeExhaustedException();
+        }
         var couponId = (max ?? first - 1) + 1;
 
         var local = PosService.LocalTime(time.UtcDateTime).Date;
@@ -29,3 +34,5 @@ public sealed class EfFiscalNumbering(PakoDbContext db) : IFiscalNumbering
         return ((ulong)couponId, daily);
     }
 }
+
+public sealed class FiscalCouponIdRangeExhaustedException() : FiscalCouponException("The coupon number range of this register is exhausted.");

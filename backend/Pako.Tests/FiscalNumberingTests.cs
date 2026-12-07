@@ -119,6 +119,31 @@ public partial class PosTests
     }
 
     [Fact]
+    public async Task ReserveNext_PastTheLastSequence_IsRefused_Neni26_8()
+    {
+        var (c, till) = await TillAsync();
+        var time = new DateTimeOffset(2026, 10, 31, 10, 0, 0, TimeSpan.Zero);
+        var order = new PosOrder
+        {
+            Id = Guid.NewGuid(), CompanyId = till.CompanyId, ClientUuid = Guid.NewGuid(), SessionId = till.SessionId, RegisterId = till.RegisterId,
+            StoreId = till.StoreId, Number = "K1-LAST", OrderedAt = time.UtcDateTime, OperatorName = "Arta",
+        };
+        c.Db.PosOrders.Add(order);
+        c.Db.FiscalDocuments.Add(new FiscalDocument
+        {
+            Id = Guid.NewGuid(), CompanyId = till.CompanyId, RegisterId = till.RegisterId, OrderId = order.Id, Type = FiscalDocumentType.Training,
+            CouponId = PosService.CouponIdFor(till.Branch, till.Pos, 9_999_999_999L), DailyNumber = 1, VerificationNo = "0123456789ABCDEF",
+            IssuedAt = time.UtcDateTime, PosCouponDetails = "x", Signature = "x", QrCode = "x", AtkStatus = AtkStatus.NotSent,
+        });
+        await c.Db.SaveChangesAsync();
+        c.Db.ChangeTracker.Clear();
+
+        await using var tx = await c.Db.Database.BeginTransactionAsync();
+        await Assert.ThrowsAsync<FiscalCouponIdRangeExhaustedException>(() => new EfFiscalNumbering(c.Db)
+            .ReserveNextAsync(till.CompanyId, till.RegisterId, till.Branch, till.Pos, time, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task ReserveNext_WithoutATransaction_Throws()
     {
         var (c, till) = await TillAsync();

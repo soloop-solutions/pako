@@ -1296,6 +1296,7 @@ If it wasn't you, ignore this email — your password stays the same.</value></d
   <data name="PosCertificateExpired" xml:space="preserve"><value>The till's ATK certificate isn't valid on the coupon's date. Renew the certificate with ATK and save it on the register.</value></data>
   <data name="PosFiscalIdentityLocked" xml:space="preserve"><value>Coupons were already issued with this branch or POS number, so it can't change. Create a new register (or store) instead.</value></data>
   <data name="PosCouponIdTaken" xml:space="preserve"><value>This coupon number was already used. The till must take the next number and send the coupon again.</value></data>
+  <data name="PosCouponIdRangeExhausted" xml:space="preserve"><value>The coupon number range of this register is exhausted.</value></data>
   <data name="PurchaseOrderOverReceived" xml:space="preserve"><value>"{0}": only {1} is still to arrive on this order (a bill or another receipt already brought the rest in). Receive extra goods on a receipt without the order.</value></data>
   <data name="StockAccountNeedsItem" xml:space="preserve"><value>Account {0} holds stock: a bill line can post to it only with a stock-tracked item. Pick the item, or another account.</value></data>
   <data name="ItemPluInvalid" xml:space="preserve"><value>A PLU is 1 to 6 digits.</value></data>

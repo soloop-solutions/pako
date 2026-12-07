@@ -1296,6 +1296,7 @@ Nëse nuk ishit ju, injorojeni këtë email — fjalëkalimi mbetet i njëjtë.<
   <data name="PosCertificateExpired" xml:space="preserve"><value>Certifikata e ATK-së e arkës nuk vlen në datën e kuponit. Rinovoni certifikatën te ATK dhe ruajeni te arka.</value></data>
   <data name="PosFiscalIdentityLocked" xml:space="preserve"><value>Me këtë numër njësie ose POS-i janë lëshuar tashmë kuponë, prandaj nuk mund të ndryshohet. Krijoni një arkë (ose dyqan) të re.</value></data>
   <data name="PosCouponIdTaken" xml:space="preserve"><value>Ky numër kuponi është përdorur tashmë. Arka duhet të marrë numrin e radhës dhe ta dërgojë kuponin përsëri.</value></data>
+  <data name="PosCouponIdRangeExhausted" xml:space="preserve"><value>Diapazoni i numrave të kuponëve të kësaj arke është shteruar.</value></data>
   <data name="PurchaseOrderOverReceived" xml:space="preserve"><value>"{0}": nga kjo porosi presin të vijnë vetëm {1} (pjesën tjetër e ka futur tashmë një faturë ose një fletëpranim tjetër). Mallin shtesë pranojeni me një fletëpranim pa porosi.</value></data>
   <data name="StockAccountNeedsItem" xml:space="preserve"><value>Llogaria {0} mban stokun: një rresht fature mund të shkojë aty vetëm me një artikull që ndiqet në stok. Zgjidhni artikullin ose një llogari tjetër.</value></data>
   <data name="ItemPluInvalid" xml:space="preserve"><value>PLU-ja ka 1 deri në 6 shifra.</value></data>

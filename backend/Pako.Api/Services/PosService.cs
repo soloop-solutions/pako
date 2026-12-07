@@ -1133,9 +1133,18 @@ public class PosService
     // branch (3 digits) · POS (3 digits) · the till's own running number (10 digits).
     public static long CouponIdFor(int branch, int pos, long sequence) => (long)branch * 10_000_000_000_000L + (long)pos * 10_000_000_000L + sequence;
 
-    private Task<IssuedCoupon> IssueAsync(Company company, PosRegister register, Store store, FiscalCouponRequest r, ECDsa key) =>
-        _issuer.IssueAsync(new IssueRequest(company.Id, register.Id, store.FiscalBranchNumber, register.FiscalPosNumber, r.Issuer, r.Type,
-            r.Time, r.OperatorId, r.Lines, r.Payments, r.ReferenceNo, r.TotalDiscount), key, CancellationToken.None);
+    private async Task<IssuedCoupon> IssueAsync(Company company, PosRegister register, Store store, FiscalCouponRequest r, ECDsa key)
+    {
+        try
+        {
+            return await _issuer.IssueAsync(new IssueRequest(company.Id, register.Id, store.FiscalBranchNumber, register.FiscalPosNumber, r.Issuer, r.Type,
+                r.Time, r.OperatorId, r.Lines, r.Payments, r.ReferenceNo, r.TotalDiscount), key, CancellationToken.None);
+        }
+        catch (FiscalCouponIdRangeExhaustedException)
+        {
+            throw Fail("PosCouponIdRangeExhausted");
+        }
+    }
 
     private async Task<FiscalDocument> FiscalizeAsync(Company company, PosRegister register, Store store, PosOrder order, PosOrder? original,
         PosFiscalRequest? fiscal, Dictionary<Guid, PaymentMethod> methods, Guid userId)
