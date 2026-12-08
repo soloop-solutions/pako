@@ -229,6 +229,26 @@ public partial class PosTests
     }
 
     [Fact]
+    public async Task OrphanReport_ListsSefCouponCollidingWithPakoCouponId()
+    {
+        var (c, register, session) = await RemoteRegisterAsync();
+        var fake = new FakeSef();
+        await AddFiscalDocumentAsync(c, register.Id, session.Id, PosService.CouponIdFor(1, 1, 1), 1, TillNow, FiscalDocumentType.Sale);
+        var at = SefNow;
+        var template = new IssueCouponRequest("x", LinkedSefRegister, CouponKind.Sale, at, "op",
+            [new IssueLine("Laptop", 1m, 236m, 236m, "E", "TT", null)], [new IssuePayment(PaymentKind.Cash, 236m)], null, 0m);
+        var collided = fake.Store(template with { IdempotencyKey = PosService.SefIdempotencyKey(register.Id, Guid.NewGuid(), "Sale") }, at);
+        Assert.Equal(PosService.CouponIdFor(1, 1, 1), collided.CouponId);
+        var sold = await PosWith(c, Remote(c, fake), new ThrowingKeys()).SubmitOrder(c.Id, OneLaptop(c, session.Id, Guid.NewGuid()));
+        Assert.Equal(201, Assert.IsAssignableFrom<ObjectResult>(sold.Result).StatusCode);
+
+        var day = new DateOnly(2026, 10, 31);
+        var orphans = Ok(await Pos(c).SefOrphans(c.Id, day, day, SefOver(c, fake)));
+
+        Assert.Equal([collided.CouponId], orphans.Select(o => o.CouponId).ToList());
+    }
+
+    [Fact]
     public async Task Sync_CancelAndReturn_KeysAgreeWithTheRemoteGateway()
     {
         var c = await SeedAsync();

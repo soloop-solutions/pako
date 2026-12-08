@@ -551,10 +551,12 @@ public class PosController : ControllerBase
         }
         var real = coupons.Where(c => c.Kind != nameof(Sef.Contracts.CouponKind.Training)).ToList();
         var ids = real.Select(c => c.CouponId).Distinct().ToList();
-        var known = (await _db.FiscalDocuments.AsNoTracking()
-            .Where(d => d.CompanyId == companyId && d.Type != FiscalDocumentType.Training && ids.Contains(d.CouponId))
-            .Select(d => d.CouponId).ToListAsync()).ToHashSet();
-        return Ok(real.Where(c => !known.Contains(c.CouponId))
+        var known = (await (from d in _db.FiscalDocuments.AsNoTracking()
+                            join o in _db.PosOrders.AsNoTracking() on d.OrderId equals o.Id
+                            where d.CompanyId == companyId && d.Type != FiscalDocumentType.Training && ids.Contains(d.CouponId)
+                            select new { d.CouponId, d.RegisterId, o.ClientUuid, d.Type }).ToListAsync())
+            .Select(d => (d.CouponId, PosService.SefIdempotencyKey(d.RegisterId, d.ClientUuid, PosService.SefKind(d.Type)))).ToHashSet();
+        return Ok(real.Where(c => !known.Contains((c.CouponId, c.IdempotencyKey)))
             .Select(c => new SefOrphanCouponResponse(c.IdempotencyKey, c.CouponId, c.IssuedAt.UtcDateTime, c.State.ToString(), c.Kind)).ToList());
     }
 
