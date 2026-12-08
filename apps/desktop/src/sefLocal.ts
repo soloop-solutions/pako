@@ -115,6 +115,7 @@ export class SefCliError extends Error {
     message: string,
     readonly code: number | null,
     readonly reason: SefCliFailure,
+    readonly stderr = '',
   ) {
     super(message)
     this.name = 'SefCliError'
@@ -133,7 +134,7 @@ function runSefCli(exe: string, args: string[], spawn: SpawnFn): Promise<void> {
       if (code === 0) return resolve()
       const detail = stderr.trim().slice(0, MAX_CLI_STDERR)
       const reason = (code !== null && SEF_CLI_FAILURES[code]) || 'failed'
-      reject(new SefCliError(`Sef.Local ${args[0]} exited with code ${code}${detail ? `: ${detail}` : ''}`, code, reason))
+      reject(new SefCliError(`Sef.Local ${args[0]} exited with code ${code}${detail ? `: ${detail}` : ''}`, code, reason, detail))
     })
   })
 }
@@ -144,4 +145,14 @@ export function snapshotSef(ctx: { exe: string; dataDir: string; to: string; spa
 
 export function markSefRestored(ctx: { exe: string; dataDir: string; spawn?: SpawnFn }): Promise<void> {
   return runSefCli(ctx.exe, ['mark-restored', '--data', ctx.dataDir], ctx.spawn ?? defaultSpawn)
+}
+
+export async function checkSefPristine(ctx: { exe: string; dataDir: string; spawn?: SpawnFn }): Promise<boolean> {
+  try {
+    await runSefCli(ctx.exe, ['is-pristine', '--data', ctx.dataDir], ctx.spawn ?? defaultSpawn)
+    return true
+  } catch (err) {
+    if (err instanceof SefCliError && err.code === 1 && !err.stderr) return false
+    throw err
+  }
 }

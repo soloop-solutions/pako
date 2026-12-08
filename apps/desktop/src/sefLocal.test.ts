@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildApiEnv } from './api'
-import { buildSefLocalEnv, markSefRestored, SefCliError, SefLocalProcess, snapshotSef } from './sefLocal'
+import { buildSefLocalEnv, checkSefPristine, markSefRestored, SefCliError, SefLocalProcess, snapshotSef } from './sefLocal'
 import { buildChildEnv } from './spawn'
 import { ChildExitError } from './types'
 import type { ChildLike } from './types'
@@ -200,6 +200,20 @@ describe('sef cli wrappers', () => {
     expect(err).toBeInstanceOf(SefCliError)
     expect(err).toMatchObject({ code, reason })
     expect((err as Error).message).toContain('Another Sef.Local instance holds sef.lock')
+  })
+
+  it('checkSefPristine: 0 is pristine, 1 with no stderr is not, anything else throws', async () => {
+    const run = (code: number, stderr = '') => {
+      const { calls, spawn } = cliSpawn(code, stderr)
+      return { calls, result: checkSefPristine({ exe, dataDir, spawn }) }
+    }
+    const pristine = run(0)
+    expect(await pristine.result).toBe(true)
+    expect(pristine.calls[0]!.args).toEqual(['is-pristine', '--data', dataDir])
+    expect(await run(1).result).toBe(false)
+    await expect(run(1, 'is-pristine failed: disk I/O error').result).rejects.toThrow(/disk I\/O error/)
+    await expect(run(78, 'newer schema').result).rejects.toMatchObject({ code: 78, reason: 'newer-schema' })
+    await expect(run(75).result).rejects.toBeInstanceOf(SefCliError)
   })
 
   it('a spawn error rejects', async () => {

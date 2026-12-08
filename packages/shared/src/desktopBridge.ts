@@ -14,6 +14,7 @@ export type RestoreResult =
       verify: { ok: boolean; failures: { companyId: string; reason: string }[] }
       sef?: 'kept' | 'restored-frozen' | 'none' | 'failed'
       sefError?: string
+      sefWarning?: string
     }
   | { ok: false; error: string }
 

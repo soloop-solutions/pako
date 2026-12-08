@@ -39,6 +39,7 @@ describe('sefDownMessage', () => {
       'restored-frozen',
       'snapshot-failed',
       'restore-sef-failed',
+      'restore-sef-unchecked',
     ] as const) {
       expect(sefDownMessage(reason, 'en').length).toBeGreaterThan(5)
       expect(sefDownMessage(reason, 'sq')).not.toBe(sefDownMessage(reason, 'en'))

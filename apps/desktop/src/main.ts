@@ -18,6 +18,7 @@ import {
   putBackPrevious,
   readSchemaVersion,
   restoreBackup,
+  setAsidePristineSefDb,
   settleVerify,
   sweepStaleTemp,
   type PgConnection,
@@ -37,7 +38,7 @@ import {
 import { resolvePaths, type DesktopPaths } from './paths'
 import { readAtkConfig } from './atkConfig'
 import { chooseApiPort, getFreePort, isPortFree } from './ports'
-import { markSefRestored, SefLocalProcess, snapshotSef } from './sefLocal'
+import { checkSefPristine, markSefRestored, SefLocalProcess, snapshotSef } from './sefLocal'
 import { loadOrCreateSefSecrets } from './sefSecrets'
 import { prepareSefLocal } from './sefStartup'
 import { pollSefStatus, sefDownMessage, startSefStatusPolling, type SefLanguage, type SefMessageReason } from './sefStatus'
@@ -392,7 +393,11 @@ function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, t
         ...apiControl,
         verifyChain: () => fetchAuditVerify(apiUrl, launchSecret),
         sef: {
-          liveDbExists: () => pathExists(sefDb),
+          liveState: async () => {
+            if (!(await pathExists(sefDb))) return 'absent'
+            return (await checkSefPristine({ exe: ctx.sefExe, dataDir: ctx.paths.sefDir, spawn: ctx.tools.spawn })) ? 'pristine' : 'not-pristine'
+          },
+          setAside: () => setAsidePristineSefDb(ctx.paths.sefDir, new Date()),
           stop: () => supervisor!.pauseSef(),
           start: () => supervisor!.resumeSef(),
           markRestored: (dataDir) => markSefRestored({ exe: ctx.sefExe, dataDir, spawn: ctx.tools.spawn }),
@@ -403,6 +408,10 @@ function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, t
       if (restored.ok && restored.sef === 'failed') {
         console.error(`[sef] fiscal store from the backup was not placed: ${restored.sefError}`)
         notifySefReason('restore-sef-failed')
+      }
+      if (restored.ok && restored.sefWarning) {
+        console.error(`[sef] fiscal store kept, the pristine check failed: ${restored.sefWarning}`)
+        notifySefReason('restore-sef-unchecked')
       }
       const result = await settleVerify(restored, {
         confirmKeep,

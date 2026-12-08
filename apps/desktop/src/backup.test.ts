@@ -13,12 +13,18 @@ import {
   readSchemaVersion,
   placeSefDb,
   restoreBackup,
+  setAsidePristineSefDb,
   settleVerify,
   sweepStaleTemp,
   type RestoreSef,
 } from './backup'
 import { canRestore, readManifest } from './manifest'
 import { getFreePort } from './ports'
+import { resolvePaths } from './paths'
+import { checkSefPristine, markSefRestored, SefLocalProcess, snapshotSef } from './sefLocal'
+import { prepareSefLocal } from './sefStartup'
+import { loadOrCreateSefSecrets } from './sefSecrets'
+import { createLoggedSpawn } from './spawn'
 import { PostgresProcess } from './postgres'
 import { defaultSpawn } from './spawn'
 import type { SpawnFn } from './types'
@@ -81,6 +87,7 @@ function zipEntries(file: string): Promise<string[]> {
 
 const SEF_DB = Buffer.from('SQLite format 3\u0000 backup fiscal store')
 const LIVE_SEF_DB = Buffer.from('SQLite format 3\u0000 live fiscal store')
+const PRISTINE_SEF_DB = Buffer.from('SQLite format 3\u0000 pristine fiscal store')
 const MARK = Buffer.from(' marked-restored')
 
 describe.skipIf(!hasPg)('backup and restore against real Postgres', () => {
@@ -442,9 +449,15 @@ describe.skipIf(!hasPg)('backup and restore against real Postgres', () => {
     }
 
     const restoreSef = (over: Partial<RestoreSef> = {}): RestoreSef => ({
-      liveDbExists: async () => {
-        sefCalls.push('exists')
-        return existsSync(path.join(sefDir, 'sef.db'))
+      liveState: async () => {
+        sefCalls.push('state')
+        const live = path.join(sefDir, 'sef.db')
+        if (!existsSync(live)) return 'absent'
+        return (await fs.readFile(live)).equals(PRISTINE_SEF_DB) ? 'pristine' : 'not-pristine'
+      },
+      setAside: async () => {
+        sefCalls.push('set-aside')
+        await setAsidePristineSefDb(sefDir, new Date(2026, 10, 18, 15, 0, 0))
       },
       stop: async () => void sefCalls.push('stop'),
       start: async () => void sefCalls.push('start'),
@@ -514,7 +527,7 @@ describe.skipIf(!hasPg)('backup and restore against real Postgres', () => {
       expect('sefIncluded' in (await readManifest(info.file))).toBe(false)
     }, 60000)
 
-    it('restore: live sef.db present -> kept, never overwritten', async () => {
+    it('restore: live sef.db with fiscal data -> kept, never overwritten', async () => {
       const info = await backupWithSef()
       await fs.writeFile(path.join(sefDir, 'sef.db'), LIVE_SEF_DB)
       sefCalls = []
@@ -522,7 +535,7 @@ describe.skipIf(!hasPg)('backup and restore against real Postgres', () => {
       const result = await restore(info.file, { sef: restoreSef() })
 
       expect(result).toEqual({ ok: true, verify: ok, sef: 'kept' })
-      expect(sefCalls).toEqual(['exists'])
+      expect(sefCalls).toEqual(['state'])
       expect((await fs.readFile(path.join(sefDir, 'sef.db'))).equals(LIVE_SEF_DB)).toBe(true)
       expect(rows()).toBe('1:Fatura Çelik,2:Ëndrra sh.p.k.')
       expect(await fs.readdir(work)).toEqual([])
@@ -536,7 +549,7 @@ describe.skipIf(!hasPg)('backup and restore against real Postgres', () => {
 
       expect(result).toEqual({ ok: true, verify: ok, sef: 'restored-frozen' })
       expect(calls).toEqual(['stopApi', 'startApi', 'verify'])
-      expect(sefCalls).toEqual(['exists', 'mark:true', 'stop', 'exists', 'place', 'start'])
+      expect(sefCalls).toEqual(['state', 'mark:true', 'stop', 'state', 'place', 'start'])
       expect((await fs.readFile(path.join(sefDir, 'sef.db'))).equals(Buffer.concat([SEF_DB, MARK]))).toBe(true)
       expect((await fs.readdir(sefDir)).sort()).toEqual(['sef.db'])
       expect(await fs.readdir(work)).toEqual([])
@@ -568,8 +581,70 @@ describe.skipIf(!hasPg)('backup and restore against real Postgres', () => {
       const result = await restore(info.file, { sef })
 
       expect(result).toMatchObject({ ok: true, sef: 'kept' })
-      expect(sefCalls).toEqual(['exists', 'mark:true', 'stop', 'exists', 'start'])
+      expect(sefCalls).toEqual(['state', 'mark:true', 'stop', 'state', 'start'])
       expect((await fs.readFile(path.join(sefDir, 'sef.db'))).equals(LIVE_SEF_DB)).toBe(true)
+    }, 60000)
+
+    it('restore: pristine live store -> set aside with its WAL and SHM, backup placed and marked restored', async () => {
+      const info = await backupWithSef()
+      await fs.writeFile(path.join(sefDir, 'sef.db'), PRISTINE_SEF_DB)
+      await fs.writeFile(path.join(sefDir, 'sef.db-wal'), 'pristine wal')
+      await fs.writeFile(path.join(sefDir, 'sef.db-shm'), 'pristine shm')
+      sefCalls = []
+
+      const result = await restore(info.file, { sef: restoreSef() })
+
+      expect(result).toEqual({ ok: true, verify: ok, sef: 'restored-frozen' })
+      expect(sefCalls).toEqual(['state', 'mark:true', 'stop', 'state', 'set-aside', 'place', 'start'])
+      expect((await fs.readFile(path.join(sefDir, 'sef.db'))).equals(Buffer.concat([SEF_DB, MARK]))).toBe(true)
+      expect((await fs.readdir(sefDir)).sort()).toEqual([
+        'sef.db',
+        'sef.db.pristine-20261118-150000',
+        'sef.db.pristine-20261118-150000-shm',
+        'sef.db.pristine-20261118-150000-wal',
+      ])
+      expect((await fs.readFile(path.join(sefDir, 'sef.db.pristine-20261118-150000'))).equals(PRISTINE_SEF_DB)).toBe(true)
+      expect(await fs.readFile(path.join(sefDir, 'sef.db.pristine-20261118-150000-wal'), 'utf8')).toBe('pristine wal')
+      expect(await fs.readdir(work)).toEqual([])
+    }, 60000)
+
+    it('restore: pristine check fails -> kept untouched with a warning', async () => {
+      const info = await backupWithSef()
+      await fs.writeFile(path.join(sefDir, 'sef.db'), PRISTINE_SEF_DB)
+      sefCalls = []
+      const sef = restoreSef({
+        liveState: async () => {
+          sefCalls.push('state')
+          throw new Error('Sef.Local is-pristine exited with code 78: newer schema')
+        },
+      })
+
+      const result = await restore(info.file, { sef })
+
+      expect(result).toEqual({ ok: true, verify: ok, sef: 'kept', sefWarning: 'Sef.Local is-pristine exited with code 78: newer schema' })
+      expect(sefCalls).toEqual(['state'])
+      expect((await fs.readdir(sefDir)).sort()).toEqual(['sef.db'])
+      expect((await fs.readFile(path.join(sefDir, 'sef.db'))).equals(PRISTINE_SEF_DB)).toBe(true)
+    }, 60000)
+
+    it('restore: pristine check fails after Sef.Local stopped -> kept with a warning, started again', async () => {
+      const info = await backupWithSef()
+      await fs.writeFile(path.join(sefDir, 'sef.db'), PRISTINE_SEF_DB)
+      sefCalls = []
+      let checks = 0
+      const sef = restoreSef({
+        liveState: async () => {
+          sefCalls.push('state')
+          if (++checks === 2) throw new Error('spawn EBUSY')
+          return 'pristine'
+        },
+      })
+
+      const result = await restore(info.file, { sef })
+
+      expect(result).toMatchObject({ ok: true, sef: 'kept', sefWarning: 'spawn EBUSY' })
+      expect(sefCalls).toEqual(['state', 'mark:true', 'stop', 'state', 'start'])
+      expect((await fs.readFile(path.join(sefDir, 'sef.db'))).equals(PRISTINE_SEF_DB)).toBe(true)
     }, 60000)
 
     it('restore: markRestored fails -> nothing placed, Sef.Local untouched, PAKO restore stands', async () => {
@@ -587,7 +662,7 @@ describe.skipIf(!hasPg)('backup and restore against real Postgres', () => {
 
       expect(result).toMatchObject({ ok: true, verify: ok, sef: 'failed' })
       if (result.ok) expect(result.sefError).toMatch(/code 78/)
-      expect(sefCalls).toEqual(['exists', 'mark'])
+      expect(sefCalls).toEqual(['state', 'mark'])
       expect(await fs.readdir(sefDir)).toEqual([])
       expect(rows()).toBe('1:Fatura Çelik,2:Ëndrra sh.p.k.')
       expect(await fs.readdir(work)).toEqual([])
@@ -606,7 +681,7 @@ describe.skipIf(!hasPg)('backup and restore against real Postgres', () => {
       const result = await restore(info.file, { sef })
 
       expect(result).toMatchObject({ ok: true, sef: 'failed' })
-      expect(sefCalls).toEqual(['exists', 'mark'])
+      expect(sefCalls).toEqual(['state', 'mark'])
       expect(await fs.readdir(sefDir)).toEqual([])
       expect(await fs.readdir(work)).toEqual([])
     }, 60000)
@@ -624,7 +699,7 @@ describe.skipIf(!hasPg)('backup and restore against real Postgres', () => {
       const result = await restore(info.file, { sef })
 
       expect(result).toMatchObject({ ok: true, sef: 'failed', sefError: 'EACCES' })
-      expect(sefCalls).toEqual(['exists', 'mark:true', 'stop', 'exists', 'place', 'start'])
+      expect(sefCalls).toEqual(['state', 'mark:true', 'stop', 'state', 'place', 'start'])
       expect(await fs.readdir(work)).toEqual([])
     }, 60000)
 
@@ -676,6 +751,83 @@ describe.skipIf(!hasPg)('backup and restore against real Postgres', () => {
       expect(await restore(old.file, { sef: restoreSef() })).toEqual({ ok: true, verify: ok, sef: 'none' })
       expect(rows()).toBe('1:Fatura Çelik,2:Ëndrra sh.p.k.')
     }, 60000)
+
+    const sefExe = process.env.PAKO_SEF_LOCAL_EXE
+
+    it.skipIf(!sefExe)('real Sef.Local: fresh PC with an empty fiscal store gets the backup placed, not kept', async () => {
+      const fakeSafeStorage = {
+        isEncryptionAvailable: () => true,
+        encryptString: (v: string) => Buffer.from(v, 'utf8'),
+        decryptString: (b: Buffer) => b.toString('utf8'),
+      }
+      const machine = async (name: string) => {
+        const paths = resolvePaths(path.join(root, `${name} ${db}`))
+        const plan = await prepareSefLocal(paths, {
+          atkFile: 'atk.json',
+          readAtk: async () => ({ applicationId: '1234', baseUrl: 'https://fiskalizimi-test.atk-ks.org' }),
+          loadSecrets: () => loadOrCreateSefSecrets(paths, { safeStorage: fakeSafeStorage }),
+          pathExists: async () => false,
+          getFreePort,
+          reservedPorts: [port],
+          onKeysUnreadable: () => {},
+          onConfigError: () => {},
+          log: () => {},
+        })
+        const proc = new SefLocalProcess({ exePath: sefExe!, port: plan!.port, env: plan!.env! })
+        return { paths, plan: plan!, proc }
+      }
+      const spawn = createLoggedSpawn(path.join(root, `logs ${db}`))
+      const old = await machine('old pc')
+      const fresh = await machine('fresh pc')
+      try {
+        await old.proc.start()
+        await old.proc.waitHealthy(30000)
+        const info = await createBackup({
+          pgBinDir: pgBin,
+          connection: connection(),
+          destDir: dir,
+          appVersion: '1.0.0',
+          schemaVersion: APP_SCHEMA,
+          now,
+          sef: { snapshot: (to) => snapshotSef({ exe: sefExe!, dataDir: old.paths.sefDir, to, spawn }) },
+        })
+        expect(info.sefSnapshot).toBe('included')
+        await old.proc.stop()
+
+        await fresh.proc.start()
+        await fresh.proc.waitHealthy(30000)
+        const live = path.join(fresh.paths.sefDir, 'sef.db')
+        expect(existsSync(live)).toBe(true)
+        const steps: string[] = []
+
+        const result = await restore(info.file, {
+          sef: {
+            liveState: async () => {
+              steps.push('state')
+              if (!existsSync(live)) return 'absent'
+              return (await checkSefPristine({ exe: sefExe!, dataDir: fresh.paths.sefDir, spawn })) ? 'pristine' : 'not-pristine'
+            },
+            stop: async () => void (steps.push('stop'), await fresh.proc.stop()),
+            start: async () => {
+              steps.push('start')
+              await fresh.proc.start()
+              await fresh.proc.waitHealthy(30000)
+            },
+            markRestored: (stagingDir) => markSefRestored({ exe: sefExe!, dataDir: stagingDir, spawn }),
+            setAside: async () => void (steps.push('set-aside'), await setAsidePristineSefDb(fresh.paths.sefDir, new Date())),
+            place: async (from) => void (steps.push('place'), await placeSefDb(from, fresh.paths.sefDir, new Date())),
+          },
+        })
+
+        expect(result).toEqual({ ok: true, verify: ok, sef: 'restored-frozen' })
+        expect(steps).toEqual(['state', 'stop', 'state', 'set-aside', 'place', 'start'])
+        expect((await fs.readdir(fresh.paths.sefDir)).some((n) => /^sef\.db\.pristine-\d{8}-\d{6}$/.test(n))).toBe(true)
+        expect((await fetch(`${fresh.plan.url}/healthz`)).status).toBe(200)
+      } finally {
+        await old.proc.stop().catch(() => {})
+        await fresh.proc.stop().catch(() => {})
+      }
+    }, 120000)
 
     it('placeSefDb refuses to replace a live sef.db', async () => {
       await fs.writeFile(path.join(sefDir, 'sef.db'), LIVE_SEF_DB)
