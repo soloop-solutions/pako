@@ -36,3 +36,11 @@ outside the Development environment unless `--allow-production` is passed. Minti
 write-once `sef.audit_events` table, as does onboarding a register (`RegisterOnboarded`, plus `OnboardKeyReplaced` when
 `replaceUnreadableKey` was used), creating a register (`RegisterCreated`), uploading a changed certificate
 (`CertificateUploaded`) and a manual coupon retry (`CouponRetried`).
+
+## Tenants
+
+There is no tenants table: a tenant exists once a credential names it. For PAKO the tenant id is the PAKO company id.
+To connect a company, mint a tenant-wide credential with `mint-credential --tenant <PAKO company id>` and have a PAKO
+platform administrator store the token with `PUT api/companies/{companyId}/pos/sef-credential`. PAKO calls
+`GET /v1/tenant` (any valid credential; returns `tenantId` and `registerId`, the latter null for a tenant-wide
+credential) and refuses a token whose tenant is not that company.

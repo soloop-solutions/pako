@@ -96,6 +96,8 @@ public record OnboardRegisterRequest(string VerificationCode, string BusinessNam
         $"OnboardRegisterRequest {{ VerificationCode = (redacted), BusinessName = {BusinessName}, ReplaceUnreadableKey = {ReplaceUnreadableKey} }}";
 }
 
+public record TenantResponse(Guid TenantId, Guid? RegisterId);
+
 public record ProblemResponse(string Code, string Message);
 
 public static class ProblemCodes

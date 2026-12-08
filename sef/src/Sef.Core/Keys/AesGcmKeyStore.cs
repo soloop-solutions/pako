@@ -85,22 +85,28 @@ public sealed class AesGcmKeyStore : IKeyStore
 
     public bool HasKeyId(string keyId) => _keys.ContainsKey(keyId);
 
-    public string Protect(string privateKeyPem, Guid registerId)
+    public const string FiscalKeyPurpose = "pako-fiscal-key";
+
+    public string Protect(string privateKeyPem, Guid registerId) => Protect(privateKeyPem, FiscalKeyPurpose, registerId);
+
+    public string Unprotect(string stored, Guid registerId) => Unprotect(stored, FiscalKeyPurpose, registerId);
+
+    public string Protect(string plaintext, string purpose, Guid id)
     {
         if (_activeId is null) throw new KeyNotConfiguredException(_envPrefix);
         var nonce = RandomNumberGenerator.GetBytes(NonceSize);
-        var plain = Encoding.UTF8.GetBytes(privateKeyPem);
+        var plain = Encoding.UTF8.GetBytes(plaintext);
         var cipher = new byte[plain.Length];
         var tag = new byte[TagSize];
         using (var aes = new AesGcm(_keys[_activeId], TagSize))
         {
-            aes.Encrypt(nonce, plain, cipher, tag, Aad(registerId));
+            aes.Encrypt(nonce, plain, cipher, tag, Aad(purpose, id));
         }
         CryptographicOperations.ZeroMemory(plain);
         return string.Join('.', Format, _activeId, Convert.ToBase64String(nonce), Convert.ToBase64String(cipher), Convert.ToBase64String(tag));
     }
 
-    public string Unprotect(string stored, Guid registerId)
+    public string Unprotect(string stored, string purpose, Guid id)
     {
         var parts = stored.Split('.');
         if (parts.Length != 5 || parts[0] != Format) throw new KeyUnreadableException();
@@ -113,7 +119,7 @@ public sealed class AesGcmKeyStore : IKeyStore
             var tag = Convert.FromBase64String(parts[4]);
             var plain = new byte[cipher.Length];
             using var aes = new AesGcm(key, TagSize);
-            aes.Decrypt(nonce, cipher, tag, plain, Aad(registerId));
+            aes.Decrypt(nonce, cipher, tag, plain, Aad(purpose, id));
             var pem = Encoding.UTF8.GetString(plain);
             CryptographicOperations.ZeroMemory(plain);
             return pem;
@@ -124,5 +130,5 @@ public sealed class AesGcmKeyStore : IKeyStore
         }
     }
 
-    private static byte[] Aad(Guid registerId) => Encoding.UTF8.GetBytes("pako-fiscal-key:" + registerId.ToString("D"));
+    private static byte[] Aad(string purpose, Guid id) => Encoding.UTF8.GetBytes(purpose + ":" + id.ToString("D"));
 }

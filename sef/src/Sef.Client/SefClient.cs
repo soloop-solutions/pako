@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Sef.Contracts;
@@ -16,7 +17,7 @@ public sealed class SefProblemException(string code, int status, string message)
     public int Status { get; } = status;
 }
 
-public sealed class SefClient(HttpClient http)
+public sealed class SefClient(HttpClient http, string? bearerToken = null)
 {
     private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
 
@@ -34,6 +35,9 @@ public sealed class SefClient(HttpClient http)
 
     public async Task<CouponResponse> RetryCouponAsync(Guid id, CancellationToken ct) =>
         (await SendAsync<CouponResponse>(HttpMethod.Post, $"v1/coupons/{id}/retry", null, ct)).Body;
+
+    public async Task<TenantResponse> GetTenantAsync(CancellationToken ct) =>
+        (await SendAsync<TenantResponse>(HttpMethod.Get, "v1/tenant", null, ct)).Body;
 
     public async Task<IReadOnlyList<RegisterResponse>> ListRegistersAsync(CancellationToken ct) =>
         (await SendAsync<RegisterResponse[]>(HttpMethod.Get, "v1/registers", null, ct)).Body;
@@ -57,6 +61,7 @@ public sealed class SefClient(HttpClient http)
         try
         {
             using var request = new HttpRequestMessage(method, path);
+            if (bearerToken is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
             if (body is not null) request.Content = JsonContent.Create(body, body.GetType(), options: Json);
             using var response = await http.SendAsync(request, ct);
             status = response.StatusCode;

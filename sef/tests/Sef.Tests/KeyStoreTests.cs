@@ -175,4 +175,33 @@ public class KeyStoreTests
         Assert.Equal(Pem, Store(false, ("SEF_KEY", key)).Unprotect(blob, register));
         Assert.Equal(Pem, AesGcmKeyStore.From(Config(("PAKO_FISCAL_KEY", key)), false, "PAKO_FISCAL_KEY").Unprotect(blob, register));
     }
+
+    [Fact]
+    public void PurposeOverload_RoundTrips_AndWrongIdOrPurposeFails()
+    {
+        var store = Store(false, ("SEF_KEY", NewKey()));
+        var company = Guid.NewGuid();
+        var token = "credential-" + Guid.NewGuid().ToString("N") + "-secret";
+        var blob = store.Protect(token, "pako-sef-credential", company);
+        Assert.StartsWith("fk1.v1.", blob);
+        Assert.DoesNotContain("secret", blob);
+        Assert.Equal(token, store.Unprotect(blob, "pako-sef-credential", company));
+        Assert.Throws<KeyUnreadableException>(() => store.Unprotect(blob, "pako-sef-credential", Guid.NewGuid()));
+        Assert.Throws<KeyUnreadableException>(() => store.Unprotect(blob, "pako-fiscal-key", company));
+        Assert.Throws<KeyUnreadableException>(() => store.Unprotect(blob, company));
+        Assert.Throws<KeyUnreadableException>(() => store.Unprotect(store.Protect(Pem, company), "pako-sef-credential", company));
+    }
+
+    [Fact]
+    public void LegacyOverload_StillUnprotectsFrozenBlob()
+    {
+        var key = Convert.ToBase64String(Enumerable.Range(0, 32).Select(i => (byte)i).ToArray());
+        const string blob = "fk1.v1.KDhAoGsH3CmDTbuJ.eE8Vz2XwaEILrJrpJPcvxsEMcfpn44c82L5WEktRC+wDk/qHgb96rhsOg8JCQV0tvRbDEa7DB6mJr/M6pkkCH5/JJVg=.ITzHtaGSIPECPGX1g1OZrQ==";
+        var register = Guid.Parse("3f2b8c1e-5d4a-4e7b-9a6c-1b2d3e4f5a6b");
+        var store = Store(false, ("SEF_KEY", key));
+        Assert.Equal(Pem, store.Unprotect(blob, register));
+        Assert.Equal(Pem, store.Unprotect(blob, "pako-fiscal-key", register));
+        Assert.Equal(Pem, store.Unprotect(store.Protect(Pem, register), "pako-fiscal-key", register));
+        Assert.Equal(Pem, store.Unprotect(store.Protect(Pem, "pako-fiscal-key", register), register));
+    }
 }
