@@ -92,12 +92,31 @@ public class LocalCliTests
         Directory.CreateDirectory(target);
         try
         {
+            Guid tenant;
             await using (var host = await LocalHost.StartAsync())
             {
+                tenant = host.TenantId;
                 await host.OnboardedRegisterAsync(1, 1);
+                await host.WithStoreAsync(async db =>
+                {
+                    db.AuditEvents.Add(Audit(host.TenantId, "one"));
+                    db.AuditEvents.Add(Audit(host.TenantId, "two"));
+                    return await db.SaveChangesAsync();
+                });
                 var (snapshotExit, _, snapshotError) = await Run("snapshot", "--data", host.Directory, "--to", Path.Combine(target, "sef.db"));
                 Assert.True(snapshotExit == 0, snapshotError);
             }
+            await using (var copy = Open(target))
+            {
+                Assert.Null(await AuditChain.VerifyAsync(copy, tenant, CancellationToken.None));
+                Assert.Equal(2, await copy.AuditEvents.CountAsync(e => e.TenantId == tenant));
+                var connection = copy.Database.GetDbConnection();
+                await connection.OpenAsync();
+                await using var check = connection.CreateCommand();
+                check.CommandText = "PRAGMA integrity_check";
+                Assert.Equal("ok", await check.ExecuteScalarAsync());
+            }
+            LocalStore.ClearPool(target);
 
             var header = new byte[20];
             await using (var file = File.OpenRead(Path.Combine(target, "sef.db"))) await file.ReadExactlyAsync(header);
@@ -412,8 +431,69 @@ public class LocalCliTests
     });
 
     [Fact]
+    public Task IsPristine_Exclusive_WhileHostRuns_Exits75() => WithDirectory(async directory =>
+    {
+        await using var host = await LocalHost.StartAsync(directory: directory);
+
+        var (exit, output, error) = await Run("is-pristine", "--data", directory, "--exclusive");
+
+        Assert.Equal(75, exit);
+        Assert.Equal("", output);
+        Assert.Contains("sef.lock", error);
+    });
+
+    [Fact]
+    public Task IsPristine_Exclusive_NoHost_ReportsAndReleasesTheLock() => WithDirectory(async directory =>
+    {
+        var absent = await Run("is-pristine", "--data", directory, "--exclusive");
+        Assert.Equal((0, "pristine"), (absent.Exit, absent.Output.Trim()));
+
+        await using (var db = Open(directory)) await db.Database.MigrateAsync();
+        LocalStore.ClearPool(directory);
+        var empty = await Run("is-pristine", "--exclusive", "--data", directory);
+        Assert.Equal((0, "pristine"), (empty.Exit, empty.Output.Trim()));
+
+        await using (var host = await LocalHost.StartAsync(directory: directory)) await host.OnboardedRegisterAsync(1, 1);
+        LocalStore.ClearPool(directory);
+        var data = await Run("is-pristine", "--data", directory, "--exclusive");
+        Assert.Equal(1, data.Exit);
+        Assert.Contains("registers=1", data.Output);
+
+        using var released = InstanceLock.TryAcquire(directory);
+        Assert.NotNull(released);
+    });
+
+    [Fact]
+    public Task IsPristine_LiveWal_LeavesEveryFileUnchanged() => WithDirectory(async directory =>
+    {
+        await using (var db = Open(directory)) await db.Database.MigrateAsync();
+        LocalStore.ClearPool(directory);
+        var writerString = new SqliteConnectionStringBuilder(LocalDbContext.ConnectionString(directory)) { Pooling = false }.ToString();
+        await using var writer = new SqliteConnection(writerString);
+        await writer.OpenAsync();
+        await using (var command = writer.CreateCommand())
+        {
+            command.CommandText = "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; UPDATE local_settings SET RestoredAt = NULL;";
+            await command.ExecuteNonQueryAsync();
+        }
+        var files = new[] { "sef.db", "sef.db-wal", "sef.db-shm" }.Select(n => Path.Combine(directory, n)).ToArray();
+        Assert.True(File.Exists(files[1]));
+        var before = files.Select(f => File.Exists(f) ? Convert.ToHexString(File.ReadAllBytes(f)) : null).ToArray();
+
+        var (exit, output, error) = await Run("is-pristine", "--data", directory);
+
+        Assert.True(exit == 0, error);
+        Assert.Equal("pristine", output.Trim());
+        Assert.Equal(before[0], Convert.ToHexString(File.ReadAllBytes(files[0])));
+        Assert.Equal(before[1], Convert.ToHexString(File.ReadAllBytes(files[1])));
+    });
+
+    [Fact]
     public async Task IsPristine_Usage_Exits64()
     {
+        Assert.Equal(64, (await Run("mark-restored", "--data", Path.GetTempPath(), "--exclusive")).Exit);
+        Assert.Equal(64, (await Run("snapshot", "--data", Path.GetTempPath(), "--to", Path.Combine(Path.GetTempPath(), "x.db"), "--exclusive")).Exit);
+        Assert.Equal(64, (await Run("is-pristine", "--data", Path.GetTempPath(), "--exclusive", "--exclusive")).Exit);
         Assert.Equal(64, (await Run("is-pristine")).Exit);
         Assert.Equal(64, (await Run("is-pristine", "--data", "relative/dir")).Exit);
         Assert.Equal(64, (await Run("is-pristine", "--data", Path.GetTempPath(), "--to", Path.Combine(Path.GetTempPath(), "x.db"))).Exit);

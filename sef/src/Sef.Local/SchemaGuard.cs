@@ -21,10 +21,14 @@ public static class SchemaGuard
         }
         catch (SqliteException ex)
         {
-            return $"sef.db cannot be read as a Sef.Local database: {ex.Message.ReplaceLineEndings(" ")}";
+            return Unreadable(ex);
         }
-        return unknown.Count == 0
-            ? null
-            : $"sef.db was migrated by a newer Sef.Local ({string.Join(", ", unknown)}); install that version or newer, this build will not open it.";
+        return unknown.Count == 0 ? null : Newer(unknown);
     }
+
+    public static string Unreadable(SqliteException ex) =>
+        $"sef.db cannot be read as a Sef.Local database: {ex.Message.ReplaceLineEndings(" ")}";
+
+    public static string Newer(IEnumerable<string> unknown) =>
+        $"sef.db was migrated by a newer Sef.Local ({string.Join(", ", unknown)}); install that version or newer, this build will not open it.";
 }

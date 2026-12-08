@@ -11,24 +11,20 @@ public static class LocalCli
     private const string MarkRestored = "mark-restored";
     private const string IsPristine = "is-pristine";
     private const string Usage =
-        "Usage: Sef.Local snapshot --data <dir> --to <file> | Sef.Local mark-restored --data <dir> | Sef.Local is-pristine --data <dir> (all paths fully qualified)";
+        "Usage: Sef.Local snapshot --data <dir> --to <file> | Sef.Local mark-restored --data <dir> | Sef.Local is-pristine --data <dir> [--exclusive] (all paths fully qualified)";
 
     public static bool IsCommand(string[] args) => args.Length > 0 && args[0] is Snapshot or MarkRestored or IsPristine;
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, TimeProvider? clock = null)
     {
-        if (!IsCommand(args) || !TryParse(args[1..], out var values) || !values.TryGetValue("--data", out var data)
-            || (args[0] == Snapshot) != values.ContainsKey("--to") || values.Values.Any(v => !Path.IsPathFullyQualified(v)))
+        if (!IsCommand(args) || !TryParse(args[1..], out var values, out var exclusive) || !values.TryGetValue("--data", out var data)
+            || (args[0] == Snapshot) != values.ContainsKey("--to") || (exclusive && args[0] != IsPristine)
+            || values.Values.Any(v => !Path.IsPathFullyQualified(v)))
         {
             await error.WriteLineAsync(Usage);
             return LocalOptions.ExitUsage;
         }
-        if (args[0] == IsPristine && !File.Exists(DatabasePath(data)))
-        {
-            await output.WriteLineAsync("pristine");
-            return 0;
-        }
-        if (!File.Exists(DatabasePath(data)))
+        if (args[0] != IsPristine && !File.Exists(DatabasePath(data)))
         {
             await error.WriteLineAsync($"{DatabasePath(data)} does not exist.");
             return 1;
@@ -38,7 +34,7 @@ public static class LocalCli
             return args[0] switch
             {
                 Snapshot => await SnapshotAsync(data, values["--to"], output, error),
-                IsPristine => await IsPristineAsync(data, output, error),
+                IsPristine => await IsPristineAsync(data, exclusive, output, error),
                 _ => await MarkRestoredAsync(data, output, error, clock ?? TimeProvider.System),
             };
         }
@@ -128,16 +124,37 @@ public static class LocalCli
         return 0;
     }
 
-    private static async Task<int> IsPristineAsync(string data, TextWriter output, TextWriter error)
+    private static async Task<int> IsPristineAsync(string data, bool exclusive, TextWriter output, TextWriter error)
     {
-        if (await SchemaGuard.CheckAsync(data, CancellationToken.None) is { } newer)
+        using var instanceLock = exclusive ? InstanceLock.TryAcquire(data) : null;
+        if (exclusive && instanceLock is null)
         {
-            await error.WriteLineAsync(newer);
-            return SchemaGuard.ExitNewerSchema;
+            await error.WriteLineAsync($"Another Sef.Local instance holds {Path.Combine(data, "sef.lock")}; stop it before is-pristine --exclusive.");
+            return LocalOptions.ExitLocked;
+        }
+        if (!File.Exists(DatabasePath(data)))
+        {
+            await output.WriteLineAsync("pristine");
+            return 0;
         }
         var readOnly = new SqliteConnectionStringBuilder(LocalDbContext.ConnectionString(data)) { Pooling = false, Mode = SqliteOpenMode.ReadOnly };
         await using var connection = new SqliteConnection(readOnly.ToString());
-        await connection.OpenAsync();
+        List<string> unknown;
+        try
+        {
+            await connection.OpenAsync();
+            unknown = await UnknownMigrationsAsync(connection, readOnly.ToString());
+        }
+        catch (SqliteException ex)
+        {
+            await error.WriteLineAsync(SchemaGuard.Unreadable(ex));
+            return SchemaGuard.ExitNewerSchema;
+        }
+        if (unknown.Count > 0)
+        {
+            await error.WriteLineAsync(SchemaGuard.Newer(unknown));
+            return SchemaGuard.ExitNewerSchema;
+        }
         await using var command = connection.CreateCommand();
         command.CommandText =
             "SELECT (SELECT count(*) FROM coupons), (SELECT count(*) FROM registers), (SELECT count(*) FROM register_certificates), (SELECT count(*) FROM transmission_log)";
@@ -154,16 +171,42 @@ public static class LocalCli
         return 1;
     }
 
+    private static async Task<List<string>> UnknownMigrationsAsync(SqliteConnection connection, string connectionString)
+    {
+        var applied = new List<string>();
+        await using (var exists = connection.CreateCommand())
+        {
+            exists.CommandText = "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '__EFMigrationsHistory'";
+            if ((long)(await exists.ExecuteScalarAsync())! == 0) return applied;
+        }
+        await using (var history = connection.CreateCommand())
+        {
+            history.CommandText = "SELECT \"MigrationId\" FROM \"__EFMigrationsHistory\"";
+            await using var reader = await history.ExecuteReaderAsync();
+            while (await reader.ReadAsync()) applied.Add(reader.GetString(0));
+        }
+        await using var db = new LocalDbContext(new DbContextOptionsBuilder<LocalDbContext>().UseSqlite(connectionString).Options);
+        var known = db.Database.GetMigrations().ToHashSet(StringComparer.Ordinal);
+        return applied.Where(m => !known.Contains(m)).ToList();
+    }
+
     private static string DatabasePath(string data) => Path.Combine(data, "sef.db");
 
     private static string ConnectionString(string data) =>
         new SqliteConnectionStringBuilder(LocalDbContext.ConnectionString(data)) { Pooling = false, Mode = SqliteOpenMode.ReadWrite }.ToString();
 
-    private static bool TryParse(string[] args, out Dictionary<string, string> values)
+    private static bool TryParse(string[] args, out Dictionary<string, string> values, out bool exclusive)
     {
         values = new Dictionary<string, string>(StringComparer.Ordinal);
+        exclusive = false;
         for (var i = 0; i < args.Length; i++)
         {
+            if (args[i] == "--exclusive")
+            {
+                if (exclusive) return false;
+                exclusive = true;
+                continue;
+            }
             if (args[i] is not ("--data" or "--to") || i + 1 >= args.Length || values.ContainsKey(args[i])) return false;
             values[args[i]] = args[++i];
         }
