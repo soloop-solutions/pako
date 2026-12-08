@@ -40,6 +40,16 @@ public sealed class SyncCaptureTests : IAsyncLifetime
         public void Notify() => Count++;
     }
 
+    private sealed class ThrowingSignal : ISyncCaptureSignal
+    {
+        public int Calls { get; private set; }
+        public void Notify()
+        {
+            Calls++;
+            throw new InvalidOperationException("signal down");
+        }
+    }
+
     private PakoDbContext Db(ISyncSide? side = null, ISyncCaptureSignal? signal = null)
     {
         var db = new PakoDbContext(new DbContextOptionsBuilder<PakoDbContext>().UseNpgsql(_connectionString).Options, null, side, signal);
@@ -173,6 +183,15 @@ public sealed class SyncCaptureTests : IAsyncLifetime
         Assert.IsType<OkObjectResult>((await invoices.Post(c.Id, created.Id)).Result);
     }
 
+    private static async Task SalesReturnAsync(StockCo c, Guid invoiceId)
+    {
+        var invoices = As(new InvoicesController(c.Db, Tax, new Pako.Domain.Invoicing.DocumentNumberService(), new NumberSeriesService(c.Db), L, CompanyAccessContext.Unrestricted()), c.UserId);
+        var created = (InvoiceResponse)Assert.IsAssignableFrom<ObjectResult>((await invoices.Create(c.Id, new CreateInvoiceRequest(c.Customer, Mar10, Mar10,
+            new List<CreateInvoiceLineRequest> { new("Laptop", 1m, 236m, c.S18, null, null, c.Laptop) },
+            Pako.Domain.Invoicing.DocumentType.SalesReturn, invoiceId))).Result).Value!;
+        Assert.IsType<OkObjectResult>((await invoices.Post(c.Id, created.Id)).Result);
+    }
+
     private async Task<Func<Task>> PrepareAsync(string source, Seeded s)
     {
         var (c, main, other) = (Home(s.C), s.Main, s.Other);
@@ -180,6 +199,11 @@ public sealed class SyncCaptureTests : IAsyncLifetime
         {
             case "Invoice": return () => InvoiceAsync(c, c.Laptop, Mar5, 1, 236m);
             case "Bill": return () => BillAsync(c, c.Laptop, Mar5, 1, 118m);
+            case "SalesReturn":
+                {
+                    var invoice = await InvoiceAsync(c, c.Laptop, Mar5, 2, 236m);
+                    return () => SalesReturnAsync(c, invoice.Id);
+                }
             case "PurchaseReturn": return () => BillAsync(c, c.Laptop, Mar5, 2, 118m, Pako.Domain.Bills.DocumentType.PurchaseReturn, s.SeedBill);
             case "Opening": return () => PostDocumentAsync(c, new SaveStockDocumentRequest(StockDocumentType.Opening, Mar5, main,
                 new List<StockDocumentLineRequest> { new(c.Laptop, 1m, 100m) }));
@@ -264,6 +288,7 @@ public sealed class SyncCaptureTests : IAsyncLifetime
     [Theory]
     [InlineData("Invoice")]
     [InlineData("Bill")]
+    [InlineData("SalesReturn")]
     [InlineData("PurchaseReturn")]
     [InlineData("Opening")]
     [InlineData("Transfer")]
@@ -482,6 +507,40 @@ public sealed class SyncCaptureTests : IAsyncLifetime
         await c.Db.SaveChangesAsync();
 
         Assert.Single(await OutboxAsync(c.Id, last));
+    }
+
+    [Theory]
+    [InlineData("Sync")]
+    [InlineData("Async")]
+    [InlineData("AuditedSync")]
+    [InlineData("AuditedAsync")]
+    public async Task Capture_SignalThrows_SaveStillSucceeds_RowsPersisted_NoException(string mode)
+    {
+        var s = await SeedAsync();
+        var signal = new ThrowingSignal();
+        var c = Home(s.C, signal);
+        var (main, _, customer) = await LocationsAsync(c, s.Main, s.Other);
+        await c.Db.SaveChangesAsync();
+        var last = await LastOutboxIdAsync(c.Id);
+        var order = Guid.NewGuid();
+        var partner = Guid.NewGuid();
+
+        await Stock(c).ApplyAsync(c.Id, Mar5, StockMoveSource.Pos, order, "POS-1",
+            new[] { new StockService.MoveRequest(c.Laptop, StockMoveKind.Issue, main, customer, 1m) });
+        if (mode.StartsWith("Audited")) c.Db.Partners.Add(new Partner { Id = partner, CompanyId = c.Id, Name = "Audited", IsCustomer = true });
+        if (mode.EndsWith("Async")) await c.Db.SaveChangesAsync();
+        else c.Db.SaveChanges();
+
+        Assert.Equal(1, signal.Calls);
+        Assert.Empty(c.Db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged));
+        var e = Assert.Single(await OutboxAsync(c.Id, last));
+        Assert.Equal(order, e.SourceId);
+        Assert.Equal(1, await Db().StockMoves.CountAsync(m => m.SourceId == order));
+        if (mode.StartsWith("Audited"))
+        {
+            Assert.True(await Db().Partners.AnyAsync(p => p.Id == partner));
+            Assert.True(await Db().AuditEntries.AnyAsync(a => a.CompanyId == c.Id && a.EntityId == partner.ToString()));
+        }
     }
 
     [Fact]

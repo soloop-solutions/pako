@@ -42,6 +42,8 @@ public static class SyncCapture
         public Dictionary<Guid, Location> Locations { get; } = new();
         public List<FiscalDocument> Issued { get; } = new();
         public List<FiscalDocument> StatusChanged { get; } = new();
+        public Dictionary<Guid, PosRegister> Registers { get; } = new();
+        public Dictionary<Guid, Store> Stores { get; } = new();
     }
 
     public static List<SyncOutboxRow> Capture(PakoDbContext db, ISyncSide side) =>
@@ -99,6 +101,12 @@ public static class SyncCapture
                     break;
                 case StockLocation location:
                     pending.Locations[location.Id] = new Location(location.WarehouseId, location.IsStock);
+                    break;
+                case PosRegister register:
+                    pending.Registers[register.Id] = register;
+                    break;
+                case Store store:
+                    pending.Stores[store.Id] = store;
                     break;
                 case FiscalDocument document when entry.State == EntityState.Added:
                     pending.Issued.Add(document);
@@ -181,18 +189,27 @@ public static class SyncCapture
         var rows = new List<SyncOutboxRow>();
         if (pending.Issued.Count > 0)
         {
-            var registerIds = pending.Issued.Select(d => d.RegisterId).Distinct().ToList();
-            var registers = (await runner.List(
+            var registers = pending.Registers.Values
+                .Where(r => pending.Stores.ContainsKey(r.StoreId))
+                .ToDictionary(r => r.Id, r => (PosNumber: r.FiscalPosNumber, BranchNumber: pending.Stores[r.StoreId].FiscalBranchNumber));
+            var registerIds = pending.Issued.Select(d => d.RegisterId).Where(id => !registers.ContainsKey(id)).Distinct().ToList();
+            if (registerIds.Count > 0)
+            {
+                var loaded = await runner.List(
                     from register in db.PosRegisters.AsNoTracking()
                     join store in db.PosStores.AsNoTracking() on register.StoreId equals store.Id
                     where registerIds.Contains(register.Id)
-                    select new { register.Id, register.FiscalPosNumber, store.FiscalBranchNumber }))
-                .ToDictionary(r => r.Id);
+                    select new { register.Id, register.FiscalPosNumber, store.FiscalBranchNumber });
+                foreach (var r in loaded) registers[r.Id] = (r.FiscalPosNumber, r.FiscalBranchNumber);
+            }
             foreach (var d in pending.Issued)
             {
-                var register = registers[d.RegisterId];
-                rows.Add(Row(d.CompanyId, SyncEventKind.CouponIssued, new CouponIssuedPayload(Version, d.RegisterId, register.FiscalBranchNumber,
-                    register.FiscalPosNumber, d.CouponId, d.DailyNumber, d.Type.ToString(), d.ReferenceCouponId, d.VerificationNo, Utc(d.IssuedAt),
+                if (!registers.TryGetValue(d.RegisterId, out var register))
+                {
+                    throw new InvalidOperationException($"Fiscal document {d.Id} names register {d.RegisterId}, which is neither saved nor being saved with its store.");
+                }
+                rows.Add(Row(d.CompanyId, SyncEventKind.CouponIssued, new CouponIssuedPayload(Version, d.RegisterId, register.BranchNumber,
+                    register.PosNumber, d.CouponId, d.DailyNumber, d.Type.ToString(), d.ReferenceCouponId, d.VerificationNo, Utc(d.IssuedAt),
                     d.PosCouponDetails, d.Signature, d.QrCode, d.AtkStatus.ToString())));
                 if (d.AtkTransactionNo is not null || d.AtkError is not null || d.SentAt is not null) rows.Add(StatusRow(d));
             }

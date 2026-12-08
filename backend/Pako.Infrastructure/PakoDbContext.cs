@@ -273,20 +273,23 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         var pending = PendingAuditEntries();
         if (pending.Count == 0)
         {
+            int written;
             try
             {
-                var written = base.SaveChanges(acceptAllChangesOnSuccess);
-                NotifyCaptured(outbox);
-                return written;
+                written = base.SaveChanges(acceptAllChangesOnSuccess);
             }
             catch
             {
                 SyncCapture.Discard(this, outbox);
                 throw;
             }
+
+            NotifyCaptured(outbox);
+            return written;
         }
 
         Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
+        int saved;
         try
         {
             transaction = Database.IsNpgsql() && Database.CurrentTransaction is null
@@ -307,10 +310,8 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
                 Chain(pending.Where(e => e.CompanyId == companyId), last?.SequenceNumber, last?.EntryHash);
             }
 
-            var saved = base.SaveChanges(acceptAllChangesOnSuccess);
+            saved = base.SaveChanges(acceptAllChangesOnSuccess);
             transaction?.Commit();
-            NotifyCaptured(outbox);
-            return saved;
         }
         catch
         {
@@ -322,11 +323,21 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         {
             transaction?.Dispose();
         }
+
+        NotifyCaptured(outbox);
+        return saved;
     }
 
     private void NotifyCaptured(List<Pako.Domain.Sync.SyncOutboxRow> outbox)
     {
-        if (outbox.Count > 0) _captureSignal?.Notify();
+        if (outbox.Count == 0 || _captureSignal is null) return;
+        try
+        {
+            _captureSignal.Notify();
+        }
+        catch (Exception)
+        {
+        }
     }
 
     public override async Task<int> SaveChangesAsync(
@@ -351,20 +362,23 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         var pending = PendingAuditEntries();
         if (pending.Count == 0)
         {
+            int written;
             try
             {
-                var written = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-                NotifyCaptured(outbox);
-                return written;
+                written = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
             }
             catch
             {
                 SyncCapture.Discard(this, outbox);
                 throw;
             }
+
+            NotifyCaptured(outbox);
+            return written;
         }
 
         Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
+        int saved;
         try
         {
             transaction = Database.IsNpgsql() && Database.CurrentTransaction is null
@@ -386,14 +400,11 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
                 Chain(pending.Where(e => e.CompanyId == companyId), last?.SequenceNumber, last?.EntryHash);
             }
 
-            var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
             if (transaction is not null)
             {
                 await transaction.CommitAsync(cancellationToken);
             }
-
-            NotifyCaptured(outbox);
-            return saved;
         }
         catch
         {
@@ -408,6 +419,9 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
                 await transaction.DisposeAsync();
             }
         }
+
+        NotifyCaptured(outbox);
+        return saved;
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<IEntityType, IProperty[]> StringLimitCache = new();
