@@ -94,4 +94,5 @@ public static class ProblemCodes
     public const string DuplicateKeyDifferentPayload = "DuplicateKeyDifferentPayload";
     public const string NotFound = "NotFound";
     public const string Unauthorized = "Unauthorized";
+    public const string TooOld = "TooOld";
 }

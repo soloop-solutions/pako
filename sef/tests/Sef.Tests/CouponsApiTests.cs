@@ -359,6 +359,49 @@ public class CouponsApiTests
     }
 
     [Fact]
+    public async Task Issue_BlankUnitAndCategory_PassThroughUnchanged()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var tenant = Guid.NewGuid();
+        var register = await api.AddRegisterAsync(tenant);
+
+        var (status, body) = await Post(api.ClientFor(tenant), Sale(register.Id) with { Lines = [new IssueLine("Kafe", 2m, 1.50m, 3.00m, "E", "", null, "")] });
+
+        Assert.Equal(HttpStatusCode.Created, status);
+        var item = Assert.Single(PosCoupon.Parser.ParseFrom(Convert.FromBase64String(body!.Details)).Items);
+        Assert.Equal("", item.Unit);
+        Assert.Equal("", item.Type);
+    }
+
+    [Theory]
+    [InlineData(CouponKind.Sale)]
+    [InlineData(CouponKind.Training)]
+    public async Task Issue_SaleOrTrainingWithReference_Returns400(CouponKind kind)
+    {
+        await using var api = await SefApi.CreateAsync();
+        var tenant = Guid.NewGuid();
+        var register = await api.AddRegisterAsync(tenant);
+
+        var problem = await PostProblem(api.ClientFor(tenant), Sale(register.Id) with { Kind = kind, ReferenceCouponId = FirstCouponId() }, HttpStatusCode.BadRequest);
+
+        Assert.Equal(ProblemCodes.Validation, problem.Code);
+        Assert.Empty(await Rows(api));
+    }
+
+    [Fact]
+    public async Task Issue_TimeOlderThanTheOfflineDeadline_Returns400_TooOld()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var tenant = Guid.NewGuid();
+        var register = await api.AddRegisterAsync(tenant);
+
+        var problem = await PostProblem(api.ClientFor(tenant), Sale(register.Id, time: DateTimeOffset.UtcNow.AddHours(-48).AddMinutes(-6)), HttpStatusCode.BadRequest);
+
+        Assert.Equal(ProblemCodes.TooOld, problem.Code);
+        Assert.Empty(await Rows(api));
+    }
+
+    [Fact]
     public async Task Issue_ByteParity_WithTheGoldenSaleFixture()
     {
         await using var api = await SefApi.CreateAsync(new FixedClock(GoldenTime));
@@ -411,6 +454,24 @@ public class CouponsApiTests
         Assert.True(only.KeyAvailable);
         Assert.Contains("O=811234567", only.CertificateSubject);
         Assert.NotNull(only.CertificateNotAfter);
+    }
+
+    [Fact]
+    public async Task GetRegisters_KeyAvailable_IsATestDecrypt()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var tenant = Guid.NewGuid();
+        var healthy = await api.AddRegisterAsync(tenant);
+        var unknownKeyId = await api.AddRegisterAsync(tenant, protectWith:
+            new AesGcmKeyStore(new Dictionary<string, byte[]> { ["v9"] = RandomNumberGenerator.GetBytes(32) }, "v9", "SEF_KEY"));
+        var wrongKey = await api.AddRegisterAsync(tenant, protectWith:
+            new AesGcmKeyStore(new Dictionary<string, byte[]> { [AesGcmKeyStore.DevKeyId] = RandomNumberGenerator.GetBytes(32) }, AesGcmKeyStore.DevKeyId, "SEF_KEY"));
+
+        var registers = (await api.ClientFor(tenant).GetFromJsonAsync<RegisterResponse[]>("/v1/registers", Json))!.ToDictionary(r => r.Id);
+
+        Assert.True(registers[healthy.Id].KeyAvailable);
+        Assert.False(registers[unknownKeyId.Id].KeyAvailable);
+        Assert.False(registers[wrongKey.Id].KeyAvailable);
     }
 
     [Fact]

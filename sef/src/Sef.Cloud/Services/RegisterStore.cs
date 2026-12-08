@@ -24,8 +24,19 @@ public sealed class RegisterStore(SefDbContext db, IKeyStore keys)
     public Task<List<SefRegister>> ListAsync(Guid tenantId, CancellationToken ct) =>
         db.Registers.AsNoTracking().Where(r => r.TenantId == tenantId).OrderBy(r => r.Branch).ThenBy(r => r.Pos).ThenBy(r => r.Id).ToListAsync(ct);
 
-    public bool KeyAvailable(SefRegister register) =>
-        keys.HasKey && register.EncryptedPrivateKeyPem is { Length: > 0 } stored && keys.IsProtected(stored);
+    public bool KeyAvailable(SefRegister register)
+    {
+        if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) return false;
+        try
+        {
+            _ = keys.Unprotect(register.EncryptedPrivateKeyPem, register.Id);
+            return true;
+        }
+        catch (Exception ex) when (ex is KeyNotConfiguredException or KeyUnreadableException)
+        {
+            return false;
+        }
+    }
 
     public async Task<UsableRegister> GetUsableAsync(Guid tenantId, Guid registerId, DateTimeOffset at, CancellationToken ct)
     {

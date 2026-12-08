@@ -74,7 +74,7 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
     {
         var now = clock.GetUtcNow();
         if (request.Time > now + FutureSkew) throw Invalid("The coupon time is in the future.");
-        if (request.Time < now - MaxAge) throw Invalid("The coupon time is older than the 48-hour offline deadline.");
+        if (request.Time < now - MaxAge) throw new SefProblemException(ProblemCodes.TooOld, 400, "The coupon time is older than the 48-hour offline deadline.");
 
         var (type, training) = request.Kind switch
         {
@@ -89,6 +89,7 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
         {
             throw Invalid("A cancellation or return must reference the original coupon.");
         }
+        if (type == FiscalCouponType.Sale && request.ReferenceCouponId is not null) throw Invalid("A sale doesn't reference another coupon.");
 
         using var key = training ? FiscalPki.GenerateKey() : ECDsa.Create();
         SefRegister register;
@@ -117,8 +118,8 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
 
         var issuerFields = new FiscalIssuer(register.BusinessId == 0 ? 1 : register.BusinessId, (ulong)register.Branch, (ulong)register.Pos,
             training ? 0 : register.ApplicationId, register.StoreLocation);
-        var lines = request.Lines.Select(l => new FiscalCouponLine(l.Name, string.IsNullOrWhiteSpace(l.Unit) ? DefaultUnit : l.Unit,
-            l.Quantity, l.UnitPrice, l.LineTotal, l.TaxLetter, string.IsNullOrWhiteSpace(l.CategoryCode) ? DefaultCategory : l.CategoryCode)).ToList();
+        var lines = request.Lines.Select(l => new FiscalCouponLine(l.Name, l.Unit ?? DefaultUnit,
+            l.Quantity, l.UnitPrice, l.LineTotal, l.TaxLetter, l.CategoryCode ?? DefaultCategory)).ToList();
         var payments = request.Payments.Select(p => new FiscalCouponPayment(PaymentType(p.Kind), p.Amount)).ToList();
 
         IssuedCoupon issued;
