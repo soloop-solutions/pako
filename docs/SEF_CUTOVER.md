@@ -303,3 +303,14 @@ None of these is built. Remote stays behind `Sef:AllowRemote` until each is clos
   coupon ids unique per `(TenantId, BusinessId)`, `BusinessId` in `RegisterResponse`). Until it is
   decided, a Remote pilot is limited to ONE company per PAKO instance and per SEF tenant.
   `[ERION TO CONFIRM: option A or B, and the one-company pilot limit.]`
+
+## 9. The lifted SEF repository
+
+`~/dev/sef` is a local lifted copy of `sef/` with its history preserved (`git subtree split -P sef`,
+branch `sef-lift` at `e975473`, lifted from worktree commit `d16dda0`; the new repository's own
+commit on top is `59dbf94`). It has no remote. The in-repo `sef/` stays the source of truth until
+the PAKO side switches to consuming SEF as a package or a submodule
+`[ERION TO CONFIRM: package or submodule, and when]`. Until then any change must be mirrored in both.
+Already diverged in the lifted copy only: neutral wording of the PAKO mentions in `Sef.Fiscal.Xk`
+comments and two key-store tests, and the test connection variable `SEF_TEST_POSTGRES_CONNECTION`
+(the in-repo tests read `PAKO_TEST_POSTGRES_CONNECTION`).
