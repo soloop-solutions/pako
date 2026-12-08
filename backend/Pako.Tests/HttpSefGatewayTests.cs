@@ -158,6 +158,7 @@ public partial class PosTests
         entity.CertificatePem = expired.ExportCertificatePem();
         entity.EncryptedPrivateKeyPem = "fk1.unreadable";
         entity.SefRegisterId = LinkedSefRegister;
+        entity.SefCouponIdFloor = 0;
         await c.Db.SaveChangesAsync();
         return (c, register, session);
     }
@@ -174,6 +175,7 @@ public partial class PosTests
             entity.CertificatePem = certificate;
             entity.EncryptedPrivateKeyPem = Keys.Protect(key.ExportECPrivateKeyPem(), entity.Id);
             entity.SefRegisterId = LinkedSefRegister;
+            entity.SefCouponIdFloor = 0;
             await c.Db.SaveChangesAsync();
         }
         return (c, register, session);

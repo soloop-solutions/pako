@@ -11,6 +11,12 @@ namespace Pako.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<long>(
+                name: "SefCouponIdFloor",
+                table: "pos_registers",
+                type: "bigint",
+                nullable: true);
+
             migrationBuilder.AddColumn<Guid>(
                 name: "SefRegisterId",
                 table: "pos_registers",
@@ -78,6 +84,10 @@ namespace Pako.Infrastructure.Migrations
 
             migrationBuilder.DropIndex(
                 name: "IX_pos_registers_SefRegisterId",
+                table: "pos_registers");
+
+            migrationBuilder.DropColumn(
+                name: "SefCouponIdFloor",
                 table: "pos_registers");
 
             migrationBuilder.DropColumn(

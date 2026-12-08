@@ -1146,6 +1146,16 @@ public class PosService
         }
     }
 
+    private async Task EnsureSefFloorCurrentAsync(Company company, PosRegister register, Store store)
+    {
+        if (register.SefCouponIdFloor is not { } floor) throw new PosSefFloorStaleException(Fail("PosSefFloorStale").Message);
+        var last = CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 9_999_999_999L);
+        var issuedLocally = await _db.FiscalDocuments.AsNoTracking().AnyAsync(d => d.CompanyId == company.Id && d.CouponId > floor && d.CouponId <= last
+            && d.Type != FiscalDocumentType.Training
+            && (d.AtkStatus == AtkStatus.Pending || d.AtkStatus == AtkStatus.Rejected || (d.AtkStatus == AtkStatus.Accepted && d.Attempts > 0)));
+        if (issuedLocally) throw new PosSefFloorStaleException(Fail("PosSefFloorStale").Message);
+    }
+
     private ECDsa LoadRegisterKey(PosRegister register, DateTime serverIssuedAt)
     {
         if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) throw Fail("PosFiscalRequired");
@@ -1225,6 +1235,7 @@ public class PosService
         // register's stored private key (cloud-hosted flow, Art. 34 "one certificate per SEF installation").
         if (fiscal is null)
         {
+            if (!_gateway.HoldsKeysLocally && register.SefRegisterId is not null) await EnsureSefFloorCurrentAsync(company, register, store);
             var serverIssuedAt = ServerNow;
             using var key = _gateway.HoldsKeysLocally ? LoadRegisterKey(register, serverIssuedAt) : null;
             var issued = await IssueAsync(company, register, store, order, CouponRequest(order, register, store, businessId, 0, "", serverIssuedAt,
@@ -1838,3 +1849,5 @@ public class PosSefUnavailableException(string message) : PosException(message);
 public class PosSefRefusedException(string message) : PosException(message);
 
 public class PosSefCouponMismatchException(string message) : PosException(message);
+
+public class PosSefFloorStaleException(string message) : PosException(message);

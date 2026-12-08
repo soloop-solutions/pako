@@ -58,6 +58,7 @@ public partial class PosTests
         entity.CertificatePem = expired.ExportCertificatePem();
         entity.EncryptedPrivateKeyPem = "fk1.unreadable";
         entity.SefRegisterId = await c.Db.PosRegisters.AnyAsync(r => r.SefRegisterId == LinkedSefRegister) ? Guid.NewGuid() : LinkedSefRegister;
+        entity.SefCouponIdFloor = 0;
         await c.Db.SaveChangesAsync();
         return (register, session);
     }

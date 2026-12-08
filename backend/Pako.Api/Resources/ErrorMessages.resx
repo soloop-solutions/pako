@@ -2199,4 +2199,10 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="PosSefShadowSummaryDays" xml:space="preserve">
     <value>The summary covers 1 to 90 days.</value>
   </data>
+  <data name="PosSefFloorStale" xml:space="preserve">
+    <value>This register issued coupons in PAKO after it was last linked to the fiscal service. Run ATK verification for the register again before selling. The sale was not saved.</value>
+  </data>
+  <data name="PosSefCouponIdCollision" xml:space="preserve">
+    <value>The fiscal service issued a coupon number PAKO already holds. The sale was not saved. Stop selling on this register and contact support.</value>
+  </data>
 </root>

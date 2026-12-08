@@ -614,13 +614,32 @@ public class PosController : ControllerBase
             .MaxAsync(d => (int?)d.DailyNumber);
         if (register.SefRegisterId is { } linked)
         {
-            if (couponIdFloor is not { } floor) return (linked, null);
+            if (couponIdFloor is not { } floor)
+            {
+                if (register.SefCouponIdFloor is null)
+                {
+                    register.SefCouponIdFloor = 0;
+                    await _db.SaveChangesAsync();
+                }
+                return (linked, null);
+            }
             var held = (await sef.ListRegistersAsync(CancellationToken.None)).FirstOrDefault(r => r.Id == linked)?.CouponIdFloor ?? 0;
-            if (floor <= held) return (linked, null);
+            if (floor <= held)
+            {
+                register.SefCouponIdFloor = Math.Max(register.SefCouponIdFloor ?? 0, held);
+                await _db.SaveChangesAsync();
+                return (linked, null);
+            }
             try
             {
                 await sef.SetNumberingFloorAsync(linked, new Sef.Contracts.NumberingFloorRequest(floor, dailyFloor ?? 0, DateOnly.FromDateTime(local)),
                     CancellationToken.None);
+                StageFiscalEvent(register, "SefNumberingFloorRaised", $"sefRegisterId={linked}; couponIdFloor={floor}");
+            }
+            catch (SefProblemException ex) when (ex.Status == StatusCodes.Status409Conflict && ex.Code == SefProblemCodes.NumberingFloorBelowRange)
+            {
+                _logger.LogInformation("The SEF already issued coupons above {CouponIdFloor} for register {RegisterId} of company {CompanyId}; its numbering is ahead of PAKO",
+                    floor, register.Id, register.CompanyId);
             }
             catch (SefProblemException ex) when (ex.Status == StatusCodes.Status409Conflict)
             {
@@ -628,7 +647,7 @@ public class PosController : ControllerBase
                     register.Id, register.CompanyId, floor, ex.Code, ex.Message);
                 return (linked, StatusCode(502, _localizer["PosSefRefused"].Value));
             }
-            StageFiscalEvent(register, "SefNumberingFloorRaised", $"sefRegisterId={linked}; couponIdFloor={floor}");
+            register.SefCouponIdFloor = Math.Max(register.SefCouponIdFloor ?? 0, floor);
             await _db.SaveChangesAsync();
             return (linked, null);
         }
@@ -646,6 +665,7 @@ public class PosController : ControllerBase
             return (Guid.Empty, Conflict(_localizer["PosSefRegisterConflict"].Value));
         }
         register.SefRegisterId = created.Id;
+        register.SefCouponIdFloor = Math.Max(created.CouponIdFloor ?? 0, couponIdFloor ?? 0);
         StageFiscalEvent(register, "SefRegisterLinked", $"sefRegisterId={created.Id}");
         await _db.SaveChangesAsync();
         return (created.Id, null);
@@ -1218,11 +1238,15 @@ public class PosController : ControllerBase
                 await _db.SaveChangesAsync();
                 if (transaction is not null) await transaction.CommitAsync();
             }
-            catch when (!result.Duplicate && result.Fiscal.AtkStatus == AtkStatus.SefManaged)
+            catch (Exception ex) when (!result.Duplicate && result.Fiscal.AtkStatus == AtkStatus.SefManaged)
             {
                 _logger.LogError("SefCouponUncommitted: the SEF issued coupon {CouponId} with idempotency key {IdempotencyKey} but the order was not committed",
                     result.Fiscal.CouponId, PosService.SefIdempotencyKey(register.Id, result.Order.ClientUuid, PosService.SefKind(result.Fiscal.Type)));
-                throw;
+                if (ex is not DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_fiscal_documents_CompanyId_CouponId" } }) throw;
+                _db.ChangeTracker.Clear();
+                _logger.LogError("SefCouponIdCollision: the SEF issued coupon {CouponId} for register {RegisterId} of company {CompanyId}, a number PAKO already holds",
+                    result.Fiscal.CouponId, register.Id, companyId);
+                return Conflict(_localizer["PosSefCouponIdCollision"].Value);
             }
 
             // T02: send to ATK AFTER the DB commit (Doc 4, Art. 25 §5.1: write-once, read-many).
@@ -1252,7 +1276,7 @@ public class PosController : ControllerBase
             _db.ChangeTracker.Clear();
             return StatusCode(StatusCodes.Status502BadGateway, ex.Message);
         }
-        catch (PosSefCouponMismatchException ex)
+        catch (Exception ex) when (ex is PosSefCouponMismatchException or PosSefFloorStaleException)
         {
             _db.ChangeTracker.Clear();
             return Conflict(ex.Message);

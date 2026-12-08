@@ -7224,6 +7224,9 @@ namespace Pako.Infrastructure.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<long?>("SefCouponIdFloor")
+                        .HasColumnType("bigint");
+
                     b.Property<Guid?>("SefRegisterId")
                         .HasColumnType("uuid");
 

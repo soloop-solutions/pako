@@ -104,6 +104,7 @@ public partial class PosTests
                 var entity = await c.Db.PosRegisters.SingleAsync();
                 entity.CertificatePem = certificate;
                 entity.SefRegisterId = LinkedSefRegister;
+                entity.SefCouponIdFloor = 0;
                 await c.Db.SaveChangesAsync();
 
                 var result = await PosWith(c, InProcess(c), new ThrowingKeys()).SubmitOrder(c.Id, TillSigned(c, session.Id, key));

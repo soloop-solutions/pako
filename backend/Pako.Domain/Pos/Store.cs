@@ -75,6 +75,7 @@ public class PosRegister
     [Pako.Domain.Shared.AuditIgnore]
     public string? EncryptedPrivateKeyPem { get; set; }
     public Guid? SefRegisterId { get; set; }
+    public long? SefCouponIdFloor { get; set; }
     // The cash account this till's drawer posts to (a Cash sub-type account).
     public Guid CashAccountId { get; set; }
     public bool IsActive { get; set; } = true;

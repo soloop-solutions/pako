@@ -12,7 +12,7 @@ using Pako.Infrastructure;
 namespace Pako.Infrastructure.Migrations
 {
     [DbContext(typeof(PakoDbContext))]
-    [Migration("20261208150220_AddSefRemoteSupport")]
+    [Migration("20261208161603_AddSefRemoteSupport")]
     partial class AddSefRemoteSupport
     {
         /// <inheritdoc />
@@ -7226,6 +7226,9 @@ namespace Pako.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<long?>("SefCouponIdFloor")
+                        .HasColumnType("bigint");
 
                     b.Property<Guid?>("SefRegisterId")
                         .HasColumnType("uuid");

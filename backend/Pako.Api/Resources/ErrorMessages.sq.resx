@@ -2199,4 +2199,10 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="PosSefShadowSummaryDays" xml:space="preserve">
     <value>Përmbledhja mbulon nga 1 deri në 90 ditë.</value>
   </data>
+  <data name="PosSefFloorStale" xml:space="preserve">
+    <value>Kjo arkë ka lëshuar kupona në PAKO pas lidhjes së fundit me shërbimin fiskal. Ekzekutoni përsëri verifikimin ATK për arkën para se të shisni. Shitja nuk u ruajt.</value>
+  </data>
+  <data name="PosSefCouponIdCollision" xml:space="preserve">
+    <value>Shërbimi fiskal lëshoi një numër kuponi që PAKO e ka tashmë. Shitja nuk u ruajt. Ndalni shitjen në këtë arkë dhe kontaktoni mbështetjen.</value>
+  </data>
 </root>
