@@ -14,7 +14,15 @@ public static class SchemaGuard
         var connection = new SqliteConnectionStringBuilder(LocalDbContext.ConnectionString(dataDirectory)) { Pooling = false, Mode = SqliteOpenMode.ReadWrite };
         await using var db = new LocalDbContext(new DbContextOptionsBuilder<LocalDbContext>().UseSqlite(connection.ToString()).Options);
         var known = db.Database.GetMigrations().ToHashSet(StringComparer.Ordinal);
-        var unknown = (await db.Database.GetAppliedMigrationsAsync(ct)).Where(m => !known.Contains(m)).ToList();
+        List<string> unknown;
+        try
+        {
+            unknown = (await db.Database.GetAppliedMigrationsAsync(ct)).Where(m => !known.Contains(m)).ToList();
+        }
+        catch (SqliteException ex)
+        {
+            return $"sef.db cannot be read as a Sef.Local database: {ex.Message.ReplaceLineEndings(" ")}";
+        }
         return unknown.Count == 0
             ? null
             : $"sef.db was migrated by a newer Sef.Local ({string.Join(", ", unknown)}); install that version or newer, this build will not open it.";

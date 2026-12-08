@@ -14,7 +14,7 @@ public static class LocalCli
 
     public static bool IsCommand(string[] args) => args.Length > 0 && args[0] is Snapshot or MarkRestored;
 
-    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error)
+    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, TimeProvider? clock = null)
     {
         if (!IsCommand(args) || !TryParse(args[1..], out var values) || !values.TryGetValue("--data", out var data)
             || (args[0] == Snapshot) != values.ContainsKey("--to") || values.Values.Any(v => !Path.IsPathFullyQualified(v)))
@@ -31,9 +31,9 @@ public static class LocalCli
         {
             return args[0] == Snapshot
                 ? await SnapshotAsync(data, values["--to"], output, error)
-                : await MarkRestoredAsync(data, output, error);
+                : await MarkRestoredAsync(data, output, error, clock ?? TimeProvider.System);
         }
-        catch (SqliteException ex)
+        catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
         {
             await error.WriteLineAsync($"{args[0]} failed: {ex.Message.ReplaceLineEndings(" ")}");
             return 1;
@@ -47,23 +47,29 @@ public static class LocalCli
             await error.WriteLineAsync($"{target} already exists; choose a new file.");
             return 1;
         }
-        await using (var connection = new SqliteConnection(ConnectionString(data)))
+        try
         {
-            await connection.OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText = "VACUUM INTO @target";
-            command.Parameters.AddWithValue("@target", target);
-            await command.ExecuteNonQueryAsync();
-        }
-        await using (var written = new FileStream(target, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-        {
+            await using (var connection = new SqliteConnection(ConnectionString(data)))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = "VACUUM INTO @target";
+                command.Parameters.AddWithValue("@target", target);
+                await command.ExecuteNonQueryAsync();
+            }
+            await using var written = new FileStream(target, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             written.Flush(true);
+        }
+        catch
+        {
+            File.Delete(target);
+            throw;
         }
         await output.WriteLineAsync($"Snapshot of {DatabasePath(data)} written to {target}.");
         return 0;
     }
 
-    private static async Task<int> MarkRestoredAsync(string data, TextWriter output, TextWriter error)
+    private static async Task<int> MarkRestoredAsync(string data, TextWriter output, TextWriter error, TimeProvider clock)
     {
         using var instanceLock = InstanceLock.TryAcquire(data);
         if (instanceLock is null)
@@ -80,20 +86,28 @@ public static class LocalCli
         await using var db = new LocalDbContext(new DbContextOptionsBuilder<LocalDbContext>().UseSqlite(ConnectionString(data)).Options);
         await using var tx = await db.Dialect.BeginWriteAsync(db, CancellationToken.None);
         var settings = await db.Settings.SingleAsync();
-        var now = DateTime.UtcNow;
+        var now = clock.GetUtcNow().UtcDateTime;
+        var previous = settings.RestoredAt;
+        var latestRegister = await db.Registers.MaxAsync(r => (DateTime?)r.CreatedAt);
+        var latestCoupon = await db.Coupons.MaxAsync(c => (DateTime?)c.IssuedAt);
+        var effective = new[] { now, latestRegister ?? now, latestCoupon ?? now, previous ?? now }.Max();
         var registers = settings.TenantId is { } tenant ? await db.Registers.CountAsync(r => r.TenantId == tenant) : 0;
-        settings.RestoredAt = now;
+        settings.RestoredAt = effective;
         if (settings.TenantId is { } tenantId)
         {
             db.AuditEvents.Add(new SefAuditEvent
             {
                 Id = Guid.NewGuid(), TenantId = tenantId, Kind = AuditKinds.RegistersRestored, At = now,
-                Detail = $"Marked as restored from a backup; {registers} register(s) can no longer issue.",
+                Detail = $"Marked as restored from a backup at {effective:O}; {registers} register(s) can no longer issue.",
             });
         }
         await db.SaveChangesAsync();
         await tx.CommitAsync();
-        await output.WriteLineAsync($"Marked as restored at {now:O}: {registers} register(s) can no longer issue; sending continues. Onboard a new POS number to sell.");
+        var again = previous is { } earlier
+            ? $" It was already marked at {earlier:O}; the mark only moves later, so registers onboarded since then are frozen too."
+            : string.Empty;
+        await output.WriteLineAsync(
+            $"Marked as restored at {effective:O}: {registers} register(s) can no longer issue; sending continues. Onboard a new POS number to sell.{again}");
         return 0;
     }
 

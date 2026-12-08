@@ -221,6 +221,109 @@ public class ClockGuardTests
         Assert.Single(await ClockAudits(host));
     }
 
+    private static Task<HttpResponseMessage> Acknowledge(LocalHost host) => host.Client.PostAsync("/v1/local/clock/acknowledge", null);
+
+    private static Task<List<SefAuditEvent>> Audits(LocalHost host, string kind) =>
+        host.WithStoreAsync(db => db.AuditEvents.AsNoTracking().Where(e => e.Kind == kind).OrderBy(e => e.Sequence).ToListAsync());
+
+    [Fact]
+    public async Task Clock_ForwardCorrection_EmptyOutbox_RecoversViaAtkObservation()
+    {
+        await using var host = await LocalHost.StartAsync();
+        var register = await host.OnboardedRegisterAsync(1, 1);
+        await Issued(host, register, "slow-clock");
+
+        host.Atk.Respond = AcceptDated(() => host.Now.AddMinutes(10));
+        await MakeDueAsync(host);
+        await host.RunSendOnceAsync();
+        Assert.Equal(0, await host.WithStoreAsync(db => db.Coupons.CountAsync(c => c.State == Sef.Core.Store.CouponState.Pending)));
+        var problem = await Refused(await Post(host, register, "drift"), ProblemCodes.ClockRejected);
+        Assert.Contains("ATK", problem.Message);
+
+        host.JumpWall(TimeSpan.FromMinutes(10));
+
+        await Issued(host, register, "corrected-forward");
+        Assert.Equal(1, host.Atk.Calls);
+    }
+
+    [Fact]
+    public async Task Clock_ForwardCorrection_RecoversViaAcknowledge_Audited()
+    {
+        await using var host = await LocalHost.StartAsync();
+        var register = await host.OnboardedRegisterAsync(1, 1);
+        await Issued(host, register, "before");
+
+        host.JumpWall(TimeSpan.FromMinutes(10));
+        await Refused(await Post(host, register, "jumped"), ProblemCodes.ClockRejected);
+
+        var acknowledged = await Acknowledge(host);
+        Assert.Equal(HttpStatusCode.NoContent, acknowledged.StatusCode);
+        await Issued(host, register, "after-acknowledge");
+
+        var audit = Assert.Single(await Audits(host, AuditKinds.ClockAcknowledged));
+        Assert.Equal(host.TenantId, audit.TenantId);
+        Assert.Contains("acknowledged", audit.Detail);
+        Assert.Null(await host.WithStoreAsync(db => AuditChain.VerifyAsync(db, host.TenantId, CancellationToken.None)));
+
+        host.JumpWall(TimeSpan.FromMinutes(10));
+        await Refused(await Post(host, register, "jumped-again"), ProblemCodes.ClockRejected);
+        Assert.Equal(2, (await ClockAudits(host)).Count);
+    }
+
+    [Fact]
+    public async Task Clock_Acknowledge_DoesNotLowerHighestIssuedAt()
+    {
+        await using var host = await LocalHost.StartAsync();
+        var register = await host.OnboardedRegisterAsync(1, 1);
+        var issued = await Issued(host, register, "latest");
+
+        host.JumpWall(TimeSpan.FromMinutes(-10));
+        await Refused(await Post(host, register, "behind"), ProblemCodes.ClockRejected);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Acknowledge(host)).StatusCode);
+        var problem = await Refused(await Post(host, register, "behind-after-acknowledge"), ProblemCodes.ClockRejected);
+        Assert.Contains("earlier than the last fiscal coupon", problem.Message);
+
+        host.SetNow(issued.IssuedAt.AddSeconds(5));
+        await Issued(host, register, "caught-up");
+    }
+
+    [Fact]
+    public async Task Clock_PostResumeDelta_Recovers()
+    {
+        await using var host = await LocalHost.StartAsync();
+        var register = await host.OnboardedRegisterAsync(1, 1);
+        host.Atk.Respond = AcceptDated(() => host.Now);
+        await Issued(host, register, "sent-before-sleep");
+        await MakeDueAsync(host);
+        await host.RunSendOnceAsync();
+        await Issued(host, register, "pending-over-sleep");
+
+        host.JumpWall(TimeSpan.FromMinutes(30));
+        await Refused(await Post(host, register, "after-resume"), ProblemCodes.ClockRejected);
+
+        await MakeDueAsync(host);
+        await host.RunSendOnceAsync();
+        Assert.Equal(2, host.Atk.Calls);
+        await Issued(host, register, "after-atk-date");
+
+        host.JumpWall(TimeSpan.FromMinutes(30));
+        await Refused(await Post(host, register, "second-resume-offline"), ProblemCodes.ClockRejected);
+        Assert.Equal(HttpStatusCode.NoContent, (await Acknowledge(host)).StatusCode);
+        await Issued(host, register, "after-acknowledge");
+    }
+
+    [Fact]
+    public async Task Clock_AnchoredAtStartup()
+    {
+        await using var host = await LocalHost.StartAsync();
+        var register = await host.OnboardedRegisterAsync(1, 1);
+
+        host.JumpWall(TimeSpan.FromMinutes(3));
+
+        await Refused(await Post(host, register, "first-ever"), ProblemCodes.ClockRejected);
+    }
+
     [Fact]
     public void Signed_NeverThrows()
     {

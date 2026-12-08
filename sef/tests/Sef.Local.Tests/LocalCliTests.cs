@@ -15,12 +15,24 @@ public class LocalCliTests
         Id = Guid.NewGuid(), TenantId = tenantId, Kind = AuditKinds.TenantBound, At = DateTime.UtcNow, Detail = detail,
     };
 
-    private static async Task<(int Exit, string Output, string Error)> Run(params string[] args)
+    private static Task<(int Exit, string Output, string Error)> Run(params string[] args) => RunAt(null, args);
+
+    private static async Task<(int Exit, string Output, string Error)> RunAt(TimeProvider? clock, params string[] args)
     {
         var output = new StringWriter();
         var error = new StringWriter();
-        var exit = await LocalCli.RunAsync(args, output, error);
+        var exit = await LocalCli.RunAsync(args, output, error, clock);
         return (exit, output.ToString(), error.ToString());
+    }
+
+    private static async Task<DateTime?> RestoredAt(string directory)
+    {
+        await using (var db = Open(directory))
+        {
+            var restoredAt = (await db.Settings.AsNoTracking().SingleAsync()).RestoredAt;
+            LocalStore.ClearPool(directory);
+            return restoredAt;
+        }
     }
 
     [Fact]
@@ -68,7 +80,7 @@ public class LocalCliTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            LocalStore.ClearPool(target);
             Directory.Delete(target, true);
         }
     }
@@ -111,7 +123,7 @@ public class LocalCliTests
 
             Assert.True(exit == 0, error);
             Assert.Contains("2", output);
-            SqliteConnection.ClearAllPools();
+            LocalStore.ClearPool(directory);
             await using var db = Open(directory);
             var settings = await db.Settings.SingleAsync();
             Assert.NotNull(settings.RestoredAt);
@@ -123,7 +135,7 @@ public class LocalCliTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            LocalStore.ClearPool(directory);
             Directory.Delete(directory, true);
         }
     }
@@ -155,7 +167,7 @@ public class LocalCliTests
                 await db.Database.ExecuteSqlRawAsync(
                     "INSERT INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ('20991231000000_FromANewerBuild', '10.0.11')");
             }
-            SqliteConnection.ClearAllPools();
+            LocalStore.ClearPool(directory);
 
             var message = await SchemaGuard.CheckAsync(directory, CancellationToken.None);
             var exit = await LocalProgram.Main(["--environment", "Testing", $"--SEF_LOCAL_DATA={directory}", $"--SEF_LOCAL_TOKEN={LocalHost.NewToken()}",
@@ -168,7 +180,92 @@ public class LocalCliTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            LocalStore.ClearPool(directory);
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task MarkRestored_ClockBehind_StillFreezesAllRegisters()
+    {
+        var directory = LocalHost.NewDirectory();
+        var tenant = Guid.NewGuid();
+        try
+        {
+            Guid first, second;
+            DateTime latestCreated;
+            await using (var host = await LocalHost.StartAsync(directory: directory, tenantId: tenant))
+            {
+                first = await host.OnboardedRegisterAsync(1, 1);
+                second = await host.OnboardedRegisterAsync(1, 2);
+                await ClockGuardTests.Issued(host, first, "sold");
+                latestCreated = await host.WithStoreAsync(db => db.Registers.MaxAsync(r => r.CreatedAt));
+            }
+
+            var (exit, output, error) = await RunAt(new MutableClock(DateTimeOffset.UtcNow.AddDays(-3)), "mark-restored", "--data", directory);
+
+            Assert.True(exit == 0, error);
+            var restoredAt = await RestoredAt(directory);
+            Assert.True(restoredAt >= latestCreated);
+            Assert.Contains(restoredAt!.Value.ToString("O"), output);
+            await using var restored = await LocalHost.StartAsync(directory: directory, tenantId: tenant);
+            await ClockGuardTests.Refused(await ClockGuardTests.Post(restored, first, "first-after"), Sef.Contracts.ProblemCodes.RegisterRestored);
+            await ClockGuardTests.Refused(await ClockGuardTests.Post(restored, second, "second-after"), Sef.Contracts.ProblemCodes.RegisterRestored);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task MarkRestored_Twice_NeverMovesBackwards()
+    {
+        var directory = LocalHost.NewDirectory();
+        try
+        {
+            await using (var host = await LocalHost.StartAsync(directory: directory))
+            {
+                await host.OnboardedRegisterAsync(1, 1);
+            }
+            var later = new MutableClock(DateTimeOffset.UtcNow.AddDays(1));
+
+            var (firstExit, _, _) = await RunAt(later, "mark-restored", "--data", directory);
+            var first = await RestoredAt(directory);
+            var (secondExit, secondOutput, _) = await RunAt(new MutableClock(DateTimeOffset.UtcNow.AddDays(-1)), "mark-restored", "--data", directory);
+            var second = await RestoredAt(directory);
+
+            Assert.Equal((0, 0), (firstExit, secondExit));
+            Assert.Equal(later.UtcNow, first);
+            Assert.Equal(first, second);
+            Assert.Contains("already", secondOutput);
+        }
+        finally
+        {
+            LocalStore.ClearPool(directory);
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task NotADatabase_Exits78_OneLine()
+    {
+        var directory = LocalHost.NewDirectory();
+        Directory.CreateDirectory(directory);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(directory, "sef.db"), "this is not a database file at all, just text padding it out....");
+
+            var message = await SchemaGuard.CheckAsync(directory, CancellationToken.None);
+            var exit = await LocalProgram.Main(["--environment", "Testing", $"--SEF_LOCAL_DATA={directory}", $"--SEF_LOCAL_TOKEN={LocalHost.NewToken()}",
+                "--urls", "http://127.0.0.1:5099", "--Sef:AllowDevKey=true"]);
+
+            Assert.Equal(78, exit);
+            Assert.NotNull(message);
+            Assert.DoesNotContain('\n', message);
+        }
+        finally
+        {
             Directory.Delete(directory, true);
         }
     }

@@ -77,6 +77,13 @@ public sealed class ClockGuard
         if ((serverTime - wall).Duration() <= _options.AtkReanchorWithin) Volatile.Write(ref _anchor, new Mark(wall, mono));
     }
 
+    public void Acknowledge(Guid tenantId)
+    {
+        Volatile.Write(ref _atk, null);
+        Volatile.Write(ref _anchor, new Mark(_wall.GetUtcNow(), _mono.ElapsedMilliseconds));
+        _refusing[tenantId] = false;
+    }
+
     public async Task WriteRefusalsAsync(SefStoreContext db, CancellationToken ct)
     {
         var taken = new List<ClockRefusal>();
@@ -113,6 +120,11 @@ public sealed class ClockGuard
         }
 
         var mono = _mono.ElapsedMilliseconds;
+        var atk = Volatile.Read(ref _atk);
+        if (atk is not null && (now - Projected(atk, mono)).Duration() <= _options.AtkReanchorWithin)
+        {
+            Volatile.Write(ref _anchor, new Mark(now, mono));
+        }
         var anchor = Volatile.Read(ref _anchor);
         var jump = now - anchor.Wall - TimeSpan.FromMilliseconds(mono - anchor.Mono);
         if (jump.Duration() > _options.JumpTolerance)
@@ -120,9 +132,9 @@ public sealed class ClockGuard
             return $"The computer clock jumped by {Minutes(jump)} minutes while Sef.Local was running. Set the correct date and time before issuing.";
         }
 
-        if (Volatile.Read(ref _atk) is { } atk)
+        if (atk is not null)
         {
-            var drift = now - (atk.Wall + TimeSpan.FromMilliseconds(mono - atk.Mono));
+            var drift = now - Projected(atk, mono);
             if (drift.Duration() > _options.AtkDriftLimit)
             {
                 return $"The computer clock differs from ATK's clock by {Minutes(drift)} minutes. Correct the date and time before issuing.";
@@ -142,6 +154,8 @@ public sealed class ClockGuard
         var highest = stored is { } s ? new DateTimeOffset(DateTime.SpecifyKind(s, DateTimeKind.Utc)) : DateTimeOffset.MinValue;
         return _highest.AddOrUpdate(tenantId, highest, (_, current) => current > highest ? current : highest);
     }
+
+    private static DateTimeOffset Projected(Mark atk, long mono) => atk.Wall + TimeSpan.FromMilliseconds(mono - atk.Mono);
 
     private static string Minutes(TimeSpan span) => span.TotalMinutes.ToString("+0.0;-0.0", System.Globalization.CultureInfo.InvariantCulture);
 }

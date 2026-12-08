@@ -117,6 +117,7 @@ public static class AuditKinds
     public const string TenantBound = "TenantBound";
     public const string ClockRefused = "ClockRefused";
     public const string RegistersRestored = "RegistersRestored";
+    public const string ClockAcknowledged = "ClockAcknowledged";
 }
 
 public class SefAuditEvent

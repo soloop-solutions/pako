@@ -64,9 +64,15 @@ internal sealed class LocalStore : IAsyncDisposable
         return coupon;
     }
 
+    public static void ClearPool(string directory)
+    {
+        using var connection = new SqliteConnection(LocalDbContext.ConnectionString(directory));
+        SqliteConnection.ClearPool(connection);
+    }
+
     public async ValueTask DisposeAsync()
     {
-        SqliteConnection.ClearAllPools();
+        ClearPool(Directory);
         try
         {
             System.IO.Directory.Delete(Directory, true);

@@ -151,7 +151,7 @@ internal sealed class LocalHost : ISefHost
     {
         Client.Dispose();
         await _factory.DisposeAsync();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        LocalStore.ClearPool(Directory);
         if (!_ownsDirectory) return;
         try
         {
