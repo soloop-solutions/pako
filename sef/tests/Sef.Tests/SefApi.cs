@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Hosting;
@@ -6,7 +7,7 @@ using Microsoft.AspNetCore.TestHost;
 using Google.Protobuf;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Sef.Cloud;
+using Sef.Cloud.Auth;
 using Sef.Cloud.Data;
 using Sef.Cloud.Services;
 using Sef.Core.Keys;
@@ -14,11 +15,6 @@ using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Atk;
 
 namespace Sef.Tests;
-
-internal sealed class FixedTenantAccessor(Guid tenantId) : ITenantAccessor
-{
-    public Guid TenantId { get; } = tenantId;
-}
 
 internal sealed class FixedClock(DateTimeOffset now) : TimeProvider
 {
@@ -51,6 +47,7 @@ internal sealed class SefApi : IAsyncDisposable
             b.UseEnvironment("Testing");
             b.UseSetting("ConnectionStrings:Sef", database.ConnectionString);
             b.UseSetting("Sef:Jobs:Send:Enabled", "false");
+            b.UseSetting("Sef:AllowDevKey", "true");
             if (clock is not null) b.ConfigureTestServices(s => s.AddSingleton(clock));
             if (atk is not null) b.ConfigureTestServices(s => s.AddHttpClient<AtkFiscalClient>().ConfigurePrimaryHttpMessageHandler(() => atk));
             if (services is not null) b.ConfigureTestServices(services);
@@ -58,8 +55,23 @@ internal sealed class SefApi : IAsyncDisposable
         return new SefApi(database, root);
     }
 
-    public HttpClient ClientFor(Guid tenantId) =>
-        _root.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<ITenantAccessor>(new FixedTenantAccessor(tenantId)))).CreateClient();
+    public HttpClient ClientFor(Guid tenantId, Guid? registerId = null) => ClientWithToken(Mint(tenantId, registerId).Token);
+
+    public HttpClient ClientWithToken(string token)
+    {
+        var client = _root.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    public (SefApiCredential Credential, string Token) Mint(Guid tenantId, Guid? registerId = null)
+    {
+        var minted = CredentialTokens.Create(tenantId, registerId, DateTime.UtcNow);
+        using var db = Database.CreateContext();
+        db.ApiCredentials.Add(minted.Credential);
+        db.SaveChanges();
+        return minted;
+    }
 
     public HttpClient AnonymousClient() => _root.CreateClient();
 

@@ -21,8 +21,8 @@ public sealed class RegisterStore(SefDbContext db, IKeyStore keys)
         await db.Registers.AsNoTracking().SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == registerId && r.IsActive, ct)
             ?? throw new SefProblemException(ProblemCodes.NotFound, 404, "The register does not exist.");
 
-    public Task<List<SefRegister>> ListAsync(Guid tenantId, CancellationToken ct) =>
-        db.Registers.AsNoTracking().Where(r => r.TenantId == tenantId).OrderBy(r => r.Branch).ThenBy(r => r.Pos).ThenBy(r => r.Id).ToListAsync(ct);
+    public Task<List<SefRegister>> ListAsync(Guid tenantId, Guid? registerId, CancellationToken ct) =>
+        db.Registers.AsNoTracking().Where(r => r.TenantId == tenantId && (registerId == null || r.Id == registerId)).OrderBy(r => r.Branch).ThenBy(r => r.Pos).ThenBy(r => r.Id).ToListAsync(ct);
 
     public bool KeyAvailable(SefRegister register)
     {

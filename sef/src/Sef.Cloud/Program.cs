@@ -1,6 +1,9 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Sef.Cloud;
+using Sef.Cloud.Auth;
 using Sef.Cloud.Data;
 using Sef.Cloud.Services;
 using Sef.Contracts;
@@ -8,7 +11,28 @@ using Sef.Core.Keys;
 using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Issuing;
 
+if (CredentialCli.IsCommand(args))
+{
+    var cli = WebApplication.CreateBuilder(new WebApplicationOptions());
+    return await CredentialCli.RunAsync(args, cli.Configuration.GetConnectionString("Sef"), cli.Environment.EnvironmentName, Console.Out, Console.Error);
+}
+
 var builder = WebApplication.CreateBuilder(args);
+var environment = builder.Environment;
+var allowDevKey = builder.Configuration.GetValue("Sef:AllowDevKey", false);
+if (allowDevKey && environment.IsProduction())
+{
+    throw new InvalidOperationException("Sef:AllowDevKey must not be set in Production.");
+}
+var keyStore = AesGcmKeyStore.From(builder.Configuration, allowDevFallback: environment.IsDevelopment() || allowDevKey, envPrefix: "SEF_KEY");
+if (!keyStore.HasKey && !environment.IsDevelopment() && !environment.IsEnvironment("Testing"))
+{
+    throw new InvalidOperationException("SEF_KEY (or SEF_KEY_<ID> with SEF_KEY_ACTIVE) is required outside Development.");
+}
+if (environment.IsProduction() && string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("Sef")))
+{
+    throw new InvalidOperationException("ConnectionStrings:Sef is required in Production.");
+}
 
 builder.Services.AddDbContext<SefDbContext>((sp, options) =>
     options.UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Sef")));
@@ -22,12 +46,7 @@ builder.Services.Configure<ApiBehaviorOptions>(o => o.InvalidModelStateResponseF
 builder.Services.AddOpenApi();
 
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<IKeyStore>(sp =>
-{
-    var environment = sp.GetRequiredService<IHostEnvironment>();
-    return AesGcmKeyStore.From(sp.GetRequiredService<IConfiguration>(),
-        allowDevFallback: environment.IsDevelopment() || environment.IsEnvironment("Testing"), envPrefix: "SEF_KEY");
-});
+builder.Services.AddSingleton<IKeyStore>(keyStore);
 builder.Services.AddScoped<IFiscalNumbering, SefNumbering>();
 builder.Services.AddScoped(sp => new CouponIssuer(sp.GetRequiredService<IFiscalNumbering>(),
     sp.GetRequiredService<IConfiguration>().GetValue("Sef:SignatureEncoding", SignatureEncoding.Der)));
@@ -53,14 +72,27 @@ builder.Services.AddScoped<CouponDispatcher>();
 builder.Services.AddScoped<OnboardingService>();
 builder.Services.AddSingleton<CouponSendJob>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<CouponSendJob>());
-builder.Services.AddSingleton<ITenantAccessor, DenyAllTenantAccessor>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<HttpTenantAccessor>();
+builder.Services.AddScoped<ITenantAccessor>(sp => sp.GetRequiredService<HttpTenantAccessor>());
+builder.Services.AddScoped<ICredentialScope>(sp => sp.GetRequiredService<HttpTenantAccessor>());
+builder.Services.AddAuthentication(ApiKeyAuthenticationHandler.Scheme)
+    .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.Scheme, null);
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder(ApiKeyAuthenticationHandler.Scheme).RequireAuthenticatedUser().Build())
+    .AddPolicy(SefPolicies.TenantWide, p => p.AddAuthenticationSchemes(ApiKeyAuthenticationHandler.Scheme).RequireAuthenticatedUser()
+        .RequireAssertion(c => !c.User.HasClaim(claim => claim.Type == SefClaims.Register)));
 
 var app = builder.Build();
 
 app.UseMiddleware<ProblemMiddleware>();
-app.MapOpenApi();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapOpenApi().AllowAnonymous();
+app.MapGet("/healthz", () => Results.Text("ok")).AllowAnonymous().ExcludeFromDescription();
 app.MapControllers();
 
-app.Run();
+await app.RunAsync();
+return 0;
 
 public partial class Program;

@@ -6,17 +6,19 @@ namespace Sef.Cloud.Controllers;
 
 [ApiController]
 [Route("v1")]
-public class CouponsController(ITenantAccessor tenant, CouponService coupons, CouponDispatcher dispatcher) : ControllerBase
+public class CouponsController(ICredentialScope tenant, CouponService coupons, CouponDispatcher dispatcher) : ControllerBase
 {
     [HttpPost("coupons")]
     [ProducesResponseType<CouponResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<CouponResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Issue([FromBody] IssueCouponRequest request, CancellationToken ct)
     {
+        tenant.RequireRegister(request.RegisterId);
         var (response, replayed) = await coupons.IssueAsync(tenant.TenantId, request, ct);
         return replayed ? Ok(response) : StatusCode(StatusCodes.Status201Created, response);
     }
@@ -25,7 +27,7 @@ public class CouponsController(ITenantAccessor tenant, CouponService coupons, Co
     [ProducesResponseType<CouponResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetCoupon(Guid id, CancellationToken ct) =>
-        await coupons.FindAsync(tenant.TenantId, id, ct) is { } coupon
+        await coupons.FindAsync(tenant.TenantId, id, tenant.RegisterId, ct) is { } coupon
             ? Ok(coupon)
             : NotFound(new ProblemResponse(ProblemCodes.NotFound, "The coupon does not exist."));
 
@@ -33,5 +35,5 @@ public class CouponsController(ITenantAccessor tenant, CouponService coupons, Co
     [ProducesResponseType<CouponResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Retry(Guid id, CancellationToken ct) => Ok(await dispatcher.RetryAsync(tenant.TenantId, id, ct));
+    public async Task<IActionResult> Retry(Guid id, CancellationToken ct) => Ok(await dispatcher.RetryAsync(tenant.TenantId, id, tenant.RegisterId, ct));
 }

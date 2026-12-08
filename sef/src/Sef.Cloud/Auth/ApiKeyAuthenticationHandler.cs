@@ -1,0 +1,70 @@
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Sef.Cloud.Data;
+using Sef.Contracts;
+
+namespace Sef.Cloud.Auth;
+
+public static class SefClaims
+{
+    public const string Tenant = "sef:tenant";
+    public const string Register = "sef:register";
+    public const string Credential = "sef:credential";
+}
+
+public static class SefPolicies
+{
+    public const string TenantWide = "SefTenantWide";
+}
+
+public sealed class ApiKeyAuthenticationHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder,
+    SefDbContext db) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    public const string Scheme = "SefApiKey";
+    private const string BearerPrefix = "Bearer ";
+
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        string? header = Request.Headers.Authorization;
+        if (string.IsNullOrEmpty(header)) return AuthenticateResult.NoResult();
+        if (!header.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase)) return Invalid();
+
+        var token = header[BearerPrefix.Length..].Trim();
+        SefApiCredential? credential = null;
+        if (CredentialTokens.TryParseId(token, out var id))
+        {
+            credential = await db.ApiCredentials.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, Context.RequestAborted);
+        }
+        var matches = CredentialTokens.Verify(token, credential?.KeyHash);
+        if (credential is null || !matches || credential.RevokedAt is not null) return Invalid();
+
+        var claims = new List<Claim>
+        {
+            new(SefClaims.Tenant, credential.TenantId.ToString("D")),
+            new(SefClaims.Credential, credential.Id.ToString("D")),
+        };
+        if (credential.RegisterId is { } registerId) claims.Add(new Claim(SefClaims.Register, registerId.ToString("D")));
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme)), Scheme));
+    }
+
+    protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        Response.StatusCode = StatusCodes.Status401Unauthorized;
+        Response.Headers.WWWAuthenticate = "Bearer";
+        await Response.WriteAsJsonAsync(new ProblemResponse(ProblemCodes.Unauthorized, "A valid API credential is required."));
+    }
+
+    protected override async Task HandleForbiddenAsync(AuthenticationProperties properties)
+    {
+        Response.StatusCode = StatusCodes.Status403Forbidden;
+        await Response.WriteAsJsonAsync(new ProblemResponse(ProblemCodes.Forbidden, "The credential is limited to one register and cannot do this."));
+    }
+
+    private static AuthenticateResult Invalid() => AuthenticateResult.Fail("The API credential is not valid.");
+}

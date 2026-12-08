@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Sef.Cloud.Auth;
 using Sef.Cloud.Data;
 using Sef.Cloud.Services;
 using Sef.Contracts;
@@ -9,17 +11,19 @@ namespace Sef.Cloud.Controllers;
 
 [ApiController]
 [Route("v1")]
-public class RegistersController(ITenantAccessor tenant, OnboardingService onboarding, RegisterStore registers) : ControllerBase
+public class RegistersController(ICredentialScope tenant, OnboardingService onboarding, RegisterStore registers) : ControllerBase
 {
     [HttpGet("registers")]
     [ProducesResponseType<RegisterResponse[]>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListRegisters(CancellationToken ct)
     {
-        var list = await registers.ListAsync(tenant.TenantId, ct);
+        var list = await registers.ListAsync(tenant.TenantId, tenant.RegisterId, ct);
         return Ok(list.Select(ToResponse).ToArray());
     }
 
     [HttpPost("registers")]
+    [Authorize(Policy = SefPolicies.TenantWide)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<RegisterResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status409Conflict)]
@@ -27,6 +31,8 @@ public class RegistersController(ITenantAccessor tenant, OnboardingService onboa
         StatusCode(StatusCodes.Status201Created, ToResponse(await onboarding.CreateAsync(tenant.TenantId, request, ct)));
 
     [HttpPost("registers/{id:guid}/verify")]
+    [Authorize(Policy = SefPolicies.TenantWide)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<VerifyRegisterResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]
@@ -34,6 +40,8 @@ public class RegistersController(ITenantAccessor tenant, OnboardingService onboa
     public async Task<IActionResult> Verify(Guid id, CancellationToken ct) => Ok(await onboarding.VerifyAsync(tenant.TenantId, id, ct));
 
     [HttpPost("registers/{id:guid}/onboard")]
+    [Authorize(Policy = SefPolicies.TenantWide)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<RegisterResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]
@@ -44,6 +52,8 @@ public class RegistersController(ITenantAccessor tenant, OnboardingService onboa
         Ok(ToResponse(await onboarding.OnboardAsync(tenant.TenantId, id, request, ct)));
 
     [HttpPut("registers/{id:guid}/certificate")]
+    [Authorize(Policy = SefPolicies.TenantWide)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<RegisterResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]

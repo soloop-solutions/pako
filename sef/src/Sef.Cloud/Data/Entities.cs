@@ -95,3 +95,23 @@ public class SefApiCredential
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? RevokedAt { get; set; }
 }
+
+
+public static class AuditKinds
+{
+    public const string OnboardKeyReplaced = "OnboardKeyReplaced";
+    public const string RegisterOnboarded = "RegisterOnboarded";
+    public const string CredentialMinted = "CredentialMinted";
+    public const string CredentialRevoked = "CredentialRevoked";
+}
+
+public class SefAuditEvent
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid? CredentialId { get; set; }
+    public string Kind { get; set; } = string.Empty;
+    public Guid? RegisterId { get; set; }
+    public DateTime At { get; set; }
+    public string? Detail { get; set; }
+}

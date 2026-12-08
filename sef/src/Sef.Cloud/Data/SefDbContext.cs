@@ -12,6 +12,7 @@ public class SefDbContext(DbContextOptions<SefDbContext> options) : DbContext(op
     public DbSet<SefCoupon> Coupons => Set<SefCoupon>();
     public DbSet<SefTransmissionLog> TransmissionLog => Set<SefTransmissionLog>();
     public DbSet<SefApiCredential> ApiCredentials => Set<SefApiCredential>();
+    public DbSet<SefAuditEvent> AuditEvents => Set<SefAuditEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -73,6 +74,15 @@ public class SefDbContext(DbContextOptions<SefDbContext> options) : DbContext(op
             b.Property(c => c.KeyHash).IsRequired().HasMaxLength(128);
             b.HasIndex(c => c.KeyHash).IsUnique();
             b.HasIndex(c => c.TenantId);
+        });
+
+        modelBuilder.Entity<SefAuditEvent>(b =>
+        {
+            b.ToTable("audit_events");
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Kind).IsRequired().HasMaxLength(32);
+            b.Property(e => e.Detail).HasMaxLength(1000);
+            b.HasIndex(e => new { e.TenantId, e.At });
         });
     }
 }

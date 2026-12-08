@@ -106,6 +106,7 @@ public static class ProblemCodes
     public const string DuplicateKeyDifferentPayload = "DuplicateKeyDifferentPayload";
     public const string NotFound = "NotFound";
     public const string Unauthorized = "Unauthorized";
+    public const string Forbidden = "Forbidden";
     public const string TooOld = "TooOld";
     public const string CouponBeingSent = "CouponBeingSent";
     public const string RegisterExists = "RegisterExists";

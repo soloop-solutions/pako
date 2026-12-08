@@ -22,9 +22,10 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
     public const int MaxIdempotencyKeyLength = 128;
     private const string IdempotencyIndex = "IX_coupons_TenantId_IdempotencyKey";
 
-    public async Task<CouponResponse?> FindAsync(Guid tenantId, Guid id, CancellationToken ct)
+    public async Task<CouponResponse?> FindAsync(Guid tenantId, Guid id, Guid? registerId, CancellationToken ct)
     {
-        var row = await db.Coupons.AsNoTracking().SingleOrDefaultAsync(c => c.TenantId == tenantId && c.Id == id, ct);
+        var row = await db.Coupons.AsNoTracking()
+            .SingleOrDefaultAsync(c => c.TenantId == tenantId && c.Id == id && (registerId == null || c.RegisterId == registerId), ct);
         return row is null ? null : ToResponse(row);
     }
 

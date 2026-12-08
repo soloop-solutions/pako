@@ -15,6 +15,7 @@ public sealed class OnboardingService(
     AtkFiscalClient atk,
     SefAtkOptions options,
     TimeProvider clock,
+    ICredentialScope caller,
     ILogger<OnboardingService> logger)
 {
     public async Task<SefRegister> CreateAsync(Guid tenantId, CreateRegisterRequest request, CancellationToken ct)
@@ -79,7 +80,7 @@ public sealed class OnboardingService(
         RequireAtkIdentity(register);
 
         var now = clock.GetUtcNow().UtcDateTime;
-        if (IsOnboarded(register, now, request.ReplaceUnreadableKey))
+        if (IsOnboarded(register, now, request.ReplaceUnreadableKey, out var replacedKeyId))
         {
             throw new SefProblemException(ProblemCodes.RegisterExists, 409, "The register is already onboarded: its certificate is valid and its signing key is held.");
         }
@@ -123,6 +124,11 @@ public sealed class OnboardingService(
         register.EncryptedPrivateKeyPem = protectedKey;
         register.CertificatePem = certificatePem;
         register.ApplicationId = options.ApplicationId;
+        if (replacedKeyId is not null)
+        {
+            Audit(AuditKinds.OnboardKeyReplaced, register, now, $"Unreadable signing key (key id {replacedKeyId}) replaced by a new key with certificate {thumbprint}.");
+        }
+        Audit(AuditKinds.RegisterOnboarded, register, now, $"Certificate {thumbprint} valid until {notAfter:O}.");
         await db.SaveChangesAsync(ct);
 
         logger.LogInformation("Register {RegisterId} onboarded with certificate {Thumbprint} valid until {NotAfter:O}", register.Id, thumbprint, notAfter);
@@ -279,8 +285,16 @@ public sealed class OnboardingService(
     private static SefProblemException Busy() =>
         new(ProblemCodes.OnboardingInProgress, 409, "Another onboarding or certificate change of this register is in progress.");
 
-    private bool IsOnboarded(SefRegister register, DateTime now, bool replaceUnreadableKey)
+    private void Audit(string kind, SefRegister register, DateTime now, string detail) =>
+        db.AuditEvents.Add(new SefAuditEvent
+        {
+            Id = Guid.NewGuid(), TenantId = register.TenantId, CredentialId = caller.CredentialId, Kind = kind, RegisterId = register.Id,
+            At = now, Detail = detail,
+        });
+
+    private bool IsOnboarded(SefRegister register, DateTime now, bool replaceUnreadableKey, out string? replacedKeyId)
     {
+        replacedKeyId = null;
         if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) return false;
         if (!keys.HasKey)
         {
@@ -307,6 +321,7 @@ public sealed class OnboardingService(
             }
             logger.LogCritical("Replacing the unreadable signing key of register {RegisterId} (key id {KeyId}) at the operator's request",
                 register.Id, keyId ?? "unknown");
+            replacedKeyId = keyId ?? "unknown";
             return false;
         }
 

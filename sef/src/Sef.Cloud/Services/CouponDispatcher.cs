@@ -64,9 +64,9 @@ public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeP
         }
     }
 
-    public async Task<CouponResponse> RetryAsync(Guid tenantId, Guid couponId, CancellationToken ct)
+    public async Task<CouponResponse> RetryAsync(Guid tenantId, Guid couponId, Guid? registerId, CancellationToken ct)
     {
-        if (!await db.Coupons.AnyAsync(c => c.TenantId == tenantId && c.Id == couponId, ct))
+        if (!await db.Coupons.AnyAsync(c => c.TenantId == tenantId && c.Id == couponId && (registerId == null || c.RegisterId == registerId), ct))
         {
             throw new SefProblemException(ProblemCodes.NotFound, 404, "The coupon does not exist.");
         }
