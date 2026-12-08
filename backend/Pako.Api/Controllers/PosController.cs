@@ -448,6 +448,42 @@ public class PosController : ControllerBase
         }
     }
 
+    [HttpPost("sef/sync", Name = "SyncSefCoupons")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<ActionResult<SefCouponSyncResponse>> SyncSefCoupons(Guid companyId, [FromServices] SefCredentialStore credentials,
+        [FromServices] SefCouponSync? sync = null)
+    {
+        if (sync is null)
+        {
+            _logger.LogError("No SEF client is configured; the coupon sync of company {CompanyId} did not run", companyId);
+            return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+        }
+        try
+        {
+            await credentials.GetTokenAsync(companyId, CancellationToken.None);
+        }
+        catch (SefCredentialMissingException)
+        {
+            _logger.LogError("The coupon sync of company {CompanyId} did not run: no SEF credential", companyId);
+            return StatusCode(502, _localizer["PosSefCredentialMissing"].Value);
+        }
+        catch (Exception ex) when (ex is FiscalKeyNotConfiguredException or FiscalKeyUnreadableException)
+        {
+            _logger.LogError("The coupon sync of company {CompanyId} did not run: the SEF credential cannot be decrypted", companyId);
+            return StatusCode(503, _localizer["PosFiscalKeyUnavailable"].Value);
+        }
+        try
+        {
+            var (checkedCount, accepted, stillOpen) = await sync.RunAsync(companyId, SefCouponSync.BatchSize, CancellationToken.None);
+            return Ok(new SefCouponSyncResponse(checkedCount, accepted, stillOpen));
+        }
+        catch (SefUnavailableException ex)
+        {
+            _logger.LogWarning("The SEF could not be reached during the coupon sync of company {CompanyId}: {Reason}", companyId, ex.Message);
+            return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+        }
+    }
+
     private async Task<ActionResult<RegisterResponse>> SaveCertificateThroughSefAsync(PosRegister register, string certificatePem, SefClient sef)
     {
         if (register.SefRegisterId is not { } sefRegisterId) return BadRequest(_localizer["PosSefRegisterNotLinked"].Value);

@@ -1119,6 +1119,10 @@ public class PosService
     // branch (3 digits) · POS (3 digits) · the till's own running number (10 digits).
     public static long CouponIdFor(int branch, int pos, long sequence) => CouponIds.CouponIdFor(branch, pos, sequence);
 
+    public static string SefIdempotencyKey(Guid registerId, Guid clientUuid, string kind) => $"{registerId:N}:{clientUuid:N}:{kind}";
+
+    public static string SefKind(FiscalDocumentType type) => type == FiscalDocumentType.Training ? "Training" : ((FiscalCouponType)(int)type).ToString();
+
     private async Task<IssuedCoupon> IssueAsync(Company company, PosRegister register, Store store, PosOrder order, FiscalCouponRequest r, bool training, ECDsa? key)
     {
         try
@@ -1127,7 +1131,7 @@ public class PosService
                 r.Time, r.OperatorId, r.Lines, r.Payments, r.ReferenceNo, r.TotalDiscount);
             var kind = training ? "Training" : r.Type.ToString();
             if (!training && !_gateway.HoldsKeysLocally && order.ClientUuid == Guid.Empty) throw Fail("PosClientUuidRequired");
-            return await _gateway.IssueAsync(new SefIssue(request, $"{register.Id:N}:{order.ClientUuid:N}:{kind}", training, key, order.Id, register.SefRegisterId),
+            return await _gateway.IssueAsync(new SefIssue(request, SefIdempotencyKey(register.Id, order.ClientUuid, kind), training, key, order.Id, register.SefRegisterId),
                 CancellationToken.None);
         }
         catch (FiscalCouponIdRangeExhaustedException)

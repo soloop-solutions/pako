@@ -461,3 +461,4 @@ public record SaveSefCredentialRequest(string Token)
     public override string ToString() => "SaveSefCredentialRequest { Token = (redacted) }";
 }
 public record SefCredentialResponse(bool Configured, Guid? TenantId = null, DateTime? SetAt = null);
+public record SefCouponSyncResponse(int Checked, int Accepted, int StillOpen);

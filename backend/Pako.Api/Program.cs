@@ -179,11 +179,16 @@ if (sefMode.Mode != Pako.Api.Services.Sef.SefMode.InProcess)
 {
     Pako.Api.Services.Sef.SefClientFactory.AddHttpClient(builder.Services, sefMode.BaseUrl!);
     builder.Services.AddScoped<Pako.Api.Services.Sef.SefClientFactory>();
+    builder.Services.AddScoped<Pako.Api.Services.Sef.SefCouponSync>();
 }
 switch (sefMode.Mode)
 {
     case Pako.Api.Services.Sef.SefMode.Remote:
         builder.Services.AddScoped<Pako.Api.Services.Sef.ISefGateway, Pako.Api.Services.Sef.HttpSefGateway>();
+        if (builder.Configuration.GetValue("BackgroundJobs:Enabled", true))
+        {
+            builder.Services.AddHostedService<Pako.Api.Services.Sef.SefCouponSyncJob>();
+        }
         break;
     case Pako.Api.Services.Sef.SefMode.Shadow:
         builder.Services.AddScoped<Pako.Api.Services.Sef.ISefGateway, Pako.Api.Services.Sef.ShadowSefGateway>();

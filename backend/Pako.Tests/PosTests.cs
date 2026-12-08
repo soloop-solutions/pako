@@ -65,15 +65,15 @@ public partial class PosTests : IAsyncLifetime
         return controller;
     }
 
-    private async Task<Co> SeedAsync()
+    private async Task<Co> SeedAsync(PakoDbContext? into = null, string fiscalNumber = "811234567")
     {
-        var db = await PostgresTestDatabase.CreateAsync();
-        _contexts.Add(db);
+        var db = into ?? await PostgresTestDatabase.CreateAsync();
+        if (into is null) _contexts.Add(db);
         var userId = Guid.NewGuid();
         var created = await As(new CompaniesController(db, new NullStringLocalizer<ErrorMessages>()), userId).Create(new CreateCompanyRequest("Market Co"));
         var companyId = ((CompanyResponse)Assert.IsAssignableFrom<ObjectResult>(created.Result).Value!).Id;
         var company = await db.Companies.SingleAsync(c => c.Id == companyId);
-        company.FiscalNumber = "811234567";
+        company.FiscalNumber = fiscalNumber;
 
         var laptop = new Item { Id = Guid.NewGuid(), CompanyId = companyId, Code = 1, Name = "Laptop", Unit = "copë", Type = ItemType.Goods, TrackInventory = true };
         var customer = new Partner { Id = Guid.NewGuid(), CompanyId = companyId, Name = "Arben", IsCustomer = true, FiscalNumber = "1234567890" };
