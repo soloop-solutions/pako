@@ -47,6 +47,6 @@ public class LocalDbContextDesignTimeFactory : IDesignTimeDbContextFactory<Local
 {
     public LocalDbContext CreateDbContext(string[] args) =>
         new(new DbContextOptionsBuilder<LocalDbContext>()
-            .UseSqlite($"Data Source={Environment.GetEnvironmentVariable("SEF_LOCAL_DESIGN_DB") ?? "sef-design.db"}")
+            .UseSqlite($"Data Source={Environment.GetEnvironmentVariable("SEF_LOCAL_DESIGN_DB") ?? throw new InvalidOperationException("Set SEF_LOCAL_DESIGN_DB to a scratch database file.")}")
             .Options);
 }

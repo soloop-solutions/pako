@@ -47,7 +47,7 @@ public class LocalStoreTests
         {
             await using (var tamper = store.NewContext())
             {
-                await Scalar(tamper, "PRAGMA synchronous=OFF; PRAGMA foreign_keys=OFF;");
+                await Scalar(tamper, "PRAGMA synchronous=OFF; PRAGMA foreign_keys=OFF; PRAGMA recursive_triggers=OFF;");
             }
 
             await using var db = store.NewContext();
@@ -56,6 +56,7 @@ public class LocalStoreTests
             Assert.Equal("wal", await Scalar(connection, "PRAGMA journal_mode"));
             Assert.Equal(2L, await Scalar(connection, "PRAGMA synchronous"));
             Assert.Equal(1L, await Scalar(connection, "PRAGMA foreign_keys"));
+            Assert.Equal(1L, await Scalar(connection, "PRAGMA recursive_triggers"));
         }
     }
 
@@ -153,6 +154,114 @@ public class LocalStoreTests
             db.Database.ExecuteSqlRawAsync("DELETE FROM coupons WHERE \"Id\" = {0}", coupon.Id));
         Assert.Contains(WriteOnceFragment, deleted.Message);
         Assert.NotNull(await Read("Id"));
+    }
+
+    private static async Task<string> CopyRowSql(LocalDbContext db, string table, Dictionary<string, string> overrides)
+    {
+        var columns = await db.Database.SqlQueryRaw<string>("SELECT name AS \"Value\" FROM pragma_table_info({0}) ORDER BY cid", table).ToListAsync();
+        return "SELECT " + string.Join(", ", columns.Select(c => overrides.TryGetValue(c, out var value) ? value : "\"" + c + "\"")) + " FROM " + table;
+    }
+
+    private static Task<string?> Fingerprint(LocalDbContext db, string table, string columns) =>
+        db.Database.SqlQueryRaw<string>("SELECT group_concat(" + columns + ", ';') AS \"Value\" FROM " + table).SingleOrDefaultAsync();
+
+    private static async Task AssertRefusedUnchanged(LocalStore store, string table, string columns, Func<LocalDbContext, Task<string>> statement)
+    {
+        await using var db = store.NewContext();
+        var before = await Fingerprint(db, table, columns);
+        Assert.NotNull(before);
+        var sql = await statement(db);
+        var refused = await Assert.ThrowsAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync(sql));
+        Assert.Contains(WriteOnceFragment, refused.Message);
+        Assert.Equal(before, await Fingerprint(db, table, columns));
+    }
+
+    private static async Task<(LocalStore Store, SefRegister Register, SefCoupon Coupon)> StoreWithCouponAsync()
+    {
+        var store = await LocalStore.CreateAsync();
+        var register = await store.AddRegisterAsync(Guid.NewGuid(), 1, 1);
+        var coupon = await store.AddCouponAsync(LocalStore.Coupon(register, CouponIds.CouponIdFor(1, 1, 1), DateTime.UtcNow));
+        return (store, register, coupon);
+    }
+
+    private const string CouponColumns = "\"Id\" || '|' || \"IdempotencyKey\" || '|' || \"CouponId\" || '|' || \"Signature\"";
+
+    [Fact]
+    public async Task Replace_Coupon_SameId_RefusedWriteOnce()
+    {
+        var (store, _, _) = await StoreWithCouponAsync();
+        await using var _store = store;
+        await AssertRefusedUnchanged(store, "coupons", CouponColumns, async db =>
+            "INSERT OR REPLACE INTO coupons " + await CopyRowSql(db, "coupons", new() { ["Signature"] = "'tampered'" }));
+    }
+
+    [Fact]
+    public async Task Replace_Coupon_SameTenantCouponId_RefusedWriteOnce()
+    {
+        var (store, _, _) = await StoreWithCouponAsync();
+        await using var _store = store;
+        await AssertRefusedUnchanged(store, "coupons", CouponColumns, async db =>
+            "REPLACE INTO coupons " + await CopyRowSql(db, "coupons", new()
+            {
+                ["Id"] = "'" + Guid.NewGuid().ToString().ToUpperInvariant() + "'", ["IdempotencyKey"] = "'replacement'",
+                ["Signature"] = "'tampered'",
+            }));
+    }
+
+    [Fact]
+    public async Task Upsert_Coupon_SignedColumn_RefusedWriteOnce()
+    {
+        var (store, _, _) = await StoreWithCouponAsync();
+        await using var _store = store;
+        await AssertRefusedUnchanged(store, "coupons", CouponColumns, async db =>
+            "INSERT INTO coupons " + await CopyRowSql(db, "coupons", []) + " WHERE true ON CONFLICT (\"Id\") DO UPDATE SET \"Signature\" = 'tampered'");
+    }
+
+    [Fact]
+    public async Task Replace_AuditEvent_SameSequence_Refused()
+    {
+        await using var store = await LocalStore.CreateAsync();
+        await using (var seed = store.NewContext())
+        {
+            seed.AuditEvents.Add(new SefAuditEvent { Id = Guid.NewGuid(), TenantId = Guid.NewGuid(), Kind = AuditKinds.RegisterCreated, At = DateTime.UtcNow, Detail = "original" });
+            await seed.SaveChangesAsync();
+        }
+        await AssertRefusedUnchanged(store, "audit_events", "\"Id\" || '|' || \"Sequence\" || '|' || \"Detail\" || '|' || \"Hash\"", async db =>
+            "INSERT OR REPLACE INTO audit_events " + await CopyRowSql(db, "audit_events", new()
+            {
+                ["Id"] = "'" + Guid.NewGuid().ToString().ToUpperInvariant() + "'", ["Detail"] = "'rewritten'",
+            }));
+    }
+
+    [Fact]
+    public async Task Replace_LocalSettings_Row1_Refused()
+    {
+        await using var store = await LocalStore.CreateAsync();
+        var tenant = Guid.NewGuid();
+        await using (var bind = store.NewContext())
+        {
+            (await bind.Settings.SingleAsync()).TenantId = tenant;
+            await bind.SaveChangesAsync();
+        }
+        await AssertRefusedUnchanged(store, "local_settings", "\"Id\" || '|' || \"TenantId\"", _ =>
+            Task.FromResult("INSERT OR REPLACE INTO local_settings (\"Id\", \"TenantId\") VALUES (1, '" + Guid.NewGuid().ToString().ToUpperInvariant() + "')"));
+    }
+
+    [Fact]
+    public async Task Replace_RegisterCertificate_Refused()
+    {
+        var (store, register, _) = await StoreWithCouponAsync();
+        await using var _store = store;
+        await using (var seed = store.NewContext())
+        {
+            seed.RegisterCertificates.Add(new SefRegisterCertificate
+            {
+                Id = Guid.NewGuid(), TenantId = register.TenantId, RegisterId = register.Id, CertificatePem = "pem", Thumbprint = "original", ReplacedAt = DateTime.UtcNow,
+            });
+            await seed.SaveChangesAsync();
+        }
+        await AssertRefusedUnchanged(store, "register_certificates", "\"Id\" || '|' || \"CertificatePem\" || '|' || \"Thumbprint\"", async db =>
+            "INSERT OR REPLACE INTO register_certificates " + await CopyRowSql(db, "register_certificates", new() { ["Thumbprint"] = "'tampered'" }));
     }
 
     [Fact]
