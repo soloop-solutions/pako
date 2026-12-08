@@ -4,6 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using Pako.Api.Authorization;
 using Pako.Api.Contracts;
 using Pako.Api.Services;
+using Pako.Api.Services.Sync;
+using Pako.Domain.Hr;
+using Pako.Domain.Sync;
 
 namespace Pako.Api.Controllers;
 
@@ -39,17 +42,29 @@ public class SyncAdminController : ControllerBase
         Wrap(new PaginatedResponse<HomeResponse>(new List<HomeResponse> { Home() }, 1, 1, 50));
 
     [HttpPost("homes", Name = "SyncCreateHome")]
-    [RequireCompanyAccess(adminOnly: true)]
-    public Task<ActionResult<HomeResponse>> CreateHomeStub(Guid companyId, CreateHomeRequest request) => Wrap(Home());
+    [RequireCompanyAccess(module: AccessModule.Inventory, approve: true)]
+    public async Task<ActionResult<HomeResponse>> CreateHome(Guid companyId, CreateHomeRequest request, [FromServices] HomeRegistry registry)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name)) return BadRequest();
+        return Ok(ToResponse(await registry.CreateAsync(companyId, request.Name)));
+    }
 
     [HttpPost("homes/{id:guid}/pairing-code", Name = "SyncPairingCode")]
-    [RequireCompanyAccess(adminOnly: true)]
-    public Task<ActionResult<PairingCodeResponse>> PairingCodeStub(Guid companyId, Guid id) =>
-        Wrap(new PairingCodeResponse("ABCD-EFGH", Now.AddMinutes(15)));
+    [RequireCompanyAccess(module: AccessModule.Inventory, approve: true)]
+    public async Task<ActionResult<PairingCodeResponse>> PairingCode(Guid companyId, Guid id, [FromServices] HomeRegistry registry)
+    {
+        if (await registry.IssuePairingCodeAsync(companyId, id) is not { } issued) return NotFound();
+        return Ok(new PairingCodeResponse(issued.Code, issued.ExpiresAt));
+    }
 
     [HttpPost("homes/{id:guid}/revoke", Name = "SyncRevokeHome")]
-    [RequireCompanyAccess(adminOnly: true)]
-    public Task<IActionResult> RevokeHomeStub(Guid companyId, Guid id) => Task.FromResult<IActionResult>(NoContent());
+    [RequireCompanyAccess(module: AccessModule.Inventory, approve: true)]
+    public async Task<IActionResult> RevokeHome(Guid companyId, Guid id, [FromServices] HomeRegistry registry) =>
+        await registry.RevokeAsync(companyId, id) ? NoContent() : NotFound();
+
+    private static HomeResponse ToResponse(SyncHome home) =>
+        new(home.Id, home.Name, home.LastSeenAt, false, home.ClockSkewMs, home.UnsentEvents, home.OldestUnsentAt, null,
+            home.CurrentEpochId, 0, home.RevokedAt, home.OfflineAfterHours, home.HeldMasterRows);
 
     [HttpPut("homes/{id:guid}/settings", Name = "SyncHomeSettings")]
     [RequireCompanyAccess(adminOnly: true)]

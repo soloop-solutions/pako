@@ -292,9 +292,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 return Task.CompletedTask;
             },
         };
-    });
+    })
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, Pako.Api.Auth.HomeTokenAuthenticationHandler>(
+        Pako.Api.Auth.HomeTokenAuthenticationHandler.SchemeName, _ => { });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(o => o.AddPolicy(Pako.Api.Auth.HomeTokenAuthenticationHandler.Policy, p => p
+    .AddAuthenticationSchemes(Pako.Api.Auth.HomeTokenAuthenticationHandler.SchemeName)
+    .RequireClaim(Pako.Api.Auth.HomeTokenAuthenticationHandler.HomeIdClaim)));
+builder.Services.AddScoped<Pako.Api.Services.Sync.HomeRegistry>();
 
 var app = builder.Build();
 

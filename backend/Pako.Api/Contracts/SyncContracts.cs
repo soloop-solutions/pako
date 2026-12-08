@@ -4,9 +4,15 @@ namespace Pako.Api.Contracts;
 
 public record SefOutboxBands(int Pending, int Past24h, int Past36h, int Overdue, int Rejected);
 
-public record PairHomeRequest(string Code, string MachineName);
+public record PairHomeRequest(string Code, string MachineName)
+{
+    public override string ToString() => $"PairHomeRequest {{ MachineName = {MachineName} }}";
+}
 
-public record PairHomeResponse(Guid HomeId, Guid CloudCompanyId, string Token);
+public record PairHomeResponse(Guid HomeId, Guid CloudCompanyId, string Token)
+{
+    public override string ToString() => $"PairHomeResponse {{ HomeId = {HomeId}, CloudCompanyId = {CloudCompanyId} }}";
+}
 
 public record SyncEventDto(Guid EventId, long Seq, string Kind, DateTimeOffset OccurredAt, JsonElement Payload);
 
@@ -122,7 +128,10 @@ public record HomeResponse(
 
 public record CreateHomeRequest(string Name);
 
-public record PairingCodeResponse(string Code, DateTimeOffset ExpiresAt);
+public record PairingCodeResponse(string Code, DateTimeOffset ExpiresAt)
+{
+    public override string ToString() => $"PairingCodeResponse {{ ExpiresAt = {ExpiresAt:O} }}";
+}
 
 public record HomeSettingsRequest(int OfflineAfterHours);
 

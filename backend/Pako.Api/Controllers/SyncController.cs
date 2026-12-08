@@ -1,21 +1,33 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Localization;
+using Pako.Api.Auth;
 using Pako.Api.Contracts;
+using Pako.Api.Services.Sync;
 
 namespace Pako.Api.Controllers;
 
 [ApiController]
 [Route("api/sync")]
-[Authorize]
+[Authorize(AuthenticationSchemes = HomeTokenAuthenticationHandler.SchemeName, Policy = HomeTokenAuthenticationHandler.Policy)]
+[HomeScope]
 public class SyncController : ControllerBase
 {
     private static readonly Guid HomeId = Guid.Parse("5e7f0000-0000-4000-8000-000000000001");
-    private static readonly Guid CompanyId = Guid.Parse("c0a10000-0000-4000-8000-000000000001");
 
     [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("pair", Name = "SyncPair")]
-    public Task<ActionResult<PairHomeResponse>> PairStub(PairHomeRequest request) =>
-        Task.FromResult<ActionResult<PairHomeResponse>>(Ok(new PairHomeResponse(HomeId, CompanyId, "stub-home-token")));
+    public async Task<ActionResult<PairHomeResponse>> Pair(
+        PairHomeRequest request, [FromServices] HomeRegistry registry, [FromServices] IStringLocalizer<ErrorMessages> localizer)
+    {
+        var paired = await registry.PairAsync(request.Code, request.MachineName);
+        if (paired is not null) return Ok(paired);
+        var problem = new ProblemDetails { Status = StatusCodes.Status400BadRequest, Title = localizer["SyncPairingCodeInvalid"].Value };
+        problem.Extensions["code"] = "SyncPairingCodeInvalid";
+        return BadRequest(problem);
+    }
 
     [HttpPost("events", Name = "SyncPostEvents")]
     public Task<ActionResult<SyncEventsResponse>> EventsStub(SyncEventsRequest request) =>

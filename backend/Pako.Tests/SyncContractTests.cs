@@ -49,16 +49,6 @@ public sealed class SyncContractTests
     }
 
     [Fact]
-    public async Task Stub_PostSyncPair_ReturnsPairing()
-    {
-        var result = await new SyncController().PairStub(new PairHomeRequest("ABCD-EFGH", "Prizren"));
-        var body = Ok(result);
-        Assert.NotEqual(Guid.Empty, body.HomeId);
-        Assert.NotEqual(Guid.Empty, body.CloudCompanyId);
-        Assert.False(string.IsNullOrEmpty(body.Token));
-    }
-
-    [Fact]
     public async Task Stub_PostSyncEpochs_Returns204()
     {
         var result = await new SyncController().OpenEpochStub(new OpenEpochRequest(Guid.NewGuid(), null, "Install"));
@@ -93,30 +83,10 @@ public sealed class SyncContractTests
     }
 
     [Fact]
-    public async Task Stub_PostCreateHome_ReturnsHomeStatusFixture()
-    {
-        var result = await new SyncAdminController().CreateHomeStub(CompanyId, new CreateHomeRequest("Prizren"));
-        Assert.Equal(Fixture<HomeResponse>("sync-home-status.json"), Json(Ok(result)));
-    }
-
-    [Fact]
     public async Task Stub_PutHomeSettings_ReturnsHomeStatusFixture()
     {
         var result = await new SyncAdminController().HomeSettingsStub(CompanyId, Guid.NewGuid(), new HomeSettingsRequest(48));
         Assert.Equal(Fixture<HomeResponse>("sync-home-status.json"), Json(Ok(result)));
-    }
-
-    [Fact]
-    public async Task Stub_PostPairingCode_ReturnsCode()
-    {
-        var body = Ok(await new SyncAdminController().PairingCodeStub(CompanyId, Guid.NewGuid()));
-        Assert.False(string.IsNullOrEmpty(body.Code));
-    }
-
-    [Fact]
-    public async Task Stub_PostRevokeHome_Returns204()
-    {
-        Assert.IsType<NoContentResult>(await new SyncAdminController().RevokeHomeStub(CompanyId, Guid.NewGuid()));
     }
 
     [Fact]

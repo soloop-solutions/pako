@@ -2217,4 +2217,10 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="PosSefRegisterRestored" xml:space="preserve">
     <value>This till's fiscal data came from a backup. Onboard it under a new till number to keep selling.</value>
   </data>
+  <data name="SyncPairingCodeInvalid" xml:space="preserve">
+    <value>This pairing code is wrong or has expired. Create a new one in the cloud.</value>
+  </data>
+  <data name="SyncHomeRevoked" xml:space="preserve">
+    <value>This PC is no longer paired with the cloud. Pair it again.</value>
+  </data>
 </root>

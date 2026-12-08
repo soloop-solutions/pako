@@ -2217,4 +2217,10 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="PosSefRegisterRestored" xml:space="preserve">
     <value>Të dhënat fiskale të kësaj arke erdhën nga një kopje rezervë. Regjistrojeni me një numër të ri arke për të vazhduar shitjen.</value>
   </data>
+  <data name="SyncPairingCodeInvalid" xml:space="preserve">
+    <value>Ky kod çiftimi është i gabuar ose ka skaduar. Krijoni një të ri në cloud.</value>
+  </data>
+  <data name="SyncHomeRevoked" xml:space="preserve">
+    <value>Ky kompjuter nuk është më i çiftuar me cloud-in. Çiftojeni përsëri.</value>
+  </data>
 </root>
