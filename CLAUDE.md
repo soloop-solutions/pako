@@ -115,8 +115,10 @@ pnpm --filter web build
   of a linked register. Blockers (iv) and (ix) in `docs/SEF_CUTOVER.md` section 8 are still open, (iii) awaits Erion's confirmation, `Sef:Mode` is still
   process-wide, and the section 10 acceptance checklist must be complete (with Erion's written go) first.
   Rollback: drain `SefManaged` rows with `POST pos/sef/sync` before InProcess; after switching back to Remote and
-  before any sale, run `atk-verify` on every linked register and confirm the SEF `couponIdFloor` (section 7).
-- Dev fiscal key needs `Pako:AllowDevFiscalKey` (Development and Testing only, never elsewhere). Dev databases from
+  before any sale, run `atk-verify` on every linked register and confirm the SEF `couponIdFloor` (section 7). Remote
+  sales refuse with 409 `PosSefFloorStale` while PAKO holds a self-issued coupon above `pos_registers.SefCouponIdFloor`.
+- Dev fiscal key: Development may use it without the flag; Testing needs `Pako:AllowDevFiscalKey`; every other
+  environment refuses that flag at startup, and it must never be set in production. Dev databases from
   before Plan 3 must be recreated (migrations `AddSefRemoteSupport` and SEF `InitialSefSchema` were regenerated).
 - SEF host: `SEF_KEY` (or `SEF_KEY_<ID>` + `SEF_KEY_ACTIVE`) outside Development; `Sef:AllowDevKey` only in
   Development and Testing. Config table in `sef/README.md`.

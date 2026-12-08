@@ -115,7 +115,9 @@ and its stored floor, so a floor lifts the first SEF number above PAKO's. PAKO s
   floor the SEF holds, it calls `PUT /v1/registers/{id}/numbering-floor` (tenant-wide credential). The SEF floor is
   raise-only (lowering it, or moving the daily floor to an earlier day, is refused with 409; a value equal to the
   current floor is a no-op) and may be raised at any time. The SEF refuses a floor below the highest coupon number
-  already issued in the range; PAKO then answers 502 `PosSefRefused` and logs the reason.
+  already issued in the range with 409 `NumberingFloorBelowRange`: the SEF is already ahead of PAKO, so PAKO logs it at
+  Information and goes on (`atk-verify`/`atk-onboard` succeed). Any other refusal answers 502 `PosSefRefused` and is
+  logged. When the SEF is ahead, the daily number floor is not raised either.
 - Each raise writes a `NumberingFloorSet` audit row in the SEF and a `SefNumberingFloorRaised` audit event in PAKO.
 
 To read the floor the SEF holds, call `GET /v1/registers` with the company credential: each register carries
@@ -218,9 +220,28 @@ Every PAKO order after the cutover has a coupon, and every SEF coupon has a PAKO
 
 Orphan report (SEF coupons PAKO has no fiscal document for): `GET api/companies/{companyId}/pos/sef/orphans?from=<date>&to=<date>`
 (company admin with the POS module; default last 30 days, at most 400 days). It lists the company's non-Training SEF
-coupons whose `CouponId` is not in PAKO's `fiscal_documents` (`idempotencyKey`, `couponId`, `issuedAt`, `state`,
-`kind`) and must return `[]`. PAKO signs after every PAKO refusal now, so an orphan means a crash between the SEF call
-and PAKO's save, or a bug; triage each row with Erion.
+coupons that no PAKO fiscal document matches on both `CouponId` and idempotency key (register, order `ClientUuid`,
+kind), so a SEF coupon whose number collides with a PAKO-issued one is still listed (`idempotencyKey`, `couponId`,
+`issuedAt`, `state`, `kind`); it must return `[]`. PAKO signs after every PAKO refusal now, so an orphan means a crash
+between the SEF call and PAKO's save, a sale the cashier cancelled after the fiscal service did not answer, or a bug.
+
+### Orphan triage (daily during the pilot)
+
+An orphan is a coupon the SEF numbered, signed and will send to ATK, for which PAKO recorded no order: the customer
+may have left with goods PAKO never booked, or with nothing while ATK counts a sale.
+
+1. Each morning call `GET api/companies/{companyId}/pos/sef/orphans?from=<yesterday>&to=<today>` per pilot company.
+2. For every row note `idempotencyKey` (`<registerId>:<clientUuid>:<kind>`), `couponId`, `issuedAt` and `state`. The
+   register id and `ClientUuid` identify the till attempt; match them with the cashier and the till's paper trail.
+3. Until a void path exists in the SEF: report every row to Erion the same day. Do not resubmit the sale with a
+   different basket (the SEF answers 409 `PosSefCouponMismatch` for the same `ClientUuid`, and a new `ClientUuid` makes a
+   second coupon). Do not delete or edit anything in either database.
+
+The web till keeps a sale whose answer did not arrive (502, 503 or no response) on a Remote register: it stores the
+exact request in the browser's session storage (per register, survives a reload of that tab), locks the basket behind
+a "Sale not confirmed" dialog and offers "Retry sale" (same request, same `ClientUuid`, so the SEF returns the coupon
+it already issued) or "Cancel sale" (after confirmation; a coupon the SEF did issue then shows up as an orphan). A
+cleared browser or another tab loses the stored attempt: that is also an orphan to triage.
 
 ATK status of SEF coupons: PAKO stores them as `AtkStatus = 'SefManaged'` and never sends them. `SefCouponSync` reads the
 state back from the SEF (`GET /v1/coupons/by-key/...`) and moves a row to `Accepted` once the SEF reports it accepted.
@@ -323,7 +344,15 @@ What rollback cannot undo:
   In InProcess `atk-verify` does not reach the SEF. After switching back to `Sef:Mode=Remote`, with every register
   session closed and BEFORE any sale, run `atk-verify` on every linked register to re-seed the floor from PAKO's new
   maximum, then confirm `couponIdFloor` from `GET /v1/registers` is at or above PAKO's maximum `CouponId` (section 3
-  query) before reopening sessions. Skipping it can make the SEF reuse a `CouponId` PAKO issued during the rollback.
+  query) before reopening sessions.
+- The code enforces the rule: PAKO keeps the floor it last seeded or confirmed (`pos_registers.SefCouponIdFloor`, set
+  by every `atk-verify`/`atk-onboard` link or re-seed, including when the SEF is already ahead of PAKO). In Remote,
+  before calling the SEF, a sale is refused with 409 `PosSefFloorStale` when PAKO holds a coupon of that branch/POS
+  above that floor that PAKO issued itself (Pending, Rejected, or Accepted after PAKO sent it; Training and
+  SEF-issued coupons do not count), and also when the register was linked before this column existed (null floor).
+  The fix is the manual step above: `atk-verify` re-seeds and the sales go through. If the SEF still hands out a
+  number PAKO holds, the sale is refused with 409 `PosSefCouponIdCollision` and logged `SefCouponIdCollision` (an
+  orphan, section 6): stop selling on that register and escalate.
 
 ## 8. BLOCKERS: required before `Sef:AllowRemote` may be set in Production
 
@@ -334,8 +363,8 @@ Open: (iv), (ix). Closed in code but pending Erion's confirmation: (iii). Narrow
   before the final save; orphan report `GET pos/sef/orphans`) and `2557c0d` (the order graph is validated before the SEF
   signs). Residual: a crash between the SEF call and PAKO's save still leaves an orphan; the report finds it.
 - **(ii) PAKO stops sending SEF-issued coupons to ATK. CLOSED** by `4999523` (`AtkStatus.SefManaged`: the retry job,
-  post-commit send and manual retry (409 `PosSefManagedCoupon`) skip it; the re-onboarding check and the
-  session and fiscal reports count `SefManaged` as pending) and `74aed40`
+  post-commit send and manual retry (409 `PosSefManagedCoupon`) skip it; the re-onboarding check and the fiscal report count
+  `SefManaged` as pending; the session X/Z report counts it separately as `sefManagedCoupons`, a neutral line, not "waiting for ATK") and `74aed40`
   (`SefCouponSync` reads the ATK state back from the SEF).
 - **(iii) OrderedAt vs coupon IssuedAt. CLOSED in code for online sales; pending Erion's confirmation** (`b534082`): for an online Remote sale `pos_orders.OrderedAt` is set to
   the SEF coupon's `IssuedAt` (offline-created orders keep the till time). Limitation: the lock-date check and the journal
@@ -368,9 +397,11 @@ Open: (iv), (ix). Closed in code but pending Erion's confirmation: (iii). Narrow
   `X-Forwarded-For` is ignored: behind a proxy configure `ForwardedHeaders` with the proxy as a known proxy. Deleting
   the newest audit rows is not detectable.
 
-Known limitation (Remote order path): for a late order on an already posted session PAKO's audit advisory lock on
-`audit:company` can be held across the SEF HTTP call, blocking other audited writes of that company for the call's
-duration.
+Known limitation (Remote order path): PAKO's audit advisory lock on `audit:company` is taken by an intermediate
+`SaveChanges` with audited entities pending (ordinary sales included, not only late orders on a posted session) and is
+held across the SEF HTTP call until the order commits. During a SEF outage every other writer of audited entities of
+that company (back office included) can wait about 10 s per sale attempt (the SEF client timeout), up to about 20 s
+when the by-key adoption lookup after a duplicate key also waits.
 
 ## 9. The lifted SEF repository
 
@@ -383,10 +414,11 @@ Already diverged in the lifted copy only: neutral wording of the PAKO mentions i
 comments and two key-store tests, and the test connection variable `SEF_TEST_POSTGRES_CONNECTION`
 (the in-repo tests read `PAKO_TEST_POSTGRES_CONNECTION`).
 
-Status as of 2026-12-08: `~/dev/sef` (HEAD `e2178de`) is in sync with the in-repo `sef/` as of worktree
-commit `4aa7fd3` (last `sef/` change `466a088`); the mirror was re-applied commit by commit from `5b41d32`
-(credential CLI usage text) through `466a088`, and `dotnet test Sef.slnx` there passes 307 of 307. The only differences
-left are the divergences above, the lifted README, `.github/` and `docs/` of the lifted repository.
+Status as of 2026-12-08: `~/dev/sef` (HEAD `5e05a14`) is in sync with the in-repo `sef/` as of worktree
+commit `ced038f` (last `sef/` change); the mirror was re-applied commit by commit from `5b41d32`
+(credential CLI usage text) through `466a088`, then `e6c476d` (daily number from the highest issued) and `ced038f`
+(`NumberingFloorBelowRange`) as `b4ca7ea` and `5e05a14`, and `dotnet test Sef.slnx` there passes 308 of 308. The only
+differences left are the divergences above, the lifted README, `.github/` and `docs/` of the lifted repository.
 
 ## 10. Acceptance before `Sef:AllowRemote`
 
