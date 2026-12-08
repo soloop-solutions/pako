@@ -31,6 +31,7 @@ public sealed class ApiKeyAuthenticationHandler(
     public const string Scheme = "SefApiKey";
     private const string BearerPrefix = "Bearer ";
     private static readonly TimeSpan LastUsedResolution = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan LastUsedWriteTimeout = TimeSpan.FromSeconds(2);
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -47,13 +48,7 @@ public sealed class ApiKeyAuthenticationHandler(
         var matches = CredentialTokens.Verify(token, credential?.KeyHash);
         var now = clock.GetUtcNow().UtcDateTime;
         if (credential is null || !matches || credential.RevokedAt is not null || credential.ExpiresAt <= now) return Invalid();
-        if (credential.LastUsedAt is null || credential.LastUsedAt < now - LastUsedResolution)
-        {
-            var stale = now - LastUsedResolution;
-            await db.ApiCredentials
-                .Where(c => c.Id == credential.Id && (c.LastUsedAt == null || c.LastUsedAt < stale))
-                .ExecuteUpdateAsync(u => u.SetProperty(c => c.LastUsedAt, now), CancellationToken.None);
-        }
+        if (credential.LastUsedAt is null || credential.LastUsedAt < now - LastUsedResolution) await TouchAsync(credential.Id, now);
 
         var claims = new List<Claim>
         {
@@ -64,9 +59,25 @@ public sealed class ApiKeyAuthenticationHandler(
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme)), Scheme));
     }
 
+    private async Task TouchAsync(Guid credentialId, DateTime now)
+    {
+        var stale = now - LastUsedResolution;
+        using var timeout = new CancellationTokenSource(LastUsedWriteTimeout);
+        try
+        {
+            await db.ApiCredentials
+                .Where(c => c.Id == credentialId && (c.LastUsedAt == null || c.LastUsedAt < stale))
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.LastUsedAt, now), timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Could not record the last use of credential {CredentialId}", credentialId);
+        }
+    }
+
     protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
     {
-        var client = Context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var client = FailedAuthLimiter.KeyFor(Context.Connection.RemoteIpAddress);
         if (!limiter.TryRecordFailure(client, out var retryAfter))
         {
             Response.StatusCode = StatusCodes.Status429TooManyRequests;

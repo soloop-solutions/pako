@@ -243,4 +243,23 @@ public class AuditChainTests
         Assert.All(chain, e => Assert.Equal(AuditChain.ComputeHash(e), e.Hash));
         Assert.Equal((0, "OK"), await VerifyCliAsync(api, tenant));
     }
+    [Fact]
+    public async Task AuditChain_LocalTimeInput_SameHashOnVerify()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var tenant = Guid.NewGuid();
+        var utc = new DateTime(2026, 12, 8, 23, 30, 0, DateTimeKind.Utc).AddTicks(1234567);
+        var local = Event(tenant, "local");
+        local.At = utc.ToLocalTime();
+        var unspecified = Event(tenant, "unspecified");
+        unspecified.At = DateTime.SpecifyKind(utc, DateTimeKind.Unspecified);
+
+        await WriteAsync(api, local, unspecified);
+
+        var chain = await ChainAsync(api, tenant);
+        var expected = new DateTime(utc.Ticks - utc.Ticks % 10, DateTimeKind.Utc);
+        Assert.All(chain, e => Assert.Equal(expected, e.At));
+        Assert.All(chain, e => Assert.Equal(AuditChain.ComputeHash(e), e.Hash));
+        Assert.Equal((0, "OK"), await VerifyCliAsync(api, tenant));
+    }
 }

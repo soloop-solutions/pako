@@ -654,4 +654,47 @@ public class AuthTests
         Assert.Equal(HttpStatusCode.TooManyRequests, (await WithHeader(api, "Bearer " + UnknownToken()).GetAsync("/v1/registers")).StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await api.ClientWithToken(token).GetAsync("/v1/registers")).StatusCode);
     }
+    private static async Task InstallLastUsedTriggerAsync(SefApi api, string body)
+    {
+        await using var connection = new NpgsqlConnection(api.Database.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand($"""
+            CREATE FUNCTION sef.test_last_used() RETURNS trigger AS $$
+            BEGIN
+                IF NEW."LastUsedAt" IS DISTINCT FROM OLD."LastUsedAt" THEN {body} END IF;
+                RETURN NEW;
+            END;
+            $$ LANGUAGE plpgsql;
+            CREATE TRIGGER trg_test_last_used BEFORE UPDATE ON sef.api_credentials FOR EACH ROW EXECUTE FUNCTION sef.test_last_used();
+            """, connection);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    [Fact]
+    public async Task LastUsedWrite_Failure_StillAuthenticates()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var (credential, token) = api.Mint(Guid.NewGuid());
+        await InstallLastUsedTriggerAsync(api, "RAISE EXCEPTION 'last use write refused';");
+
+        var response = await api.ClientWithToken(token).GetAsync("/v1/registers");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Null(await LastUsed(api, credential.Id));
+    }
+
+    [Fact]
+    public async Task LastUsedWrite_Slow_DoesNotBlockAuthentication()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var (credential, token) = api.Mint(Guid.NewGuid());
+        await InstallLastUsedTriggerAsync(api, "PERFORM pg_sleep(15);");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var response = await api.ClientWithToken(token).GetAsync("/v1/registers");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
+        Assert.Null(await LastUsed(api, credential.Id));
+    }
 }

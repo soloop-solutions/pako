@@ -11,7 +11,11 @@ public static class AuditChain
 
     public static string LockKey(Guid tenantId) => $"sef-audit:{tenantId:D}";
 
-    public static DateTime Normalize(DateTime at) => new(at.Ticks - at.Ticks % 10, DateTimeKind.Utc);
+    public static DateTime Normalize(DateTime at)
+    {
+        var utc = at.Kind == DateTimeKind.Local ? at.ToUniversalTime() : at;
+        return new DateTime(utc.Ticks - utc.Ticks % 10, DateTimeKind.Utc);
+    }
 
     public static string ComputeHash(SefAuditEvent e)
     {

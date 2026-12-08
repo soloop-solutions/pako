@@ -39,6 +39,8 @@ write-once `sef.audit_events` table, as does onboarding a register (`RegisterOnb
 `replaceUnreadableKey` was used), creating a register (`RegisterCreated`), uploading a changed certificate
 (`CertificateUploaded`), a manual coupon retry (`CouponRetried`), a numbering floor change (`NumberingFloorSet`) and
 each read of `GET /v1/coupons/rejected` (`RejectedQueueViewed`, count only).
+Do not poll the rejected queue: every read writes an audit row and takes the tenant's audit lock. Read it when a
+person opens the queue.
 
 The audit log is hash-chained per tenant: `Sequence` 1..n, `PrevHash` (64 zeros for the first row) and
 `Hash = sha256hex(PrevHash|TenantId|Sequence|Kind|At:O|CredentialId|RegisterId|Detail)`, a null rendered as an empty
@@ -46,7 +48,8 @@ string. `verify-audit` recomputes the chain and prints `OK` or `Broken at sequen
 runs in any environment. Deleting the newest rows is not detectable.
 
 `--expires-days` (1 to 3650) sets an expiry; an expired credential gets the same 401 as a revoked or unknown one.
-`LastUsedAt` is written at most once a minute per credential. After 10 failed authentications from one client IP within
+`LastUsedAt` is written at most once a minute per credential; a failed or slow (over 2 s) write is logged and never fails
+the request. After 10 failed authentications from one client IP (IPv6: the /64 prefix) within
 a minute, further failed attempts get 429 `RateLimited` until the minute ends; valid credentials are never limited.
 The client IP is the connection's remote address: `X-Forwarded-For` is ignored. Behind a reverse proxy, configure
 `ForwardedHeaders` with the proxy as a known proxy, otherwise every caller shares the proxy's address.
