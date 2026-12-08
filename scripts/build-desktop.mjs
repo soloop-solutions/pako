@@ -12,6 +12,8 @@ export function buildPaths(root = repoRoot) {
     root,
     apiProject: path.join(root, 'backend', 'Pako.Api', 'Pako.Api.csproj'),
     apiOut: path.join(desktopDir, 'resources', 'api'),
+    sefProject: path.join(root, 'sef', 'src', 'Sef.Local'),
+    sefOut: path.join(desktopDir, 'resources', 'sef'),
     webDist: path.join(root, 'apps', 'web', 'dist'),
     pgOut: path.join(desktopDir, 'resources', 'pg'),
     desktopDir,
@@ -56,6 +58,59 @@ export function vcRuntimeDir(env) {
 
 export function dotnetPublishArgs(paths) {
   return ['publish', paths.apiProject, '-r', 'win-x64', '--self-contained', '-c', 'Release', '-o', paths.apiOut]
+}
+
+export const SEF_PUBLISHED_FILES = ['Sef.Local.exe', 'e_sqlite3.dll']
+
+export function sefPublishArgs(paths) {
+  return ['publish', paths.sefProject, '-r', 'win-x64', '--self-contained', '-c', 'Release', '-o', paths.sefOut]
+}
+
+export const ATK_TEST_HOST = 'fiskalizimi-test.atk-ks.org'
+const MAX_ATK_APPLICATION_ID = 18446744073709551615n
+
+function isHttpsUrl(value) {
+  try {
+    return new URL(value).protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+export function atkConfigGuard({ env }) {
+  const applicationId = env.PAKO_DESKTOP_SEF_ATK_APPLICATION_ID
+  const baseUrl = env.PAKO_DESKTOP_SEF_ATK_BASE_URL
+  const caRootPem = env.PAKO_DESKTOP_SEF_ATK_CA_ROOT_PEM
+  if (!applicationId && !baseUrl) {
+    return {
+      config: null,
+      warning:
+        '\n' +
+        '************************************************************************\n' +
+        '*  WARNING: PAKO_DESKTOP_SEF_ATK_APPLICATION_ID and _BASE_URL are not   *\n' +
+        '*  set: fiscal signing disabled in this build (no resources/sef/atk.json).*\n' +
+        '************************************************************************\n',
+    }
+  }
+  if (!applicationId || !baseUrl) {
+    throw new Error('build-desktop: set both PAKO_DESKTOP_SEF_ATK_APPLICATION_ID and PAKO_DESKTOP_SEF_ATK_BASE_URL, or neither.')
+  }
+  if (!/^[0-9]+$/.test(applicationId) || BigInt(applicationId) === 0n || BigInt(applicationId) > MAX_ATK_APPLICATION_ID) {
+    throw new Error('build-desktop: ATK applicationId must be a positive number up to 18446744073709551615.')
+  }
+  if (!isHttpsUrl(baseUrl)) throw new Error('build-desktop: ATK baseUrl must be an https URL.')
+  if (caRootPem && !caRootPem.includes('-----BEGIN CERTIFICATE-----')) {
+    throw new Error('build-desktop: PAKO_DESKTOP_SEF_ATK_CA_ROOT_PEM must be a PEM certificate.')
+  }
+  if (new URL(baseUrl).hostname === ATK_TEST_HOST && env.PAKO_DESKTOP_SEF_ALLOW_TEST_ATK !== '1') {
+    throw new Error(
+      `build-desktop: PAKO_DESKTOP_SEF_ATK_BASE_URL points at the ATK test host (${ATK_TEST_HOST}), which a release build must not ship. ` +
+        'For an internal test build only, set PAKO_DESKTOP_SEF_ALLOW_TEST_ATK=1.',
+    )
+  }
+  const config = { applicationId, baseUrl }
+  if (caRootPem) config.caRootPem = caRootPem
+  return { config, warning: null }
 }
 
 export function webBuildEnv(env) {
@@ -114,6 +169,8 @@ export function planSteps({
         'Set PAKO_VCRUNTIME_DIR to the folder holding them, or run from a Visual Studio developer prompt (VCToolsRedistDir).',
     )
   }
+  const atk = atkConfigGuard({ env })
+  if (atk.warning) log(atk.warning)
   const signing = signingEnv(env)
   const pnpm = pnpmCommand(env)
   const runPnpm = (args, opts) => run(pnpm.command, [...pnpm.prefix, ...args], opts)
@@ -137,6 +194,15 @@ export function planSteps({
         const wwwroot = path.join(paths.apiOut, 'wwwroot')
         await files.remove(wwwroot)
         await files.copyDir(paths.webDist, wwwroot)
+      },
+    },
+    {
+      name: 'publish Sef.Local (win-x64, self-contained)',
+      run: async () => {
+        await files.remove(paths.sefOut)
+        await run('dotnet', sefPublishArgs(paths), { cwd: paths.root, env })
+        for (const file of SEF_PUBLISHED_FILES) await files.requireFile(path.join(paths.sefOut, file))
+        if (atk.config) await files.writeFile(path.join(paths.sefOut, 'atk.json'), `${JSON.stringify(atk.config, null, 2)}\n`)
       },
     },
     {
@@ -179,6 +245,7 @@ export const defaultFiles = {
   remove: (p) => fs.rm(p, { recursive: true, force: true }),
   copyDir: (from, to) => fs.cp(from, to, { recursive: true }),
   copyFile: (from, to) => fs.copyFile(from, to),
+  writeFile: (p, content) => fs.writeFile(p, content, 'utf8'),
   requireFile: async (p) => {
     if (!existsSync(p)) throw new Error(`expected file is missing: ${p}`)
   },
