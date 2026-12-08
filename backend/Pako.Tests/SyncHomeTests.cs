@@ -316,7 +316,7 @@ public sealed class SyncHomeTests : IAsyncLifetime
         Assert.Contains(entries, e => e.Category == "Microsoft.EntityFrameworkCore.Database.Command");
         Assert.Contains(entries, e => e.Category.StartsWith("Microsoft.AspNetCore.Authentication", StringComparison.Ordinal));
         Assert.Contains(entries, e => e.Category == "Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker");
-        var secret = paired.Token.Split('_')[2];
+        var secret = paired.Token[37..];
         var bareCode = code.Code.Replace("-", "");
         foreach (var (category, message) in entries)
         {
@@ -344,7 +344,7 @@ public sealed class SyncHomeTests : IAsyncLifetime
         var pairing = await db.SyncPairingCodes.SingleAsync(c => c.HomeId == home.Id);
         Assert.NotNull(pairing.UsedAt);
 
-        var secret = paired.Token.Split('_')[2];
+        var secret = paired.Token[37..];
         var bareCode = code.Code.Replace("-", "");
         foreach (var table in new[] { "sync_home_credentials", "sync_pairing_codes", "sync_homes", "audit_entries" })
         {
