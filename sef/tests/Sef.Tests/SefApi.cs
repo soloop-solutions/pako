@@ -101,13 +101,13 @@ internal sealed class SefApi : IAsyncDisposable
     }
 
     public async Task<SefCoupon> AddCouponAsync(SefRegister register, DateTime issuedAt, DateTime? nextRetryAt,
-        CouponState state = CouponState.Pending, int attempts = 0, long? couponId = null, string kind = "Sale")
+        CouponState state = CouponState.Pending, int attempts = 0, long? couponId = null, string kind = "Sale", int? dailyNumber = null)
     {
         var id = couponId ?? Interlocked.Increment(ref _nextCouponId);
         var coupon = new SefCoupon
         {
             Id = Guid.NewGuid(), TenantId = register.TenantId, RegisterId = register.Id, IdempotencyKey = $"seed-{id}", RequestHash = "seed",
-            Kind = kind, CouponId = id, DailyNumber = (int)(id % 100000), VerificationNo = $"V{id}", IssuedAt = issuedAt,
+            Kind = kind, CouponId = id, DailyNumber = dailyNumber ?? (int)(id % 100000), VerificationNo = $"V{id}", IssuedAt = issuedAt,
             PosCouponDetails = Convert.ToBase64String(new PosCoupon { CouponId = (ulong)id, Total = 300 }.ToByteArray()),
             Signature = $"sig-{id}", QrCode = $"qr-{id}", State = state, Attempts = attempts,
             SendBy = state == CouponState.NotSent ? null : issuedAt + TimeSpan.FromHours(48), NextRetryAt = nextRetryAt, CreatedAt = issuedAt,

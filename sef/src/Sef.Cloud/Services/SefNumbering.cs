@@ -31,11 +31,12 @@ public sealed class SefNumbering(SefDbContext db) : IFiscalNumbering
         var local = KosovoTime.LocalTime(time.UtcDateTime).Date;
         var day = KosovoTime.UtcFromLocal(local);
         var next = KosovoTime.UtcFromLocal(local.AddDays(1));
-        var count = await db.Coupons.CountAsync(c => c.TenantId == tenantId && c.RegisterId == registerId && c.IssuedAt >= day && c.IssuedAt < next, ct);
+        var highest = await db.Coupons.Where(c => c.TenantId == tenantId && c.RegisterId == registerId && c.IssuedAt >= day && c.IssuedAt < next)
+            .MaxAsync(c => (int?)c.DailyNumber, ct) ?? 0;
         var localDay = DateOnly.FromDateTime(local);
         var dailyFloor = await db.Registers.Where(r => r.TenantId == tenantId && r.Id == registerId && r.DailyNumberFloorDate == localDay)
             .Select(r => (int?)r.DailyNumberFloor).SingleOrDefaultAsync(ct) ?? 0;
-        var daily = Math.Max(count, dailyFloor) + 1;
+        var daily = Math.Max(highest, dailyFloor) + 1;
 
         return ((ulong)couponId, daily);
     }

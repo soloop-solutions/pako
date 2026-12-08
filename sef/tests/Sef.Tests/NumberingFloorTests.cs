@@ -99,6 +99,21 @@ public class NumberingFloorTests
     }
 
     [Fact]
+    public async Task Reserve_DailyFloorToday_ContinuesFromHighestIssued()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var register = await FloorAsync(api, await api.AddRegisterAsync(Guid.NewGuid()), First + 16, 17, Today);
+
+        var first = await ReserveAsync(api, register, DateTimeOffset.UtcNow);
+        await api.AddCouponAsync(register, DateTime.UtcNow, null, couponId: (long)first.CouponId, dailyNumber: first.DailyNumber);
+        var second = await ReserveAsync(api, register, DateTimeOffset.UtcNow);
+        await api.AddCouponAsync(register, DateTime.UtcNow, null, couponId: (long)second.CouponId, dailyNumber: second.DailyNumber);
+        var third = await ReserveAsync(api, register, DateTimeOffset.UtcNow);
+
+        Assert.Equal((18, 19, 20), (first.DailyNumber, second.DailyNumber, third.DailyNumber));
+    }
+
+    [Fact]
     public async Task Reserve_FloorAtRangeEnd_Exhausted()
     {
         await using var api = await SefApi.CreateAsync();

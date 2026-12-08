@@ -160,9 +160,11 @@ JOIN sef_ids s ON s.coupon_id = d."CouponId"
 WHERE d."CompanyId" = :company_id AND r."SefRegisterId" = :sef_register_id;
 ```
 
-DailyNumber: the SEF counts its own coupons per register per Kosovo day and starts at 1. Switch a
-register before its first sale of a Kosovo calendar day, so the SEF's daily count does not restart
-in the middle of a day PAKO already numbered.
+DailyNumber: the SEF takes the highest `DailyNumber` it issued on the register that Kosovo day and the
+daily floor (when the floor's date is that day), and adds 1; on a day with neither it starts at 1. A
+register linked or re-seeded mid-day after PAKO issued 17 coupons continues at 18, 19, ... The daily
+floor only covers the day it was seeded for: if PAKO issued coupons today after a link on an earlier
+day, re-run `atk-verify` before switching, or switch before the register's first sale of the day.
 `[ERION TO CONFIRM: does ATK reject or flag a DailyNumber that restarts mid-day? If not, the time-of-day constraint can be relaxed.]`
 
 ## 4. Drain PAKO before switching a register
