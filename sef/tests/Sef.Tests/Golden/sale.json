@@ -1,0 +1,73 @@
+{
+  "pos": "CIfq6YIDEKGNBhgBIgpQcmlzaHRpbsOrKgpvcGVyYXRvci0xMAE4TUIQQTFCMkMzRDRFNUY2MDcxOEgBUKiV2tgGWh8KBEthZmUQmHUaBGNvcGUlAAAAQCiw6gEyAUU6AlRUYgUIARCsAmisAnIICgFFEP4BGC54LoAB/gE=",
+  "citizen": "CIfq6YIDEKGNBhgBIAEqEEExQjJDM0Q0RTVGNjA3MTgwATioldrYBkCsAkoICgFFEP4BGC5QLlj\u002BAQ==",
+  "posJson": {
+    "BusinessId": "811234567",
+    "CouponId": "100001",
+    "BranchId": "1",
+    "Location": "Prishtin\u00EB",
+    "OperatorId": "operator-1",
+    "PosId": "1",
+    "ApplicationId": "77",
+    "VerificationNo": "A1B2C3D4E5F60718",
+    "Type": "Sale",
+    "Time": "1796639400",
+    "Items": [
+      {
+        "Name": "Kafe",
+        "Price": "15000",
+        "Unit": "cope",
+        "Quantity": 2,
+        "Total": "30000",
+        "TaxRate": "E",
+        "Type": "TT"
+      }
+    ],
+    "Payments": [
+      {
+        "Type": "Cash",
+        "Amount": "300"
+      }
+    ],
+    "Total": "300",
+    "TaxGroups": [
+      {
+        "TaxRate": "E",
+        "TotalForTax": "254",
+        "TotalTax": "46"
+      }
+    ],
+    "TotalTax": "46",
+    "TotalNoTax": "254"
+  },
+  "citizenJson": {
+    "BusinessId": "811234567",
+    "CouponId": "100001",
+    "BranchId": "1",
+    "PosId": "1",
+    "VerificationNo": "A1B2C3D4E5F60718",
+    "Type": "Sale",
+    "Time": "1796639400",
+    "Total": "300",
+    "TaxGroups": [
+      {
+        "TaxRate": "E",
+        "TotalForTax": "254",
+        "TotalTax": "46"
+      }
+    ],
+    "TotalTax": "46",
+    "TotalNoTax": "254"
+  },
+  "taxTotals": [
+    {
+      "letter": "E",
+      "net": 2.54,
+      "tax": 0.46,
+      "gross": 3.00
+    }
+  ],
+  "total": 3.00,
+  "totalTax": 0.46,
+  "totalNoTax": 2.54
+}

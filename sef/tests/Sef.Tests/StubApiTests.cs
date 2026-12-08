@@ -1,39 +1,41 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Sef.Contracts;
 
 namespace Sef.Tests;
 
-public class StubApiTests : IClassFixture<WebApplicationFactory<Program>>
+public class StubApiTests
 {
-    private readonly WebApplicationFactory<Program> _factory;
-
-    public StubApiTests(WebApplicationFactory<Program> factory) => _factory = factory;
-
     private static string Load(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
 
     [Fact]
-    public async Task PostCoupons_Returns201AndTheSaleFixture()
+    public async Task PostCoupons_WithoutTenant_Returns401Problem()
     {
+        await using var api = await SefApi.CreateAsync();
         var request = JsonSerializer.Deserialize<IssueCouponRequest>(Load("issue-sale-request.json"), JsonSerializerOptions.Web);
-        var response = await _factory.CreateClient().PostAsJsonAsync("/v1/coupons", request, JsonSerializerOptions.Web);
 
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var body = JsonNode.Parse(await response.Content.ReadAsStringAsync());
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Load("coupon-sale-response.json")), body));
+        var response = await api.AnonymousClient().PostAsJsonAsync("/v1/coupons", request, JsonSerializerOptions.Web);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(ProblemCodes.Unauthorized, (await response.Content.ReadFromJsonAsync<ProblemResponse>(JsonSerializerOptions.Web))!.Code);
     }
 
-    [Fact]
-    public async Task GetRegisters_ReturnsTheRegisterFixture()
+    [Theory]
+    [InlineData("POST", "/v1/coupons/11111111-1111-1111-1111-111111111111/retry")]
+    [InlineData("POST", "/v1/registers")]
+    [InlineData("POST", "/v1/registers/11111111-1111-1111-1111-111111111111/verify")]
+    [InlineData("POST", "/v1/registers/11111111-1111-1111-1111-111111111111/onboard")]
+    [InlineData("PUT", "/v1/registers/11111111-1111-1111-1111-111111111111/certificate")]
+    public async Task NotYetBuiltRoutes_Return501Problem(string method, string path)
     {
-        var response = await _factory.CreateClient().GetAsync("/v1/registers");
+        await using var api = await SefApi.CreateAsync();
+        var body = path.EndsWith("/registers") ? "{\"branch\":1,\"pos\":1,\"businessId\":811234567,\"fiscalizationNo\":\"811234567\",\"storeLocation\":\"Prishtine\"}" : path.EndsWith("/certificate") ? "{\"certificatePem\":\"x\"}" : "{}";
+        var message = new HttpRequestMessage(new HttpMethod(method), path) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsArray();
-        Assert.Single(body);
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Load("register-response.json")), body[0]));
+        var response = await api.ClientFor(Guid.NewGuid()).SendAsync(message);
+
+        Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
+        Assert.NotNull(await response.Content.ReadFromJsonAsync<ProblemResponse>(JsonSerializerOptions.Web));
     }
 }

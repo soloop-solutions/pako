@@ -17,10 +17,19 @@ public sealed class UsableRegister(SefRegister register, string privateKeyPem)
 
 public sealed class RegisterStore(SefDbContext db, IKeyStore keys)
 {
+    public async Task<SefRegister> GetActiveAsync(Guid tenantId, Guid registerId, CancellationToken ct) =>
+        await db.Registers.AsNoTracking().SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == registerId && r.IsActive, ct)
+            ?? throw new SefProblemException(ProblemCodes.NotFound, 404, "The register does not exist.");
+
+    public Task<List<SefRegister>> ListAsync(Guid tenantId, CancellationToken ct) =>
+        db.Registers.AsNoTracking().Where(r => r.TenantId == tenantId).OrderBy(r => r.Branch).ThenBy(r => r.Pos).ThenBy(r => r.Id).ToListAsync(ct);
+
+    public bool KeyAvailable(SefRegister register) =>
+        keys.HasKey && register.EncryptedPrivateKeyPem is { Length: > 0 } stored && keys.IsProtected(stored);
+
     public async Task<UsableRegister> GetUsableAsync(Guid tenantId, Guid registerId, DateTimeOffset at, CancellationToken ct)
     {
-        var register = await db.Registers.AsNoTracking().SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == registerId && r.IsActive, ct)
-            ?? throw new SefProblemException(ProblemCodes.NotFound, 404, "The register does not exist.");
+        var register = await GetActiveAsync(tenantId, registerId, ct);
 
         if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem))
         {
