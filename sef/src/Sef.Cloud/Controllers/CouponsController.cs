@@ -23,6 +23,13 @@ public class CouponsController(ICredentialScope tenant, CouponService coupons, C
         return replayed ? Ok(response) : StatusCode(StatusCodes.Status201Created, response);
     }
 
+    [HttpGet("coupons")]
+    [ProducesResponseType<CouponListResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> List([FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] int page = 1,
+        [FromQuery] int pageSize = CouponService.DefaultListPageSize, CancellationToken ct = default) =>
+        Ok(await coupons.ListAsync(tenant.TenantId, tenant.RegisterId, from, to, page, pageSize, ct));
+
     [HttpGet("coupons/{id:guid}")]
     [ProducesResponseType<CouponResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]

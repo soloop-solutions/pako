@@ -33,6 +33,11 @@ public sealed class SefClient(HttpClient http, string? bearerToken = null)
     public async Task<CouponResponse> GetCouponByKeyAsync(string idempotencyKey, CancellationToken ct) =>
         (await SendAsync<CouponResponse>(HttpMethod.Get, $"v1/coupons/by-key/{Uri.EscapeDataString(idempotencyKey)}", null, ct)).Body;
 
+    public async Task<CouponListResponse> ListCouponsAsync(DateTimeOffset from, DateTimeOffset to, int page, int pageSize, CancellationToken ct) =>
+        (await SendAsync<CouponListResponse>(HttpMethod.Get,
+            $"v1/coupons?from={Uri.EscapeDataString(from.ToUniversalTime().ToString("O"))}&to={Uri.EscapeDataString(to.ToUniversalTime().ToString("O"))}&page={page}&pageSize={pageSize}",
+            null, ct)).Body;
+
     public async Task<CouponResponse> RetryCouponAsync(Guid id, CancellationToken ct) =>
         (await SendAsync<CouponResponse>(HttpMethod.Post, $"v1/coupons/{id}/retry", null, ct)).Body;
 

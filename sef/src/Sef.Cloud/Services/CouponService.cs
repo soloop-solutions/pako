@@ -20,6 +20,9 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
     public const string DefaultUnit = "copë";
     public const string DefaultCategory = "TT";
     public const int MaxIdempotencyKeyLength = 128;
+    public static readonly TimeSpan MaxListWindow = TimeSpan.FromDays(31);
+    public const int MaxListPageSize = 500;
+    public const int DefaultListPageSize = 100;
     private const string IdempotencyIndex = "IX_coupons_TenantId_IdempotencyKey";
 
     public async Task<CouponResponse?> FindAsync(Guid tenantId, Guid id, Guid? registerId, CancellationToken ct)
@@ -34,6 +37,23 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
         var row = await db.Coupons.AsNoTracking()
             .SingleOrDefaultAsync(c => c.TenantId == tenantId && c.IdempotencyKey == key && (registerId == null || c.RegisterId == registerId), ct);
         return row is null ? null : ToResponse(row);
+    }
+
+    public async Task<CouponListResponse> ListAsync(Guid tenantId, Guid? registerId, DateTimeOffset? fromQuery, DateTimeOffset? toQuery, int page, int pageSize,
+        CancellationToken ct)
+    {
+        if (fromQuery is not { } from || toQuery is not { } to) throw Invalid("The window needs from and to.");
+        if (to < from || to - from > MaxListWindow) throw Invalid($"The window must run forwards and span at most {MaxListWindow.TotalDays} days.");
+        if (page < 1 || pageSize < 1 || pageSize > MaxListPageSize) throw Invalid($"The page must be at least 1 and the page size between 1 and {MaxListPageSize}.");
+        var start = from.UtcDateTime;
+        var end = to.UtcDateTime;
+        var query = db.Coupons.AsNoTracking()
+            .Where(c => c.TenantId == tenantId && (registerId == null || c.RegisterId == registerId) && c.IssuedAt >= start && c.IssuedAt < end);
+        var total = await query.CountAsync(ct);
+        var rows = await query.OrderBy(c => c.IssuedAt).ThenBy(c => c.CouponId).Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(c => new { c.Id, c.IdempotencyKey, c.CouponId, c.Kind, c.IssuedAt, c.State }).ToListAsync(ct);
+        return new CouponListResponse(rows.Select(c => new CouponListItem(c.Id, c.IdempotencyKey, c.CouponId, c.Kind,
+            new DateTimeOffset(DateTime.SpecifyKind(c.IssuedAt, DateTimeKind.Utc)), State(c.State))).ToList(), total, page, pageSize);
     }
 
     public async Task<(CouponResponse Response, bool Replayed)> IssueAsync(Guid tenantId, IssueCouponRequest request, CancellationToken ct)

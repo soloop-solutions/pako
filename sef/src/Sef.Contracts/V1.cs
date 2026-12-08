@@ -70,6 +70,10 @@ public record CouponResponse(
     ulong? AtkTransactionNo,
     string? AtkError);
 
+public record CouponListItem(Guid Id, string IdempotencyKey, long CouponId, string Kind, DateTimeOffset IssuedAt, CouponState State);
+
+public record CouponListResponse(IReadOnlyList<CouponListItem> Items, int Total, int Page, int PageSize);
+
 public record RegisterResponse(
     Guid Id,
     int Branch,
