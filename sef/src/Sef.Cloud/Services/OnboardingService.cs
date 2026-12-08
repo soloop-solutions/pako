@@ -79,7 +79,7 @@ public sealed class OnboardingService(
         RequireAtkIdentity(register);
 
         var now = clock.GetUtcNow().UtcDateTime;
-        if (IsOnboarded(register, now))
+        if (IsOnboarded(register, now, request.ReplaceUnreadableKey))
         {
             throw new SefProblemException(ProblemCodes.RegisterExists, 409, "The register is already onboarded: its certificate is valid and its signing key is held.");
         }
@@ -257,35 +257,68 @@ public sealed class OnboardingService(
     {
         try
         {
-            await db.Database
-                .SqlQuery<bool>($"SELECT pg_advisory_unlock(hashtextextended({LockKey(tenantId, registerId)}, 0)) AS \"Value\"")
-                .SingleAsync(CancellationToken.None);
+            try
+            {
+                await db.Database
+                    .SqlQuery<bool>($"SELECT pg_advisory_unlock(hashtextextended({LockKey(tenantId, registerId)}, 0)) AS \"Value\"")
+                    .SingleAsync(CancellationToken.None);
+            }
+            finally
+            {
+                await db.Database.CloseConnectionAsync();
+            }
         }
-        finally
+        catch (Exception ex)
         {
-            await db.Database.CloseConnectionAsync();
+            logger.LogError(ex, "Could not release the onboarding lock of register {RegisterId}", registerId);
         }
     }
 
     private static string LockKey(Guid tenantId, Guid registerId) => $"sef-onboard:{tenantId:D}:{registerId:D}";
 
     private static SefProblemException Busy() =>
-        new(ProblemCodes.RegisterExists, 409, "Another onboarding or certificate change of this register is in progress.");
+        new(ProblemCodes.OnboardingInProgress, 409, "Another onboarding or certificate change of this register is in progress.");
 
-    private bool IsOnboarded(SefRegister register, DateTime now)
+    private bool IsOnboarded(SefRegister register, DateTime now, bool replaceUnreadableKey)
     {
-        if (string.IsNullOrEmpty(register.CertificatePem) || string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) return false;
+        if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) return false;
+        if (!keys.HasKey)
+        {
+            throw new SefProblemException(ProblemCodes.KeyUnavailable, 503, "No key is configured to read the register's signing key.");
+        }
+        var keyId = keys.KeyIdOf(register.EncryptedPrivateKeyPem);
+        if (keyId is not null && !keys.HasKeyId(keyId))
+        {
+            throw new SefProblemException(ProblemCodes.KeyUnavailable, 503,
+                $"The key '{keyId}' that protects the register's signing key is not configured on this server.");
+        }
+
+        using var held = ECDsa.Create();
+        try
+        {
+            held.ImportFromPem(keys.Unprotect(register.EncryptedPrivateKeyPem, register.Id));
+        }
+        catch (Exception ex) when (ex is KeyUnreadableException or KeyNotConfiguredException or CryptographicException or ArgumentException)
+        {
+            if (!replaceUnreadableKey)
+            {
+                throw new SefProblemException(ProblemCodes.KeyUnreadable, 409,
+                    "The register's signing key cannot be decrypted. Check the server key configuration; to replace the key anyway, onboard with replaceUnreadableKey.");
+            }
+            logger.LogCritical("Replacing the unreadable signing key of register {RegisterId} (key id {KeyId}) at the operator's request",
+                register.Id, keyId ?? "unknown");
+            return false;
+        }
+
+        if (string.IsNullOrEmpty(register.CertificatePem)) return false;
         try
         {
             using var certificate = X509Certificate2.CreateFromPem(register.CertificatePem);
             if (certificate.NotAfter.ToUniversalTime() <= now) return false;
             using var presented = certificate.GetECDsaPublicKey();
-            if (presented is null) return false;
-            using var held = ECDsa.Create();
-            held.ImportFromPem(keys.Unprotect(register.EncryptedPrivateKeyPem, register.Id));
-            return held.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(presented.ExportSubjectPublicKeyInfo());
+            return presented is not null && held.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(presented.ExportSubjectPublicKeyInfo());
         }
-        catch (Exception ex) when (ex is CryptographicException or ArgumentException or KeyNotConfiguredException or KeyUnreadableException)
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException)
         {
             return false;
         }

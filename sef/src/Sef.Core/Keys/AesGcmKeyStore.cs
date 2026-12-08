@@ -77,6 +77,14 @@ public sealed class AesGcmKeyStore : IKeyStore
 
     public bool IsProtected(string stored) => stored.StartsWith(Format + ".", StringComparison.Ordinal);
 
+    public string? KeyIdOf(string stored)
+    {
+        var parts = stored.Split('.');
+        return parts.Length == 5 && parts[0] == Format && KeyIdPattern.IsMatch(parts[1]) ? parts[1] : null;
+    }
+
+    public bool HasKeyId(string keyId) => _keys.ContainsKey(keyId);
+
     public string Protect(string privateKeyPem, Guid registerId)
     {
         if (_activeId is null) throw new KeyNotConfiguredException(_envPrefix);

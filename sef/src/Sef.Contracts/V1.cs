@@ -89,7 +89,11 @@ public record UploadCertificateRequest(string CertificatePem)
 
 public record VerifyRegisterResponse(string BusinessName, string VerificationCode);
 
-public record OnboardRegisterRequest(string VerificationCode, string BusinessName);
+public record OnboardRegisterRequest(string VerificationCode, string BusinessName, bool ReplaceUnreadableKey = false)
+{
+    public override string ToString() =>
+        $"OnboardRegisterRequest {{ VerificationCode = (redacted), BusinessName = {BusinessName}, ReplaceUnreadableKey = {ReplaceUnreadableKey} }}";
+}
 
 public record ProblemResponse(string Code, string Message);
 
@@ -109,4 +113,6 @@ public static class ProblemCodes
     public const string AtkRejected = "AtkRejected";
     public const string AtkUnavailable = "AtkUnavailable";
     public const string PendingCoupons = "PendingCoupons";
+    public const string KeyUnreadable = "KeyUnreadable";
+    public const string OnboardingInProgress = "OnboardingInProgress";
 }

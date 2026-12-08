@@ -31,6 +31,21 @@ public class KeyStoreTests
     }
 
     [Fact]
+    public void KeyIdOf_ReadsTheBlobsKeyId_AndHasKeyId_ReportsLoadedKeys()
+    {
+        var store = Store(false, ("SEF_KEY", NewKey()), ("SEF_KEY_V2", NewKey()), ("SEF_KEY_ACTIVE", "v2"));
+        var blob = store.Protect(Pem, Guid.NewGuid());
+        Assert.Equal("v2", store.KeyIdOf(blob));
+        Assert.True(store.HasKeyId("v1"));
+        Assert.True(store.HasKeyId("v2"));
+        Assert.False(store.HasKeyId("v9"));
+        Assert.Null(store.KeyIdOf(Pem));
+        Assert.Null(store.KeyIdOf("fk1.bad-id!.a.b.c"));
+        Assert.Null(store.KeyIdOf("fk1.v1.a.b"));
+        Assert.False(Store(false).HasKeyId("v1"));
+    }
+
+    [Fact]
     public void Unprotect_RefusesABlobMovedToAnotherRegister()
     {
         var store = Store(false, ("SEF_KEY", NewKey()));

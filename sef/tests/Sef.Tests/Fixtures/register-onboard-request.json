@@ -1,4 +1,5 @@
 {
   "verificationCode": "123456",
-  "businessName": "Market Co"
+  "businessName": "Market Co",
+  "replaceUnreadableKey": false
 }

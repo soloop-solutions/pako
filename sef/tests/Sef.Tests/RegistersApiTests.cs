@@ -34,7 +34,7 @@ internal sealed class CapturingLoggerProvider : ILoggerProvider
         public bool IsEnabled(LogLevel logLevel) => true;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            owner.Lines.Enqueue(formatter(state, exception) + " " + exception);
+            owner.Lines.Enqueue($"{logLevel}: {formatter(state, exception)} {exception}");
     }
 }
 
@@ -123,7 +123,7 @@ public class RegistersApiTests
         public ValueTask DisposeAsync() => Api.DisposeAsync();
     }
 
-    private static async Task<Harness> CreateAsync(SefAtkOptions? options = null)
+    private static async Task<Harness> CreateAsync(SefAtkOptions? options = null, Sef.Core.Keys.IKeyStore? keyStore = null)
     {
         var atk = new FakeAtkCa();
         var logs = new CapturingLoggerProvider();
@@ -133,6 +133,7 @@ public class RegistersApiTests
             s.AddLogging(b => b.SetMinimumLevel(LogLevel.Trace));
             s.AddSingleton<ILoggerProvider>(logs);
             s.AddSingleton(effective);
+            if (keyStore is not null) s.AddSingleton(keyStore);
         });
         return new Harness(api, atk, logs);
     }
@@ -463,22 +464,80 @@ public class RegistersApiTests
         Assert.NotNull(archived.NotAfter);
     }
 
+    private static Sef.Core.Keys.AesGcmKeyStore OtherStore(string id) =>
+        new(new Dictionary<string, byte[]> { [id] = RandomNumberGenerator.GetBytes(32) }, id, "SEF_KEY");
+
     [Fact]
-    public async Task Onboard_CurrentCertificateWithUnreadableKey_IsReplaced_AndArchived()
+    public async Task Onboard_UnknownKeyId_Returns503_NoAtkCall_RowUnchanged()
     {
         await using var h = await CreateAsync();
         var tenant = Guid.NewGuid();
-        var register = await h.Api.AddRegisterAsync(tenant, protectWith:
-            new Sef.Core.Keys.AesGcmKeyStore(new Dictionary<string, byte[]> { ["v9"] = RandomNumberGenerator.GetBytes(32) }, "v9", "SEF_KEY"));
+        var register = await h.Api.AddRegisterAsync(tenant, protectWith: OtherStore("v9"));
+
+        var response = await Onboard(h.Api.ClientFor(tenant), register.Id);
+        var text = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var problem = JsonSerializer.Deserialize<ProblemResponse>(text, Json)!;
+        Assert.Equal(ProblemCodes.KeyUnavailable, problem.Code);
+        Assert.Contains("'v9'", problem.Message);
+        AssertNoKeyMaterial(text);
+        Assert.Equal(0, h.Atk.Calls);
+        var row = await Row(h.Api, register.Id);
+        Assert.Equal((register.CertificatePem, register.EncryptedPrivateKeyPem), (row.CertificatePem, row.EncryptedPrivateKeyPem));
+        Assert.Empty(await History(h.Api));
+    }
+
+    [Fact]
+    public async Task Onboard_KeyStoreWithNoKeys_Returns503_NoAtkCall()
+    {
+        await using var h = await CreateAsync(keyStore: new Sef.Core.Keys.AesGcmKeyStore(new Dictionary<string, byte[]>(), null, "SEF_KEY"));
+        var tenant = Guid.NewGuid();
+        var register = await h.Api.AddRegisterAsync(tenant, protectWith: OtherStore("v1"));
 
         var response = await Onboard(h.Api.ClientFor(tenant), register.Id);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.True((await response.Content.ReadFromJsonAsync<RegisterResponse>(Json))!.KeyAvailable);
+        Assert.Equal(ProblemCodes.KeyUnavailable, (await Problem(response, HttpStatusCode.ServiceUnavailable)).Code);
+        Assert.Equal(0, h.Atk.Calls);
+        Assert.Equal(register.EncryptedPrivateKeyPem, (await Row(h.Api, register.Id)).EncryptedPrivateKeyPem);
+    }
+
+    [Fact]
+    public async Task Onboard_WrongKeyBytes_Returns409_WithoutFlag_AndReplacedAndArchivedWithFlag()
+    {
+        await using var h = await CreateAsync();
+        var tenant = Guid.NewGuid();
+        var client = h.Api.ClientFor(tenant);
+        var register = await h.Api.AddRegisterAsync(tenant, protectWith: OtherStore(Sef.Core.Keys.AesGcmKeyStore.DevKeyId));
+
+        var refused = await Onboard(client, register.Id);
+
+        Assert.Equal(ProblemCodes.KeyUnreadable, (await Problem(refused, HttpStatusCode.Conflict)).Code);
+        Assert.Equal(0, h.Atk.Calls);
+        Assert.Equal(register.EncryptedPrivateKeyPem, (await Row(h.Api, register.Id)).EncryptedPrivateKeyPem);
+        Assert.Empty(await History(h.Api));
+
+        var replaced = await client.PostAsJsonAsync($"/v1/registers/{register.Id}/onboard", Onboarding with { ReplaceUnreadableKey = true }, Json);
+
+        Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
+        Assert.True((await replaced.Content.ReadFromJsonAsync<RegisterResponse>(Json))!.KeyAvailable);
         var row = await Row(h.Api, register.Id);
-        Assert.NotEqual(register.CertificatePem, row.CertificatePem);
+        Assert.NotEqual(register.EncryptedPrivateKeyPem, row.EncryptedPrivateKeyPem);
         var archived = Assert.Single(await History(h.Api));
         Assert.Equal((tenant, register.CertificatePem), (archived.TenantId, archived.CertificatePem));
+        var critical = Assert.Single(h.Logs.Lines, l => l.StartsWith("Critical:", StringComparison.Ordinal));
+        Assert.Contains(register.Id.ToString(), critical);
+        Assert.Contains("key id dev", critical);
+        AssertNoKeyMaterial(critical);
+        Assert.DoesNotContain(register.EncryptedPrivateKeyPem!, critical);
+        AssertNoKeyMaterial(h.Logs.All);
+    }
+
+    [Fact]
+    public void OnboardRequest_ToString_RedactsTheVerificationCode()
+    {
+        Assert.DoesNotContain("123456", Onboarding.ToString());
+        Assert.DoesNotContain("x".PadLeft(10, 'x'), new UploadCertificateRequest("x".PadLeft(10, 'x')).ToString());
     }
 
     [Fact]
@@ -494,7 +553,7 @@ public class RegistersApiTests
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], responses.Select(r => r.StatusCode).OrderBy(s => s));
         Assert.Equal(1, h.Atk.SignCalls);
         var refused = responses.Single(r => r.StatusCode == HttpStatusCode.Conflict);
-        Assert.Equal(ProblemCodes.RegisterExists, (await refused.Content.ReadFromJsonAsync<ProblemResponse>(Json))!.Code);
+        Assert.Equal(ProblemCodes.OnboardingInProgress, (await refused.Content.ReadFromJsonAsync<ProblemResponse>(Json))!.Code);
         Assert.Empty(await History(h.Api));
     }
 
