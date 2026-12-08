@@ -311,7 +311,13 @@ async function fetchAuditVerify(apiUrl: string, launchSecret: string): Promise<V
   return { ok: body.ok, failures: body.failures }
 }
 
-function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, tills: TillNetworkController): void {
+function registerIpc(
+  ctx: BackupContext,
+  apiUrl: string,
+  launchSecret: string,
+  tills: TillNetworkController,
+  onSefResumed: () => void,
+): void {
   const apiOrigin = new URL(apiUrl).origin
   const { config } = ctx
   const trusted = (event: IpcMainEvent | IpcMainInvokeEvent) => isTrustedSender(event.senderFrame?.url, apiOrigin)
@@ -329,6 +335,7 @@ function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, t
   const sefSnapshot = async () =>
     (await pathExists(sefDb))
       ? {
+          workDir: ctx.workDir,
           snapshot: (to: string) =>
             snapshotSef({ exe: ctx.sefExe, dataDir: ctx.paths.sefDir, to, spawn: ctx.tools.spawn }).catch((err: unknown) => {
               console.error(`[backup] fiscal store snapshot failed: ${errorText(err)}`)
@@ -393,13 +400,17 @@ function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, t
         ...apiControl,
         verifyChain: () => fetchAuditVerify(apiUrl, launchSecret),
         sef: {
-          liveState: async () => {
+          liveState: async (exclusive) => {
+            if (!exclusive && !(await pathExists(sefDb))) return 'absent'
+            const pristine = await checkSefPristine({ exe: ctx.sefExe, dataDir: ctx.paths.sefDir, spawn: ctx.tools.spawn, exclusive })
             if (!(await pathExists(sefDb))) return 'absent'
-            return (await checkSefPristine({ exe: ctx.sefExe, dataDir: ctx.paths.sefDir, spawn: ctx.tools.spawn })) ? 'pristine' : 'not-pristine'
+            return pristine ? 'pristine' : 'not-pristine'
           },
           setAside: () => setAsidePristineSefDb(ctx.paths.sefDir, new Date()),
           stop: () => supervisor!.pauseSef(),
-          start: () => supervisor!.resumeSef(),
+          start: async () => {
+            if (await supervisor!.resumeSef()) onSefResumed()
+          },
           markRestored: (dataDir) => markSefRestored({ exe: ctx.sefExe, dataDir, spawn: ctx.tools.spawn }),
           place: (from) => placeSefDb(from, ctx.paths.sefDir, new Date()),
         },
@@ -409,9 +420,11 @@ function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, t
         console.error(`[sef] fiscal store from the backup was not placed: ${restored.sefError}`)
         notifySefReason('restore-sef-failed')
       }
-      if (restored.ok && restored.sefWarning) {
-        console.error(`[sef] fiscal store kept, the pristine check failed: ${restored.sefWarning}`)
-        notifySefReason('restore-sef-unchecked')
+      if (restored.ok && restored.sefWarning) console.error(`[sef] fiscal store kept: ${restored.sefWarning}`)
+      if (restored.ok && restored.sefReason) {
+        notifySefReason(
+          restored.sefReason === 'running' ? 'restore-sef-running' : restored.sefReason === 'has-data' ? 'restore-sef-kept' : 'restore-sef-unchecked',
+        )
       }
       const result = await settleVerify(restored, {
         confirmKeep,
@@ -966,7 +979,8 @@ async function start(): Promise<void> {
     throw err
   }
   await markVersion(paths.dataDir, appVersion)
-  if (sefPlan && sef && !sefDown) {
+  const startPolling = () => {
+    if (!sefPlan || !sef || stopSefPolling) return
     stopSefPolling = startSefStatusPolling({
       poll: () => pollSefStatus({ url: sefPlan.url, token: sefPlan.token }),
       notify: notifyUser,
@@ -974,6 +988,7 @@ async function start(): Promise<void> {
       language: sefLanguage,
     })
   }
+  if (!sefDown) startPolling()
   const tills = new TillNetworkController({
     initial: { enabled: config.tillNetwork, port: config.tillPort },
     startedPort: tillPort,
@@ -996,7 +1011,10 @@ async function start(): Promise<void> {
     keepAwake,
     isBusy: () => restoreGate.busy,
   })
-  registerIpc(ctx, apiUrl, launchSecret, tills)
+  registerIpc(ctx, apiUrl, launchSecret, tills, () => {
+    sefDown = false
+    startPolling()
+  })
   mainWindow = await createMainWindow(apiUrl, launchSecret)
   shutdown.markStarted()
 }

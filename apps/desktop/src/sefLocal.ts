@@ -147,9 +147,9 @@ export function markSefRestored(ctx: { exe: string; dataDir: string; spawn?: Spa
   return runSefCli(ctx.exe, ['mark-restored', '--data', ctx.dataDir], ctx.spawn ?? defaultSpawn)
 }
 
-export async function checkSefPristine(ctx: { exe: string; dataDir: string; spawn?: SpawnFn }): Promise<boolean> {
+export async function checkSefPristine(ctx: { exe: string; dataDir: string; spawn?: SpawnFn; exclusive?: boolean }): Promise<boolean> {
   try {
-    await runSefCli(ctx.exe, ['is-pristine', '--data', ctx.dataDir], ctx.spawn ?? defaultSpawn)
+    await runSefCli(ctx.exe, ['is-pristine', '--data', ctx.dataDir, ...(ctx.exclusive ? ['--exclusive'] : [])], ctx.spawn ?? defaultSpawn)
     return true
   } catch (err) {
     if (err instanceof SefCliError && err.code === 1 && !err.stderr) return false

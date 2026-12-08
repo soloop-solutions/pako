@@ -110,15 +110,17 @@ export class Supervisor {
     return { apiUrl: this.deps.api.url }
   }
 
-  private async startSef(): Promise<void> {
+  private async startSef(): Promise<boolean> {
     const sef = this.deps.sef
-    if (!sef) return
+    if (!sef) return false
     try {
       await sef.start()
       await sef.waitHealthy(HEALTH_TIMEOUT_MS)
       this.sefHealthySince = this.now()
+      return true
     } catch (err) {
       this.markSefDown(err)
+      return false
     }
   }
 
@@ -148,6 +150,7 @@ export class Supervisor {
     const epoch = this.sefEpoch
     try {
       for (;;) {
+        if (this.stopping || this.sefPaused || this.sefEpoch !== epoch) return
         if (this.sefFailures >= SEF_RESTART_DELAYS_MS.length) {
           this.emitSefDown({ reason: 'crashed', message: `SEF stopped unexpectedly (last exit code ${code})` })
           return
@@ -180,15 +183,15 @@ export class Supervisor {
     await this.deps.sef.stop()
   }
 
-  async resumeSef(): Promise<void> {
-    if (!this.deps.sef) return
+  async resumeSef(): Promise<boolean> {
+    if (!this.deps.sef) return false
     this.sefPaused = false
     this.sefDead = false
     this.sefFailures = 0
     this.sefHealthySince = null
     this.sefRecovering = true
     try {
-      await this.startSef()
+      return await this.startSef()
     } finally {
       this.sefRecovering = false
     }

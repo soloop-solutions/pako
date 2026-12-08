@@ -18,6 +18,7 @@ import {
   type BackupManifest,
 } from './manifest'
 import { validRetentionDays } from './config'
+import { SefCliError } from './sefLocal'
 import { defaultSpawn } from './spawn'
 import type { SpawnFn } from './types'
 
@@ -177,7 +178,7 @@ export interface CreateBackupOptions extends ToolContext {
   appVersion: string
   schemaVersion: string
   now: Date
-  sef?: { snapshot(to: string): Promise<void> }
+  sef?: { workDir: string; snapshot(to: string): Promise<void> }
 }
 
 export type SefSnapshot = 'included' | 'failed' | 'skipped'
@@ -191,7 +192,7 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreatedBa
   const base = path.join(opts.destDir, `${TEMP_PREFIX}${randomBytes(8).toString('hex')}`)
   const dumpTmp = `${base}.dump`
   const zipTmp = `${base}.zip`
-  const sefTmp = `${base}.sef.db`
+  const sefTmp = opts.sef ? path.join(opts.sef.workDir, `${TEMP_PREFIX}${randomBytes(8).toString('hex')}.sef.db`) : null
   let sefSnapshot: SefSnapshot = 'skipped'
   const manifest: BackupManifest = {
     appVersion: opts.appVersion,
@@ -201,8 +202,9 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreatedBa
   let renamed = false
   try {
     await runTool(opts, 'pg_dump', ['-d', opts.connection.database, '-Fc', '-f', dumpTmp])
-    if (opts.sef) {
+    if (opts.sef && sefTmp) {
       try {
+        await fs.mkdir(opts.sef.workDir, { recursive: true })
         await opts.sef.snapshot(sefTmp)
         sefSnapshot = 'included'
       } catch {
@@ -222,7 +224,7 @@ export async function createBackup(opts: CreateBackupOptions): Promise<CreatedBa
     return { file: target, ...manifest, sizeBytes: size, sefSnapshot }
   } finally {
     await fs.rm(dumpTmp, { force: true })
-    await fs.rm(sefTmp, { force: true })
+    if (sefTmp) await fs.rm(sefTmp, { force: true })
     if (!renamed) await fs.rm(zipTmp, { force: true })
   }
 }
@@ -322,7 +324,7 @@ export interface RestoreOptions extends ToolContext {
 export type LiveSefState = 'absent' | 'pristine' | 'not-pristine'
 
 export interface RestoreSef {
-  liveState(): Promise<LiveSefState>
+  liveState(exclusive: boolean): Promise<LiveSefState>
   stop(): Promise<void>
   start(): Promise<void>
   markRestored(stagingDir: string): Promise<void>
@@ -332,7 +334,7 @@ export interface RestoreSef {
 
 type SefRestoreOutcome =
   | { sef: 'restored-frozen' | 'none' }
-  | { sef: 'kept'; sefWarning?: string }
+  | { sef: 'kept'; sefReason: 'has-data' | 'running' | 'unchecked'; sefWarning?: string }
   | { sef: 'failed'; sefError: string }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err))
@@ -445,13 +447,18 @@ async function restoreSef(file: string, workDir: string, sef: RestoreSef): Promi
     await fs.mkdir(staging)
     const staged = path.join(staging, SEF_ENTRY)
     if (!(await extractSef(file, staged))) return { sef: 'none' }
+    const unchecked = (err: unknown): SefRestoreOutcome => ({
+      sef: 'kept',
+      sefReason: err instanceof SefCliError && err.reason === 'running' ? 'running' : 'unchecked',
+      sefWarning: message(err),
+    })
     let state: LiveSefState
     try {
-      state = await sef.liveState()
+      state = await sef.liveState(false)
     } catch (err) {
-      return { sef: 'kept', sefWarning: message(err) }
+      return unchecked(err)
     }
-    if (state === 'not-pristine') return { sef: 'kept' }
+    if (state === 'not-pristine') return { sef: 'kept', sefReason: 'has-data' }
     await sef.markRestored(staging)
     for (const suffix of ['-wal', '-journal']) {
       if (await exists(`${staged}${suffix}`)) throw new Error(`mark-restored left ${SEF_ENTRY}${suffix} behind, so the restore mark may be missing`)
@@ -459,11 +466,11 @@ async function restoreSef(file: string, workDir: string, sef: RestoreSef): Promi
     try {
       await sef.stop()
       try {
-        state = await sef.liveState()
+        state = await sef.liveState(true)
       } catch (err) {
-        return { sef: 'kept', sefWarning: message(err) }
+        return unchecked(err)
       }
-      if (state === 'not-pristine') return { sef: 'kept' }
+      if (state === 'not-pristine') return { sef: 'kept', sefReason: 'has-data' }
       if (state === 'pristine') await sef.setAside()
       await sef.place(staged)
     } finally {
@@ -486,16 +493,27 @@ async function setAside(file: string, now: Date): Promise<void> {
   }
 }
 
-export async function setAsidePristineSefDb(sefDir: string, now: Date): Promise<void> {
+export async function setAsidePristineSefDb(
+  sefDir: string,
+  now: Date,
+  rename: (from: string, to: string) => Promise<void> = fs.rename,
+): Promise<void> {
   const live = path.join(sefDir, SEF_ENTRY)
   let target = ''
   for (let suffix = 0; ; suffix++) {
     target = path.join(sefDir, `${SEF_ENTRY}.pristine-${backupStamp(now)}${suffix > 0 ? `-${suffix}` : ''}`)
     if (!(await exists(target)) && !(await exists(`${target}-wal`)) && !(await exists(`${target}-shm`))) break
   }
-  await fs.rename(live, target)
-  for (const suffix of ['-wal', '-shm', '-journal']) {
-    if (await exists(`${live}${suffix}`)) await fs.rename(`${live}${suffix}`, `${target}${suffix}`)
+  const moved: [string, string][] = []
+  try {
+    for (const suffix of ['-wal', '-shm', '-journal', '']) {
+      if (suffix && !(await exists(`${live}${suffix}`))) continue
+      await rename(`${live}${suffix}`, `${target}${suffix}`)
+      moved.push([`${live}${suffix}`, `${target}${suffix}`])
+    }
+  } catch (err) {
+    for (const [from, to] of moved.reverse()) await rename(to, from)
+    throw err
   }
   await syncDir(sefDir)
 }

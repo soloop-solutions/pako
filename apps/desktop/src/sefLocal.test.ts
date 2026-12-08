@@ -216,6 +216,13 @@ describe('sef cli wrappers', () => {
     await expect(run(75).result).rejects.toBeInstanceOf(SefCliError)
   })
 
+  it('checkSefPristine --exclusive: passes the flag, 75 is a running error', async () => {
+    const { calls, spawn } = cliSpawn(75, 'Another Sef.Local instance holds sef.lock')
+    const err = await checkSefPristine({ exe, dataDir, spawn, exclusive: true }).catch((e) => e)
+    expect(calls[0]!.args).toEqual(['is-pristine', '--data', dataDir, '--exclusive'])
+    expect(err).toMatchObject({ code: 75, reason: 'running' })
+  })
+
   it('a spawn error rejects', async () => {
     const { spawn } = cliSpawn(null, '', new Error('spawn ENOENT'))
     await expect(snapshotSef({ exe, dataDir, to: '/t/x.db', spawn })).rejects.toThrow('spawn ENOENT')

@@ -15,6 +15,7 @@ export type RestoreResult =
       sef?: 'kept' | 'restored-frozen' | 'none' | 'failed'
       sefError?: string
       sefWarning?: string
+      sefReason?: 'has-data' | 'running' | 'unchecked'
     }
   | { ok: false; error: string }
 

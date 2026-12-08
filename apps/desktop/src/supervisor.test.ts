@@ -515,6 +515,33 @@ describe('supervisor with sef', () => {
     expect(h.down.map((d) => d.reason)).toEqual(['newer-schema'])
   })
 
+  it('pauseSef during the last restart attempt: no spurious crashed', async () => {
+    const h = sefHarness()
+    await h.s.startAll()
+    let calls = 0
+    h.sef.waitHealthy = async () => {
+      if (++calls === 5) void h.s.pauseSef()
+      throw new Error('SEF did not become healthy in time')
+    }
+    h.sef.crash(1)
+    await tick()
+    await tick()
+    expect(calls).toBe(5)
+    expect(h.down).toEqual([])
+  })
+
+  it('resumeSef reports whether Sef.Local came back healthy', async () => {
+    const h = sefHarness()
+    await h.s.startAll()
+    await h.s.pauseSef()
+    expect(await h.s.resumeSef()).toBe(true)
+    await h.s.pauseSef()
+    h.sef.waitHealthy = async () => {
+      throw new Error('SEF did not become healthy in time')
+    }
+    expect(await h.s.resumeSef()).toBe(false)
+  })
+
   it('pauseSef and resumeSef without a sef dep do nothing', async () => {
     const log: string[] = []
     const s = new Supervisor({ pg: fakeChild('pg', log), api: apiChild(log) })
