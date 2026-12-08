@@ -28,6 +28,8 @@ import { posRegistersKey, posStoresKey, usePosRegisters, usePosStores } from "@/
 import { useItemSearch, useWarehouses } from "@/hooks/useStock";
 import { BARCODE_RULE_KINDS, BarcodeRuleKind, FiscalMode, REGISTER_PROFILES, RegisterProfile, barcodeRuleKindKey, fiscalModeKey, registerProfileKey } from "@/lib/pos-enums";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useConfirm } from "@/components/ui/confirm-context";
+import { isSefKeyUnreadable } from "@/pages/pos/sefKeyUnreadable";
 import { formatDate } from "@/lib/format";
 
 // docs/POS_PLAN.md §12: the shops (each an ATK branch) and their tills.
@@ -586,7 +588,7 @@ function RegisterDialog({ register, stores, onClose, onSaved }: {
 }
 
 // ATK onboarding: verify → generate key + CSR → get certificate from ATK.
-function AtkOnboardingPanel({ register, onCertificateInstalled }: { register: RegisterResponse; onCertificateInstalled: () => void }) {
+export function AtkOnboardingPanel({ register, onCertificateInstalled }: { register: RegisterResponse; onCertificateInstalled: () => void }) {
   const intl = useIntl();
   const t = (id: string, values?: Record<string, string | number>) => intl.formatMessage({ id }, values);
   const { activeCompanyId } = useCompany();
@@ -594,6 +596,7 @@ function AtkOnboardingPanel({ register, onCertificateInstalled }: { register: Re
   const [step, setStep] = useState<"idle" | "verified" | "done">(register.certificateNotAfter ? "done" : "idle");
   const [verifyResult, setVerifyResult] = useState<{ businessName: string; verificationCode: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirm();
 
   const hasFiscalFields = register.fiscalPosNumber > 0 && !!register.fiscalizationNumber;
 
@@ -608,16 +611,24 @@ function AtkOnboardingPanel({ register, onCertificateInstalled }: { register: Re
   });
 
   const onboard = useMutation({
-    mutationFn: () => apiClient.atkOnboardRegister(companyId, register.id, {
+    mutationFn: (replaceUnreadableKey: boolean) => apiClient.atkOnboardRegister(companyId, register.id, {
       verificationCode: verifyResult!.verificationCode,
       businessName: verifyResult!.businessName,
+      replaceUnreadableKey,
     }),
     onSuccess: () => {
       setStep("done");
       setError(null);
       onCertificateInstalled();
     },
-    onError: (err: unknown) => setError(getApiErrorMessage(err, t("atk.onboardError"))),
+    onError: (err: unknown, replaceUnreadableKey) => {
+      if (!replaceUnreadableKey && isSefKeyUnreadable(err)) {
+        setError(null);
+        confirm(t("pos.atk.replaceKeyConfirm"), () => onboard.mutate(true));
+        return;
+      }
+      setError(getApiErrorMessage(err, t("atk.onboardError")));
+    },
   });
 
   if (!hasFiscalFields) return null;
@@ -642,7 +653,7 @@ function AtkOnboardingPanel({ register, onCertificateInstalled }: { register: Re
       {step === "verified" && verifyResult && (
         <div className="flex flex-col gap-2">
           <p className="text-sm">{t("atk.onboarding.businessConfirmed", { name: verifyResult.businessName })}</p>
-          <Button size="sm" disabled={onboard.isPending} onClick={() => { setError(null); onboard.mutate(); }}>
+          <Button size="sm" disabled={onboard.isPending} onClick={() => { setError(null); onboard.mutate(false); }}>
             {onboard.isPending ? t("common.loading") : t("atk.onboarding.generateCertificate")}
           </Button>
         </div>

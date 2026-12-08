@@ -575,6 +575,7 @@ export const posEn: Record<string, string> = {
   "atk.verifyError": "ATK verification failed",
   "atk.onboardError": "ATK onboarding failed",
   "atk.retry": "Retry ATK",
+  "pos.atk.replaceKeyConfirm": "The signing key of this till cannot be read on this PC. Replace it with a new one? Coupons already signed are kept and still sent.",
 };
 
 export const posSq: Record<string, string> = {
@@ -1149,6 +1150,7 @@ export const posSq: Record<string, string> = {
   "atk.verifyError": "Verifikimi me ATK dështoi",
   "atk.onboardError": "Regjistrimi me ATK dështoi",
   "atk.retry": "Riprovo ATK",
+  "pos.atk.replaceKeyConfirm": "Çelësi i nënshkrimit të kësaj arke nuk mund të lexohet në këtë kompjuter. Ta zëvendësojmë me një të ri? Kuponët e nënshkruar ruhen dhe dërgohen.",
 };
 
 // P3 restaurant till (floor plan, tabs, waiters, kitchen display): its own file, keys "rest.*".
