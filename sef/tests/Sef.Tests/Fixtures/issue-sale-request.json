@@ -1,0 +1,13 @@
+{
+  "idempotencyKey": "test-key-0001",
+  "registerId": "11111111-1111-1111-1111-111111111111",
+  "kind": "Sale",
+  "time": "2026-12-07T10:30:00+00:00",
+  "operatorId": "operator-1",
+  "lines": [
+    { "name": "Kafe", "quantity": 2, "unitPrice": 1.5, "lineTotal": 3, "taxLetter": "E", "categoryCode": "TT", "itemCode": "ITEM-001", "unit": "cope" }
+  ],
+  "payments": [ { "kind": "Cash", "amount": 3 } ],
+  "referenceCouponId": null,
+  "totalDiscount": 0
+}

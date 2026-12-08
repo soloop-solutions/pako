@@ -1,0 +1,97 @@
+using System.Text.Json.Serialization;
+
+namespace Sef.Contracts;
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum CouponKind
+{
+    Sale,
+    Cancel,
+    Return,
+    Training,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum PaymentKind
+{
+    Cash = 1,
+    CreditCard = 2,
+    Voucher = 3,
+    Cheque = 4,
+    CryptoCurrency = 5,
+    Other = 6,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum CouponState
+{
+    Issued,
+    Pending,
+    Sent,
+    Accepted,
+    Rejected,
+    NotSent,
+}
+
+public record IssueLine(
+    string Name,
+    decimal Quantity,
+    decimal UnitPrice,
+    decimal LineTotal,
+    string TaxLetter,
+    string? CategoryCode,
+    string? ItemCode,
+    string? Unit = null);
+
+public record IssuePayment(PaymentKind Kind, decimal Amount);
+
+public record IssueCouponRequest(
+    string IdempotencyKey,
+    Guid RegisterId,
+    CouponKind Kind,
+    DateTimeOffset Time,
+    string OperatorId,
+    IReadOnlyList<IssueLine> Lines,
+    IReadOnlyList<IssuePayment> Payments,
+    long? ReferenceCouponId,
+    decimal TotalDiscount);
+
+public record CouponResponse(
+    Guid Id,
+    long CouponId,
+    int DailyNumber,
+    string VerificationNo,
+    DateTimeOffset IssuedAt,
+    string QrCode,
+    string Details,
+    string Signature,
+    CouponState State,
+    DateTimeOffset? SendBy,
+    ulong? AtkTransactionNo,
+    string? AtkError);
+
+public record RegisterResponse(
+    Guid Id,
+    int Branch,
+    int Pos,
+    string? CertificateSubject,
+    DateTimeOffset? CertificateNotAfter,
+    bool KeyAvailable,
+    bool IsActive);
+
+public record CreateRegisterRequest(int Branch, int Pos, ulong BusinessId, string FiscalizationNo, string StoreLocation);
+
+public record UploadCertificateRequest(string CertificatePem);
+
+public record ProblemResponse(string Code, string Message);
+
+public static class ProblemCodes
+{
+    public const string KeyUnavailable = "KeyUnavailable";
+    public const string CertificateExpired = "CertificateExpired";
+    public const string RangeExhausted = "RangeExhausted";
+    public const string Validation = "Validation";
+    public const string DuplicateKeyDifferentPayload = "DuplicateKeyDifferentPayload";
+    public const string NotFound = "NotFound";
+    public const string Unauthorized = "Unauthorized";
+}

@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="src/Sef.Fiscal.Xk/Sef.Fiscal.Xk.csproj" />
+  <Project Path="src/Sef.Contracts/Sef.Contracts.csproj" />
   <Project Path="src/Sef.Core/Sef.Core.csproj" />
   <Project Path="src/Sef.Cloud/Sef.Cloud.csproj" />
   <Project Path="tests/Sef.Tests/Sef.Tests.csproj" />

@@ -1,0 +1,14 @@
+{
+  "id": "55555555-5555-5555-5555-555555555555",
+  "couponId": 100004,
+  "dailyNumber": 4,
+  "verificationNo": "D4E5F60718293041",
+  "issuedAt": "2026-12-07T11:30:00+00:00",
+  "qrCode": "https://example.invalid/verify?v=D4E5F60718293041",
+  "details": "FAKE-POS-COUPON-DETAILS-BASE64",
+  "signature": "FAKE-SIGNATURE-BASE64",
+  "state": "Rejected",
+  "sendBy": null,
+  "atkTransactionNo": 9000000004,
+  "atkError": "FAILED VERIFICATION: totals disagree"
+}

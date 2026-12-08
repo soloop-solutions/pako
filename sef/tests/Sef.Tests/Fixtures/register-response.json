@@ -1,0 +1,9 @@
+{
+  "id": "11111111-1111-1111-1111-111111111111",
+  "branch": 1,
+  "pos": 1,
+  "certificateSubject": "CN=Test Register 1",
+  "certificateNotAfter": "2027-12-07T00:00:00+00:00",
+  "keyAvailable": true,
+  "isActive": true
+}

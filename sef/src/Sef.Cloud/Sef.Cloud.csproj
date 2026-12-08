@@ -12,12 +12,18 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.5" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Sef.Contracts\Sef.Contracts.csproj" />
     <ProjectReference Include="..\Sef.Core\Sef.Core.csproj" />
     <ProjectReference Include="..\Sef.Fiscal.Xk\Sef.Fiscal.Xk.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\tests\Sef.Tests\Fixtures\*.json" LogicalName="Fixtures.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
