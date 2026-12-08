@@ -171,6 +171,7 @@ builder.Services.AddSingleton<Pako.Api.Services.Fiscal.AtkClockDriftMonitor>();
 builder.Services.AddTransient<Pako.Api.Services.Fiscal.AtkClockDriftHandler>();
 builder.Services.AddScoped<Sef.Fiscal.Xk.Issuing.IFiscalNumbering, Pako.Api.Services.Fiscal.EfFiscalNumbering>();
 builder.Services.AddScoped(sp => new Sef.Fiscal.Xk.Issuing.CouponIssuer(sp.GetRequiredService<Sef.Fiscal.Xk.Issuing.IFiscalNumbering>(), atkOptions.SignatureEncoding));
+builder.Services.AddScoped<Pako.Api.Services.Sef.ISefGateway, Pako.Api.Services.Sef.InProcessSefGateway>();
 builder.Services.AddHttpClient<Sef.Fiscal.Xk.AtkFiscalClient>(client =>
 {
     client.BaseAddress = atkOptions.BaseUrl;

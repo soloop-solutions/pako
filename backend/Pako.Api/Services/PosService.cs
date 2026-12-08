@@ -10,6 +10,7 @@ using Pako.Domain.Pos;
 using Pako.Domain.Tax;
 using Sef.Fiscal.Xk;
 using Pako.Api.Services.Fiscal;
+using Pako.Api.Services.Sef;
 using Sef.Fiscal.Xk.Atk;
 using Sef.Fiscal.Xk.Issuing;
 using Pako.Infrastructure;
@@ -39,13 +40,13 @@ public class PosService
     private readonly ulong _atkApplicationId;
     private readonly SignatureEncoding _signatureEncoding;
     private readonly IFiscalKeyProtector _keys;
-    private readonly CouponIssuer _issuer;
+    private readonly ISefGateway _gateway;
     private readonly TimeProvider _clock;
 
     public PosService(PakoDbContext db, StockService stock, IStringLocalizer<ErrorMessages> localizer, AtkFiscalClient atk, ILogger<PosService> logger, AtkOptions atkOptions,
-        IFiscalKeyProtector keys, CouponIssuer issuer, TimeProvider? clock = null)
+        IFiscalKeyProtector keys, ISefGateway gateway, TimeProvider? clock = null)
     {
-        _issuer = issuer;
+        _gateway = gateway;
         _db = db;
         _stock = stock;
         _localizer = localizer;
@@ -1118,12 +1119,14 @@ public class PosService
     // branch (3 digits) · POS (3 digits) · the till's own running number (10 digits).
     public static long CouponIdFor(int branch, int pos, long sequence) => CouponIds.CouponIdFor(branch, pos, sequence);
 
-    private async Task<IssuedCoupon> IssueAsync(Company company, PosRegister register, Store store, FiscalCouponRequest r, ECDsa key)
+    private async Task<IssuedCoupon> IssueAsync(Company company, PosRegister register, Store store, PosOrder order, FiscalCouponRequest r, bool training, ECDsa? key)
     {
         try
         {
-            return await _issuer.IssueAsync(new IssueRequest(company.Id, register.Id, store.FiscalBranchNumber, register.FiscalPosNumber, r.Issuer, r.Type,
-                r.Time, r.OperatorId, r.Lines, r.Payments, r.ReferenceNo, r.TotalDiscount), key, CancellationToken.None);
+            var request = new IssueRequest(company.Id, register.Id, store.FiscalBranchNumber, register.FiscalPosNumber, r.Issuer, r.Type,
+                r.Time, r.OperatorId, r.Lines, r.Payments, r.ReferenceNo, r.TotalDiscount);
+            var kind = training ? "Training" : r.Type.ToString();
+            return await _gateway.IssueAsync(new SefIssue(request, $"{order.Id:N}:{kind}", training, key), CancellationToken.None);
         }
         catch (FiscalCouponIdRangeExhaustedException)
         {
@@ -1160,8 +1163,8 @@ public class PosService
             // Training (D4): built and signed like a real coupon so the till and the printout behave
             // the same, but with a throw-away key and never sent to ATK.
             using var key = FiscalPki.GenerateKey();
-            var issued = await IssueAsync(company, register, store, CouponRequest(order, register, store, businessId, 0, "", order.OrderedAt,
-                originalDoc?.CouponId, type, methods, itemCategories: itemCategories), key);
+            var issued = await IssueAsync(company, register, store, order, CouponRequest(order, register, store, businessId, 0, "", order.OrderedAt,
+                originalDoc?.CouponId, type, methods, itemCategories: itemCategories), true, key);
             return new FiscalDocument
             {
                 Id = Guid.NewGuid(), CompanyId = company.Id, RegisterId = register.Id, OrderId = order.Id, Type = FiscalDocumentType.Training,
@@ -1178,28 +1181,10 @@ public class PosService
         // register's stored private key (cloud-hosted flow, Art. 34 "one certificate per SEF installation").
         if (fiscal is null)
         {
-            if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) throw Fail("PosFiscalRequired");
             var serverIssuedAt = ServerNow;
-            var (certificateKey, validFrom, validUntil, _) = ReadRegisterCertificate(register.CertificatePem);
-            certificateKey.Dispose();
-            if (serverIssuedAt < validFrom || serverIssuedAt > validUntil) throw Fail("PosCertificateExpired");
-            using var key = ECDsa.Create();
-            string pem;
-            try
-            {
-                pem = _keys.Unprotect(register.EncryptedPrivateKeyPem, register.Id);
-            }
-            catch (FiscalKeyNotConfiguredException)
-            {
-                throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
-            }
-            catch (FiscalKeyUnreadableException)
-            {
-                throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
-            }
-            key.ImportFromPem(pem);
-            var issued = await IssueAsync(company, register, store, CouponRequest(order, register, store, businessId, 0, "", serverIssuedAt,
-                originalDoc?.CouponId, type, methods, null, _atkApplicationId, itemCategories), key);
+            using var key = _gateway.HoldsKeysLocally ? LoadRegisterKey(register, serverIssuedAt) : null;
+            var issued = await IssueAsync(company, register, store, order, CouponRequest(order, register, store, businessId, 0, "", serverIssuedAt,
+                originalDoc?.CouponId, type, methods, null, _atkApplicationId, itemCategories), false, key);
             var serverDoc = new FiscalDocument
             {
                 Id = Guid.NewGuid(), CompanyId = company.Id, RegisterId = register.Id, OrderId = order.Id, Type = (FiscalDocumentType)type,
@@ -1271,6 +1256,38 @@ public class PosService
     // T01: /citizen/coupon is NOT called — it's for ATK's citizen mobile app only (pos-csharp readme).
     // T03: rejected coupons are retried with exponential backoff (Doc 4 Art. 26 §5).
     // T11: every attempt is logged to fiscal_transmission_logs (Doc 4 Art. 26 §6).
+    private ECDsa LoadRegisterKey(PosRegister register, DateTime serverIssuedAt)
+    {
+        if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) throw Fail("PosFiscalRequired");
+        var (certificateKey, validFrom, validUntil, _) = ReadRegisterCertificate(register.CertificatePem!);
+        certificateKey.Dispose();
+        if (serverIssuedAt < validFrom || serverIssuedAt > validUntil) throw Fail("PosCertificateExpired");
+        string pem;
+        try
+        {
+            pem = _keys.Unprotect(register.EncryptedPrivateKeyPem, register.Id);
+        }
+        catch (FiscalKeyNotConfiguredException)
+        {
+            throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
+        }
+        catch (FiscalKeyUnreadableException)
+        {
+            throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
+        }
+        var key = ECDsa.Create();
+        try
+        {
+            key.ImportFromPem(pem);
+            return key;
+        }
+        catch
+        {
+            key.Dispose();
+            throw;
+        }
+    }
+
     private (ECDsa PublicKey, DateTime NotBefore, DateTime NotAfter, string Thumbprint) ReadRegisterCertificate(string certificatePem)
     {
         try
