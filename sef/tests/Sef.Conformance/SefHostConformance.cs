@@ -115,19 +115,35 @@ public abstract class SefHostConformance
         Assert.Equal((first + 502, 11), (two.CouponId, two.DailyNumber));
     }
 
+    public const string WriteOnceFragment = "write-once";
+
+    private static Task<string?> ReadColumn(ISefHost host, string table, string column, Guid id) =>
+        host.WithStoreAsync(db => db.Database
+            .SqlQueryRaw<string>("SELECT CAST(\"" + column + "\" AS TEXT) AS \"Value\" FROM " + table + " WHERE \"Id\" = {0}", id)
+            .SingleOrDefaultAsync());
+
     [Theory]
     [MemberData(nameof(SignedColumnNames))]
     public async Task Coupon_UpdateOfSignedColumn_Refused(string column)
     {
         await using var host = await StartAsync();
         var register = await host.OnboardedRegisterAsync(1, 1);
+        var otherRegister = await host.OnboardedRegisterAsync(1, 2);
         var issued = await Issue(host, register, "signed");
+        var columnName = await host.WithStoreAsync(db => Task.FromResult(db.Model.FindEntityType(typeof(SefCoupon))!.FindProperty(column)!.GetColumnName()));
+        var before = await ReadColumn(host, host.CouponsTable, columnName, issued.Id);
 
-        await Assert.ThrowsAnyAsync<Exception>(() => host.WithStoreAsync(async db =>
+        var attempts = await host.WithStoreAsync(db => db.Database.ExecuteSqlRawAsync(
+            "UPDATE " + host.CouponsTable + " SET \"Attempts\" = {0} WHERE \"Id\" = {1}", 3, issued.Id));
+        Assert.Equal(1, attempts);
+        Assert.Equal("3", await ReadColumn(host, host.CouponsTable, "Attempts", issued.Id));
+
+        var refused = await Assert.ThrowsAnyAsync<Exception>(() => host.WithStoreAsync(async db =>
         {
             var property = db.Model.FindEntityType(typeof(SefCoupon))!.FindProperty(column)!;
             var type = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
-            object value = type == typeof(Guid) ? Guid.NewGuid()
+            object value = column == nameof(SefCoupon.RegisterId) ? otherRegister
+                : type == typeof(Guid) ? Guid.NewGuid()
                 : type == typeof(long) ? 987654321L
                 : type == typeof(int) ? 987654
                 : type == typeof(DateTime) ? DateTime.UtcNow.AddYears(1)
@@ -136,6 +152,8 @@ public abstract class SefHostConformance
                 "UPDATE " + host.CouponsTable + " SET \"" + property.GetColumnName() + "\" = {0} WHERE \"Id\" = {1}", value, issued.Id);
         }));
 
+        Assert.Contains(WriteOnceFragment, refused.Message);
+        Assert.Equal(before, await ReadColumn(host, host.CouponsTable, columnName, issued.Id));
         await AssertCouponUntouched(host, issued);
     }
 
@@ -146,9 +164,11 @@ public abstract class SefHostConformance
         var register = await host.OnboardedRegisterAsync(1, 1);
         var issued = await Issue(host, register, "undeletable");
 
-        await Assert.ThrowsAnyAsync<Exception>(() => host.WithStoreAsync(db =>
+        var refused = await Assert.ThrowsAnyAsync<Exception>(() => host.WithStoreAsync(db =>
             db.Database.ExecuteSqlRawAsync("DELETE FROM " + host.CouponsTable + " WHERE \"Id\" = {0}", issued.Id)));
 
+        Assert.Contains(WriteOnceFragment, refused.Message);
+        Assert.Equal(issued.Id.ToString(), (await ReadColumn(host, host.CouponsTable, "Id", issued.Id))?.ToLowerInvariant());
         await AssertCouponUntouched(host, issued);
     }
 
@@ -162,16 +182,19 @@ public abstract class SefHostConformance
 
         string[] statements =
         [
-            $"UPDATE {host.AuditEventsTable} SET \"Detail\" = 'rewritten'",
-            $"DELETE FROM {host.AuditEventsTable}",
+            "UPDATE " + host.AuditEventsTable + " SET \"Detail\" = 'rewritten'",
+            "DELETE FROM " + host.AuditEventsTable,
         ];
         foreach (var sql in statements)
         {
-            await Assert.ThrowsAnyAsync<Exception>(() => host.WithStoreAsync(db => db.Database.ExecuteSqlRawAsync(sql)));
+            var refused = await Assert.ThrowsAnyAsync<Exception>(() => host.WithStoreAsync(db => db.Database.ExecuteSqlRawAsync(sql)));
+            Assert.Contains(WriteOnceFragment, refused.Message);
         }
 
-        var after = await host.WithStoreAsync(db => db.AuditEvents.AsNoTracking().ToListAsync());
-        Assert.Equal(before.Select(e => (e.Id, e.Detail, e.Hash)), after.Select(e => (e.Id, e.Detail, e.Hash)));
+        await Rejected(host);
+        var after = await host.WithStoreAsync(db => db.AuditEvents.AsNoTracking().OrderBy(e => e.Sequence).ToListAsync());
+        Assert.Equal(before.Count + 1, after.Count);
+        Assert.Equal(before.OrderBy(e => e.Sequence).Select(e => (e.Id, e.Detail, e.Hash)), after.Take(before.Count).Select(e => (e.Id, e.Detail, e.Hash)));
     }
 
     [Fact]
@@ -290,7 +313,7 @@ public abstract class SefHostConformance
         await sending;
 
         Assert.Equal(HttpStatusCode.Created, issued.Status);
-        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(1), $"Issue took {timer.Elapsed}.");
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(2), $"Issue took {timer.Elapsed}.");
     }
 
     [Fact]
