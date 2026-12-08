@@ -8,8 +8,8 @@ public static class CredentialCli
     private const string Mint = "mint-credential";
     private const string Revoke = "revoke-credential";
     private const string Usage =
-        "Usage: dotnet run --project sef/src/Sef.Cloud -- mint-credential --tenant <guid> [--register <guid>] [--allow-production]\n" +
-        "       dotnet run --project sef/src/Sef.Cloud -- revoke-credential --id <guid> [--allow-production]";
+        "Usage: dotnet run --project src/Sef.Cloud -- mint-credential --tenant <guid> [--register <guid>] [--allow-production]\n" +
+        "       dotnet run --project src/Sef.Cloud -- revoke-credential --id <guid> [--allow-production]";
 
     public static bool IsCommand(string[] args) => args.Length > 0 && args[0] is Mint or Revoke;
 
