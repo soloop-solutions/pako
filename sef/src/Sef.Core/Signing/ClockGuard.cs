@@ -14,9 +14,10 @@ public sealed class ClockGuardOptions
     public TimeSpan AtkReanchorWithin { get; init; } = TimeSpan.FromMinutes(2);
     public TimeSpan StableReanchorAfter { get; init; } = TimeSpan.FromSeconds(60);
     public TimeSpan StableTolerance { get; init; } = TimeSpan.FromSeconds(2);
+    public TimeSpan ForwardHealLimit { get; init; } = TimeSpan.FromHours(2);
 }
 
-public sealed record ClockRefusal(Guid TenantId, DateTimeOffset At, string Reason);
+public sealed record ClockRefusal(Guid TenantId, DateTimeOffset At, string Reason, string Kind = AuditKinds.ClockRefused);
 
 public sealed class ClockGuard
 {
@@ -99,7 +100,7 @@ public sealed class ClockGuard
             {
                 db.AuditEvents.Add(new SefAuditEvent
                 {
-                    Id = Guid.NewGuid(), TenantId = refusal.TenantId, Kind = AuditKinds.ClockRefused, At = refusal.At.UtcDateTime, Detail = refusal.Reason,
+                    Id = Guid.NewGuid(), TenantId = refusal.TenantId, Kind = refusal.Kind, At = refusal.At.UtcDateTime, Detail = refusal.Reason,
                 });
             }
             await db.SaveChangesAsync(ct);
@@ -130,10 +131,11 @@ public sealed class ClockGuard
         }
         var anchor = Volatile.Read(ref _anchor);
         var jump = now - anchor.Wall - TimeSpan.FromMilliseconds(mono - anchor.Mono);
-        if (jump.Duration() > _options.JumpTolerance && !StableSinceJump(now, mono))
+        if (jump.Duration() > _options.JumpTolerance && (jump > _options.ForwardHealLimit || !StableSinceJump(tenantId, anchor, jump, now, mono)))
         {
-            return $"The computer clock jumped by {Minutes(jump)} minutes while Sef.Local was running. " +
-                "Set the correct date and time; issuing resumes once the clock has run steadily for a minute.";
+            return $"The computer clock jumped by {Minutes(jump)} minutes while Sef.Local was running. " + (jump > _options.ForwardHealLimit
+                ? "Set the correct date and time and restart PAKO."
+                : "Set the correct date and time; issuing resumes once the clock has run steadily for a minute.");
         }
         Volatile.Write(ref _jumpSeen, null);
 
@@ -148,7 +150,7 @@ public sealed class ClockGuard
         return null;
     }
 
-    private bool StableSinceJump(DateTimeOffset now, long mono)
+    private bool StableSinceJump(Guid tenantId, Mark anchor, TimeSpan jump, DateTimeOffset now, long mono)
     {
         var seen = Volatile.Read(ref _jumpSeen);
         var current = new Mark(now, mono);
@@ -165,7 +167,10 @@ public sealed class ClockGuard
         }
         if (monoElapsed < _options.StableReanchorAfter) return false;
         Volatile.Write(ref _anchor, current);
-        _logger.LogWarning("The computer clock ran steadily for {Seconds} s after a jump; signing re-anchored to it.", (int)monoElapsed.TotalSeconds);
+        var detail = $"Re-anchored after the clock ran steady for {(int)monoElapsed.TotalSeconds} s following a jump of {Minutes(jump)} minutes: " +
+            $"anchor {anchor.Wall:yyyy-MM-dd HH:mm:ss} UTC -> {now:yyyy-MM-dd HH:mm:ss} UTC.";
+        _refusals.Enqueue(new ClockRefusal(tenantId, now, detail, AuditKinds.ClockReanchored));
+        _logger.LogWarning("Fiscal signing re-anchored for tenant {TenantId}: {Detail}", tenantId, detail);
         return true;
     }
 

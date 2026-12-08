@@ -320,7 +320,7 @@ public class ClockGuardTests
         var register = await host.OnboardedRegisterAsync(1, 1);
         await Issued(host, register, "before");
 
-        host.JumpWall(TimeSpan.FromMinutes(10));
+        host.JumpWall(TimeSpan.FromMinutes(30));
         await Refused(await Post(host, register, "jumped"), ProblemCodes.ClockRejected);
         await Refused(await Post(host, register, "immediately-after"), ProblemCodes.ClockRejected);
 
@@ -330,10 +330,48 @@ public class ClockGuardTests
         host.SetNow(host.Now.AddSeconds(31));
         await Issued(host, register, "healed");
         Assert.Single(await ClockAudits(host));
+        var reanchored = Assert.Single(await Audits(host, AuditKinds.ClockReanchored));
+        Assert.Contains("steady", reanchored.Detail);
+        Assert.Contains("+30.0", reanchored.Detail);
+        Assert.Null(await host.WithStoreAsync(db => AuditChain.VerifyAsync(db, host.TenantId, CancellationToken.None)));
 
         host.JumpWall(TimeSpan.FromMinutes(10));
         await Refused(await Post(host, register, "jumped-again"), ProblemCodes.ClockRejected);
         Assert.Equal(2, (await ClockAudits(host)).Count);
+    }
+
+    [Fact]
+    public async Task Clock_LargeForwardJump_NeverHealsBySteadiness_AcknowledgeStillWorks()
+    {
+        await using var host = await LocalHost.StartAsync();
+        var register = await host.OnboardedRegisterAsync(1, 1);
+        await Issued(host, register, "before");
+
+        host.JumpWall(TimeSpan.FromDays(30));
+        await Refused(await Post(host, register, "jumped"), ProblemCodes.ClockRejected);
+        host.SetNow(host.Now.AddSeconds(61));
+        await Refused(await Post(host, register, "steady-a-minute"), ProblemCodes.ClockRejected);
+        host.SetNow(host.Now.AddMinutes(10));
+        await Refused(await Post(host, register, "steady-ten-minutes"), ProblemCodes.ClockRejected);
+        Assert.Empty(await Audits(host, AuditKinds.ClockReanchored));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Acknowledge(host)).StatusCode);
+        await Issued(host, register, "after-acknowledge");
+    }
+
+    [Fact]
+    public async Task Clock_BackwardDayJump_NoCoupons_HealsAfterSteadyMinute_Audited()
+    {
+        await using var host = await LocalHost.StartAsync();
+        var register = await host.OnboardedRegisterAsync(1, 1);
+
+        host.JumpWall(TimeSpan.FromDays(-1));
+        await Refused(await Post(host, register, "jumped-back"), ProblemCodes.ClockRejected);
+        host.SetNow(host.Now.AddSeconds(61));
+        await Issued(host, register, "healed");
+
+        var reanchored = Assert.Single(await Audits(host, AuditKinds.ClockReanchored));
+        Assert.Contains("steady", reanchored.Detail);
     }
 
     [Fact]
