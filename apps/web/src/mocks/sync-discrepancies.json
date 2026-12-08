@@ -1,0 +1,23 @@
+{
+  "items": [
+    {
+      "id": "55550000-0000-4000-8000-000000000001",
+      "homeId": "5e7f0000-0000-4000-8000-000000000001",
+      "kind": "NegativeStock",
+      "warehouseId": "22220000-0000-4000-8000-000000000001",
+      "itemId": "11110000-0000-4000-8000-000000000001",
+      "lotNumber": null,
+      "homeQuantity": -2,
+      "mirrorQuantity": 3,
+      "asOfSeq": 118,
+      "detectedAt": "2026-12-09T06:00:00+00:00",
+      "acknowledgedAt": null,
+      "acknowledgedBy": null,
+      "note": null,
+      "transferId": null
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "pageSize": 50
+}

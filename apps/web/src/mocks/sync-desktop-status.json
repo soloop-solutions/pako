@@ -1,0 +1,13 @@
+{
+  "paired": true,
+  "homeId": "5e7f0000-0000-4000-8000-000000000001",
+  "cloudUrl": "https://app.pako.example",
+  "epochId": "66660000-0000-4000-8000-000000000001",
+  "lastAckedSeq": 118,
+  "unsent": 3,
+  "oldestUnsentAt": "2026-12-09T07:40:00+00:00",
+  "lastAckAt": "2026-12-09T07:59:00+00:00",
+  "lastError": null,
+  "heldMasterRows": 0,
+  "movesInUnhomedWarehouses": 0
+}

@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "warehouseId": "22220000-0000-4000-8000-000000000001",
+      "itemId": "11110000-0000-4000-8000-000000000001",
+      "itemCode": "1001",
+      "itemName": "Kafe Lavazza 250g",
+      "quantity": 12,
+      "inTransit": 5,
+      "homeId": "5e7f0000-0000-4000-8000-000000000001",
+      "asOf": "2026-12-09T07:55:00+00:00"
+    },
+    {
+      "warehouseId": "22220000-0000-4000-8000-000000000002",
+      "itemId": "11110000-0000-4000-8000-000000000001",
+      "itemCode": "1001",
+      "itemName": "Kafe Lavazza 250g",
+      "quantity": 240,
+      "inTransit": 0,
+      "homeId": null,
+      "asOf": null
+    }
+  ],
+  "total": 2,
+  "page": 1,
+  "pageSize": 50
+}
