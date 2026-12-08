@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Google.Protobuf;
-using Pako.Fiscal.Xk;
+using Sef.Fiscal.Xk;
 
 namespace Pako.Tests;
 

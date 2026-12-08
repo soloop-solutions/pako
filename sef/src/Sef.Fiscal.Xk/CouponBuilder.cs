@@ -1,6 +1,6 @@
-using Pako.Fiscal.Xk.Atk;
+using Sef.Fiscal.Xk.Atk;
 
-namespace Pako.Fiscal.Xk;
+namespace Sef.Fiscal.Xk;
 
 // Builds the PosCoupon and the CitizenCoupon of one fiscal coupon from the same figures, so they can
 // never disagree. Units follow ATK's samples: item prices and item totals in €0.0001, coupon totals,

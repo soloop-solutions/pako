@@ -8,10 +8,10 @@ using Pako.Domain.Inventory;
 using Pako.Domain.Ledger;
 using Pako.Domain.Pos;
 using Pako.Domain.Tax;
-using Pako.Fiscal.Xk;
+using Sef.Fiscal.Xk;
 using Pako.Api.Services.Fiscal;
-using Pako.Fiscal.Xk.Atk;
-using Pako.Fiscal.Xk.Issuing;
+using Sef.Fiscal.Xk.Atk;
+using Sef.Fiscal.Xk.Issuing;
 using Pako.Infrastructure;
 
 namespace Pako.Api.Services;

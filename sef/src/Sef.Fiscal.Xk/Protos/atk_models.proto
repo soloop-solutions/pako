@@ -3,7 +3,7 @@
 syntax = "proto3";
 package atk;
 
-option csharp_namespace = "Pako.Fiscal.Xk.Atk";
+option csharp_namespace = "Sef.Fiscal.Xk.Atk";
 
 enum CouponType {
   UnknownType = 0;

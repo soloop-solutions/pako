@@ -9,7 +9,7 @@ using pb = global::Google.Protobuf;
 using pbc = global::Google.Protobuf.Collections;
 using pbr = global::Google.Protobuf.Reflection;
 using scg = global::System.Collections.Generic;
-namespace Pako.Fiscal.Xk.Atk {
+namespace Sef.Fiscal.Xk.Atk {
 
   /// <summary>Holder for reflection information generated from atk_models.proto</summary>
   public static partial class AtkModelsReflection {
@@ -52,12 +52,12 @@ namespace Pako.Fiscal.Xk.Atk {
             "dGhlchAGQhWqAhJQYWtvLkZpc2NhbC5Yay5BdGtiBnByb3RvMw=="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
-          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::Pako.Fiscal.Xk.Atk.CouponType), typeof(global::Pako.Fiscal.Xk.Atk.PaymentType), }, null, new pbr::GeneratedClrTypeInfo[] {
-            new pbr::GeneratedClrTypeInfo(typeof(global::Pako.Fiscal.Xk.Atk.CouponItem), global::Pako.Fiscal.Xk.Atk.CouponItem.Parser, new[]{ "Name", "Price", "Unit", "Quantity", "Total", "TaxRate", "Type" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Pako.Fiscal.Xk.Atk.Payment), global::Pako.Fiscal.Xk.Atk.Payment.Parser, new[]{ "Type", "Amount" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Pako.Fiscal.Xk.Atk.TaxGroup), global::Pako.Fiscal.Xk.Atk.TaxGroup.Parser, new[]{ "TaxRate", "TotalForTax", "TotalTax" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Pako.Fiscal.Xk.Atk.PosCoupon), global::Pako.Fiscal.Xk.Atk.PosCoupon.Parser, new[]{ "BusinessId", "CouponId", "BranchId", "Location", "OperatorId", "PosId", "ApplicationId", "VerificationNo", "Type", "Time", "Items", "Payments", "Total", "TaxGroups", "TotalTax", "TotalNoTax", "ReferenceNo", "TransactionNo", "TotalDiscount" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::Pako.Fiscal.Xk.Atk.CitizenCoupon), global::Pako.Fiscal.Xk.Atk.CitizenCoupon.Parser, new[]{ "BusinessId", "CouponId", "BranchId", "PosId", "VerificationNo", "Type", "Time", "Total", "TaxGroups", "TotalTax", "TotalNoTax" }, null, null, null, null)
+          new pbr::GeneratedClrTypeInfo(new[] {typeof(global::Sef.Fiscal.Xk.Atk.CouponType), typeof(global::Sef.Fiscal.Xk.Atk.PaymentType), }, null, new pbr::GeneratedClrTypeInfo[] {
+            new pbr::GeneratedClrTypeInfo(typeof(global::Sef.Fiscal.Xk.Atk.CouponItem), global::Sef.Fiscal.Xk.Atk.CouponItem.Parser, new[]{ "Name", "Price", "Unit", "Quantity", "Total", "TaxRate", "Type" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Sef.Fiscal.Xk.Atk.Payment), global::Sef.Fiscal.Xk.Atk.Payment.Parser, new[]{ "Type", "Amount" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Sef.Fiscal.Xk.Atk.TaxGroup), global::Sef.Fiscal.Xk.Atk.TaxGroup.Parser, new[]{ "TaxRate", "TotalForTax", "TotalTax" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Sef.Fiscal.Xk.Atk.PosCoupon), global::Sef.Fiscal.Xk.Atk.PosCoupon.Parser, new[]{ "BusinessId", "CouponId", "BranchId", "Location", "OperatorId", "PosId", "ApplicationId", "VerificationNo", "Type", "Time", "Items", "Payments", "Total", "TaxGroups", "TotalTax", "TotalNoTax", "ReferenceNo", "TransactionNo", "TotalDiscount" }, null, null, null, null),
+            new pbr::GeneratedClrTypeInfo(typeof(global::Sef.Fiscal.Xk.Atk.CitizenCoupon), global::Sef.Fiscal.Xk.Atk.CitizenCoupon.Parser, new[]{ "BusinessId", "CouponId", "BranchId", "PosId", "VerificationNo", "Type", "Time", "Total", "TaxGroups", "TotalTax", "TotalNoTax" }, null, null, null, null)
           }));
     }
     #endregion
@@ -99,7 +99,7 @@ namespace Pako.Fiscal.Xk.Atk {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Pako.Fiscal.Xk.Atk.AtkModelsReflection.Descriptor.MessageTypes[0]; }
+      get { return global::Sef.Fiscal.Xk.Atk.AtkModelsReflection.Descriptor.MessageTypes[0]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -519,7 +519,7 @@ namespace Pako.Fiscal.Xk.Atk {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Pako.Fiscal.Xk.Atk.AtkModelsReflection.Descriptor.MessageTypes[1]; }
+      get { return global::Sef.Fiscal.Xk.Atk.AtkModelsReflection.Descriptor.MessageTypes[1]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -552,10 +552,10 @@ namespace Pako.Fiscal.Xk.Atk {
 
     /// <summary>Field number for the "Type" field.</summary>
     public const int TypeFieldNumber = 1;
-    private global::Pako.Fiscal.Xk.Atk.PaymentType type_ = global::Pako.Fiscal.Xk.Atk.PaymentType.UnknownPayment;
+    private global::Sef.Fiscal.Xk.Atk.PaymentType type_ = global::Sef.Fiscal.Xk.Atk.PaymentType.UnknownPayment;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public global::Pako.Fiscal.Xk.Atk.PaymentType Type {
+    public global::Sef.Fiscal.Xk.Atk.PaymentType Type {
       get { return type_; }
       set {
         type_ = value;
@@ -598,7 +598,7 @@ namespace Pako.Fiscal.Xk.Atk {
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override int GetHashCode() {
       int hash = 1;
-      if (Type != global::Pako.Fiscal.Xk.Atk.PaymentType.UnknownPayment) hash ^= Type.GetHashCode();
+      if (Type != global::Sef.Fiscal.Xk.Atk.PaymentType.UnknownPayment) hash ^= Type.GetHashCode();
       if (Amount != 0L) hash ^= Amount.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
@@ -618,7 +618,7 @@ namespace Pako.Fiscal.Xk.Atk {
     #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
       output.WriteRawMessage(this);
     #else
-      if (Type != global::Pako.Fiscal.Xk.Atk.PaymentType.UnknownPayment) {
+      if (Type != global::Sef.Fiscal.Xk.Atk.PaymentType.UnknownPayment) {
         output.WriteRawTag(8);
         output.WriteEnum((int) Type);
       }
@@ -636,7 +636,7 @@ namespace Pako.Fiscal.Xk.Atk {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     void pb::IBufferMessage.InternalWriteTo(ref pb::WriteContext output) {
-      if (Type != global::Pako.Fiscal.Xk.Atk.PaymentType.UnknownPayment) {
+      if (Type != global::Sef.Fiscal.Xk.Atk.PaymentType.UnknownPayment) {
         output.WriteRawTag(8);
         output.WriteEnum((int) Type);
       }
@@ -654,7 +654,7 @@ namespace Pako.Fiscal.Xk.Atk {
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public int CalculateSize() {
       int size = 0;
-      if (Type != global::Pako.Fiscal.Xk.Atk.PaymentType.UnknownPayment) {
+      if (Type != global::Sef.Fiscal.Xk.Atk.PaymentType.UnknownPayment) {
         size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Type);
       }
       if (Amount != 0L) {
@@ -672,7 +672,7 @@ namespace Pako.Fiscal.Xk.Atk {
       if (other == null) {
         return;
       }
-      if (other.Type != global::Pako.Fiscal.Xk.Atk.PaymentType.UnknownPayment) {
+      if (other.Type != global::Sef.Fiscal.Xk.Atk.PaymentType.UnknownPayment) {
         Type = other.Type;
       }
       if (other.Amount != 0L) {
@@ -698,7 +698,7 @@ namespace Pako.Fiscal.Xk.Atk {
             _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, input);
             break;
           case 8: {
-            Type = (global::Pako.Fiscal.Xk.Atk.PaymentType) input.ReadEnum();
+            Type = (global::Sef.Fiscal.Xk.Atk.PaymentType) input.ReadEnum();
             break;
           }
           case 16: {
@@ -725,7 +725,7 @@ namespace Pako.Fiscal.Xk.Atk {
             _unknownFields = pb::UnknownFieldSet.MergeFieldFrom(_unknownFields, ref input);
             break;
           case 8: {
-            Type = (global::Pako.Fiscal.Xk.Atk.PaymentType) input.ReadEnum();
+            Type = (global::Sef.Fiscal.Xk.Atk.PaymentType) input.ReadEnum();
             break;
           }
           case 16: {
@@ -754,7 +754,7 @@ namespace Pako.Fiscal.Xk.Atk {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Pako.Fiscal.Xk.Atk.AtkModelsReflection.Descriptor.MessageTypes[2]; }
+      get { return global::Sef.Fiscal.Xk.Atk.AtkModelsReflection.Descriptor.MessageTypes[2]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -1026,7 +1026,7 @@ namespace Pako.Fiscal.Xk.Atk {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Pako.Fiscal.Xk.Atk.AtkModelsReflection.Descriptor.MessageTypes[3]; }
+      get { return global::Sef.Fiscal.Xk.Atk.AtkModelsReflection.Descriptor.MessageTypes[3]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -1172,10 +1172,10 @@ namespace Pako.Fiscal.Xk.Atk {
 
     /// <summary>Field number for the "Type" field.</summary>
     public const int TypeFieldNumber = 9;
-    private global::Pako.Fiscal.Xk.Atk.CouponType type_ = global::Pako.Fiscal.Xk.Atk.CouponType.UnknownType;
+    private global::Sef.Fiscal.Xk.Atk.CouponType type_ = global::Sef.Fiscal.Xk.Atk.CouponType.UnknownType;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public global::Pako.Fiscal.Xk.Atk.CouponType Type {
+    public global::Sef.Fiscal.Xk.Atk.CouponType Type {
       get { return type_; }
       set {
         type_ = value;
@@ -1196,23 +1196,23 @@ namespace Pako.Fiscal.Xk.Atk {
 
     /// <summary>Field number for the "Items" field.</summary>
     public const int ItemsFieldNumber = 11;
-    private static readonly pb::FieldCodec<global::Pako.Fiscal.Xk.Atk.CouponItem> _repeated_items_codec
-        = pb::FieldCodec.ForMessage(90, global::Pako.Fiscal.Xk.Atk.CouponItem.Parser);
-    private readonly pbc::RepeatedField<global::Pako.Fiscal.Xk.Atk.CouponItem> items_ = new pbc::RepeatedField<global::Pako.Fiscal.Xk.Atk.CouponItem>();
+    private static readonly pb::FieldCodec<global::Sef.Fiscal.Xk.Atk.CouponItem> _repeated_items_codec
+        = pb::FieldCodec.ForMessage(90, global::Sef.Fiscal.Xk.Atk.CouponItem.Parser);
+    private readonly pbc::RepeatedField<global::Sef.Fiscal.Xk.Atk.CouponItem> items_ = new pbc::RepeatedField<global::Sef.Fiscal.Xk.Atk.CouponItem>();
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public pbc::RepeatedField<global::Pako.Fiscal.Xk.Atk.CouponItem> Items {
+    public pbc::RepeatedField<global::Sef.Fiscal.Xk.Atk.CouponItem> Items {
       get { return items_; }
     }
 
     /// <summary>Field number for the "Payments" field.</summary>
     public const int PaymentsFieldNumber = 12;
-    private static readonly pb::FieldCodec<global::Pako.Fiscal.Xk.Atk.Payment> _repeated_payments_codec
-        = pb::FieldCodec.ForMessage(98, global::Pako.Fiscal.Xk.Atk.Payment.Parser);
-    private readonly pbc::RepeatedField<global::Pako.Fiscal.Xk.Atk.Payment> payments_ = new pbc::RepeatedField<global::Pako.Fiscal.Xk.Atk.Payment>();
+    private static readonly pb::FieldCodec<global::Sef.Fiscal.Xk.Atk.Payment> _repeated_payments_codec
+        = pb::FieldCodec.ForMessage(98, global::Sef.Fiscal.Xk.Atk.Payment.Parser);
+    private readonly pbc::RepeatedField<global::Sef.Fiscal.Xk.Atk.Payment> payments_ = new pbc::RepeatedField<global::Sef.Fiscal.Xk.Atk.Payment>();
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public pbc::RepeatedField<global::Pako.Fiscal.Xk.Atk.Payment> Payments {
+    public pbc::RepeatedField<global::Sef.Fiscal.Xk.Atk.Payment> Payments {
       get { return payments_; }
     }
 
@@ -1230,12 +1230,12 @@ namespace Pako.Fiscal.Xk.Atk {
 
     /// <summary>Field number for the "TaxGroups" field.</summary>
     public const int TaxGroupsFieldNumber = 14;
-    private static readonly pb::FieldCodec<global::Pako.Fiscal.Xk.Atk.TaxGroup> _repeated_taxGroups_codec
-        = pb::FieldCodec.ForMessage(114, global::Pako.Fiscal.Xk.Atk.TaxGroup.Parser);
-    private readonly pbc::RepeatedField<global::Pako.Fiscal.Xk.Atk.TaxGroup> taxGroups_ = new pbc::RepeatedField<global::Pako.Fiscal.Xk.Atk.TaxGroup>();
+    private static readonly pb::FieldCodec<global::Sef.Fiscal.Xk.Atk.TaxGroup> _repeated_taxGroups_codec
+        = pb::FieldCodec.ForMessage(114, global::Sef.Fiscal.Xk.Atk.TaxGroup.Parser);
+    private readonly pbc::RepeatedField<global::Sef.Fiscal.Xk.Atk.TaxGroup> taxGroups_ = new pbc::RepeatedField<global::Sef.Fiscal.Xk.Atk.TaxGroup>();
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public pbc::RepeatedField<global::Pako.Fiscal.Xk.Atk.TaxGroup> TaxGroups {
+    public pbc::RepeatedField<global::Sef.Fiscal.Xk.Atk.TaxGroup> TaxGroups {
       get { return taxGroups_; }
     }
 
@@ -1348,7 +1348,7 @@ namespace Pako.Fiscal.Xk.Atk {
       if (PosId != 0UL) hash ^= PosId.GetHashCode();
       if (ApplicationId != 0UL) hash ^= ApplicationId.GetHashCode();
       if (VerificationNo.Length != 0) hash ^= VerificationNo.GetHashCode();
-      if (Type != global::Pako.Fiscal.Xk.Atk.CouponType.UnknownType) hash ^= Type.GetHashCode();
+      if (Type != global::Sef.Fiscal.Xk.Atk.CouponType.UnknownType) hash ^= Type.GetHashCode();
       if (Time != 0L) hash ^= Time.GetHashCode();
       hash ^= items_.GetHashCode();
       hash ^= payments_.GetHashCode();
@@ -1409,7 +1409,7 @@ namespace Pako.Fiscal.Xk.Atk {
         output.WriteRawTag(66);
         output.WriteString(VerificationNo);
       }
-      if (Type != global::Pako.Fiscal.Xk.Atk.CouponType.UnknownType) {
+      if (Type != global::Sef.Fiscal.Xk.Atk.CouponType.UnknownType) {
         output.WriteRawTag(72);
         output.WriteEnum((int) Type);
       }
@@ -1486,7 +1486,7 @@ namespace Pako.Fiscal.Xk.Atk {
         output.WriteRawTag(66);
         output.WriteString(VerificationNo);
       }
-      if (Type != global::Pako.Fiscal.Xk.Atk.CouponType.UnknownType) {
+      if (Type != global::Sef.Fiscal.Xk.Atk.CouponType.UnknownType) {
         output.WriteRawTag(72);
         output.WriteEnum((int) Type);
       }
@@ -1555,7 +1555,7 @@ namespace Pako.Fiscal.Xk.Atk {
       if (VerificationNo.Length != 0) {
         size += 1 + pb::CodedOutputStream.ComputeStringSize(VerificationNo);
       }
-      if (Type != global::Pako.Fiscal.Xk.Atk.CouponType.UnknownType) {
+      if (Type != global::Sef.Fiscal.Xk.Atk.CouponType.UnknownType) {
         size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Type);
       }
       if (Time != 0L) {
@@ -1618,7 +1618,7 @@ namespace Pako.Fiscal.Xk.Atk {
       if (other.VerificationNo.Length != 0) {
         VerificationNo = other.VerificationNo;
       }
-      if (other.Type != global::Pako.Fiscal.Xk.Atk.CouponType.UnknownType) {
+      if (other.Type != global::Sef.Fiscal.Xk.Atk.CouponType.UnknownType) {
         Type = other.Type;
       }
       if (other.Time != 0L) {
@@ -1697,7 +1697,7 @@ namespace Pako.Fiscal.Xk.Atk {
             break;
           }
           case 72: {
-            Type = (global::Pako.Fiscal.Xk.Atk.CouponType) input.ReadEnum();
+            Type = (global::Sef.Fiscal.Xk.Atk.CouponType) input.ReadEnum();
             break;
           }
           case 80: {
@@ -1792,7 +1792,7 @@ namespace Pako.Fiscal.Xk.Atk {
             break;
           }
           case 72: {
-            Type = (global::Pako.Fiscal.Xk.Atk.CouponType) input.ReadEnum();
+            Type = (global::Sef.Fiscal.Xk.Atk.CouponType) input.ReadEnum();
             break;
           }
           case 80: {
@@ -1857,7 +1857,7 @@ namespace Pako.Fiscal.Xk.Atk {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pbr::MessageDescriptor Descriptor {
-      get { return global::Pako.Fiscal.Xk.Atk.AtkModelsReflection.Descriptor.MessageTypes[4]; }
+      get { return global::Sef.Fiscal.Xk.Atk.AtkModelsReflection.Descriptor.MessageTypes[4]; }
     }
 
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
@@ -1959,10 +1959,10 @@ namespace Pako.Fiscal.Xk.Atk {
 
     /// <summary>Field number for the "Type" field.</summary>
     public const int TypeFieldNumber = 6;
-    private global::Pako.Fiscal.Xk.Atk.CouponType type_ = global::Pako.Fiscal.Xk.Atk.CouponType.UnknownType;
+    private global::Sef.Fiscal.Xk.Atk.CouponType type_ = global::Sef.Fiscal.Xk.Atk.CouponType.UnknownType;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public global::Pako.Fiscal.Xk.Atk.CouponType Type {
+    public global::Sef.Fiscal.Xk.Atk.CouponType Type {
       get { return type_; }
       set {
         type_ = value;
@@ -1995,12 +1995,12 @@ namespace Pako.Fiscal.Xk.Atk {
 
     /// <summary>Field number for the "TaxGroups" field.</summary>
     public const int TaxGroupsFieldNumber = 9;
-    private static readonly pb::FieldCodec<global::Pako.Fiscal.Xk.Atk.TaxGroup> _repeated_taxGroups_codec
-        = pb::FieldCodec.ForMessage(74, global::Pako.Fiscal.Xk.Atk.TaxGroup.Parser);
-    private readonly pbc::RepeatedField<global::Pako.Fiscal.Xk.Atk.TaxGroup> taxGroups_ = new pbc::RepeatedField<global::Pako.Fiscal.Xk.Atk.TaxGroup>();
+    private static readonly pb::FieldCodec<global::Sef.Fiscal.Xk.Atk.TaxGroup> _repeated_taxGroups_codec
+        = pb::FieldCodec.ForMessage(74, global::Sef.Fiscal.Xk.Atk.TaxGroup.Parser);
+    private readonly pbc::RepeatedField<global::Sef.Fiscal.Xk.Atk.TaxGroup> taxGroups_ = new pbc::RepeatedField<global::Sef.Fiscal.Xk.Atk.TaxGroup>();
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
-    public pbc::RepeatedField<global::Pako.Fiscal.Xk.Atk.TaxGroup> TaxGroups {
+    public pbc::RepeatedField<global::Sef.Fiscal.Xk.Atk.TaxGroup> TaxGroups {
       get { return taxGroups_; }
     }
 
@@ -2066,7 +2066,7 @@ namespace Pako.Fiscal.Xk.Atk {
       if (BranchId != 0UL) hash ^= BranchId.GetHashCode();
       if (PosId != 0UL) hash ^= PosId.GetHashCode();
       if (VerificationNo.Length != 0) hash ^= VerificationNo.GetHashCode();
-      if (Type != global::Pako.Fiscal.Xk.Atk.CouponType.UnknownType) hash ^= Type.GetHashCode();
+      if (Type != global::Sef.Fiscal.Xk.Atk.CouponType.UnknownType) hash ^= Type.GetHashCode();
       if (Time != 0L) hash ^= Time.GetHashCode();
       if (Total != 0L) hash ^= Total.GetHashCode();
       hash ^= taxGroups_.GetHashCode();
@@ -2110,7 +2110,7 @@ namespace Pako.Fiscal.Xk.Atk {
         output.WriteRawTag(42);
         output.WriteString(VerificationNo);
       }
-      if (Type != global::Pako.Fiscal.Xk.Atk.CouponType.UnknownType) {
+      if (Type != global::Sef.Fiscal.Xk.Atk.CouponType.UnknownType) {
         output.WriteRawTag(48);
         output.WriteEnum((int) Type);
       }
@@ -2161,7 +2161,7 @@ namespace Pako.Fiscal.Xk.Atk {
         output.WriteRawTag(42);
         output.WriteString(VerificationNo);
       }
-      if (Type != global::Pako.Fiscal.Xk.Atk.CouponType.UnknownType) {
+      if (Type != global::Sef.Fiscal.Xk.Atk.CouponType.UnknownType) {
         output.WriteRawTag(48);
         output.WriteEnum((int) Type);
       }
@@ -2207,7 +2207,7 @@ namespace Pako.Fiscal.Xk.Atk {
       if (VerificationNo.Length != 0) {
         size += 1 + pb::CodedOutputStream.ComputeStringSize(VerificationNo);
       }
-      if (Type != global::Pako.Fiscal.Xk.Atk.CouponType.UnknownType) {
+      if (Type != global::Sef.Fiscal.Xk.Atk.CouponType.UnknownType) {
         size += 1 + pb::CodedOutputStream.ComputeEnumSize((int) Type);
       }
       if (Time != 0L) {
@@ -2250,7 +2250,7 @@ namespace Pako.Fiscal.Xk.Atk {
       if (other.VerificationNo.Length != 0) {
         VerificationNo = other.VerificationNo;
       }
-      if (other.Type != global::Pako.Fiscal.Xk.Atk.CouponType.UnknownType) {
+      if (other.Type != global::Sef.Fiscal.Xk.Atk.CouponType.UnknownType) {
         Type = other.Type;
       }
       if (other.Time != 0L) {
@@ -2306,7 +2306,7 @@ namespace Pako.Fiscal.Xk.Atk {
             break;
           }
           case 48: {
-            Type = (global::Pako.Fiscal.Xk.Atk.CouponType) input.ReadEnum();
+            Type = (global::Sef.Fiscal.Xk.Atk.CouponType) input.ReadEnum();
             break;
           }
           case 56: {
@@ -2369,7 +2369,7 @@ namespace Pako.Fiscal.Xk.Atk {
             break;
           }
           case 48: {
-            Type = (global::Pako.Fiscal.Xk.Atk.CouponType) input.ReadEnum();
+            Type = (global::Sef.Fiscal.Xk.Atk.CouponType) input.ReadEnum();
             break;
           }
           case 56: {

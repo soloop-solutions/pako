@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
-using Pako.Fiscal.Xk;
-using Pako.Fiscal.Xk.Atk;
+using Sef.Fiscal.Xk;
+using Sef.Fiscal.Xk.Atk;
 
 namespace Pako.Tests;
 

@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-namespace Pako.Fiscal.Xk;
+namespace Sef.Fiscal.Xk;
 
 // AI 01/2026 Art. 34: one key pair and certificate per point of sale; the private key is generated on
 // the machine and never leaves it. The CSR subject is what ATK's CA expects:

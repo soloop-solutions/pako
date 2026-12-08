@@ -14,7 +14,7 @@ using Pako.Domain.Inventory;
 using Pako.Domain.Ledger;
 using Pako.Domain.Pos;
 using Pako.Domain.Tax;
-using Pako.Fiscal.Xk;
+using Sef.Fiscal.Xk;
 using Pako.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
 using BillDocumentType = Pako.Domain.Bills.DocumentType;
@@ -126,7 +126,7 @@ public partial class PosTests : IAsyncLifetime
     private static PosController Pos(Co c) =>
         As(new PosController(c.Db, new PosService(c.Db, new StockService(c.Db, new NullStringLocalizer<ErrorMessages>()), new NullStringLocalizer<ErrorMessages>(),
             new AtkFiscalClient(new HttpClient(new OfflineAtk()) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }), NullLogger<PosService>.Instance, new Pako.Api.Services.Fiscal.AtkOptions { ApplicationId = 77 }, Keys,
-            new Pako.Fiscal.Xk.Issuing.CouponIssuer(new Pako.Api.Services.Fiscal.EfFiscalNumbering(c.Db), SignatureEncoding.Der), c.Clock ?? new FixedClock(TillNow)),
+            new Sef.Fiscal.Xk.Issuing.CouponIssuer(new Pako.Api.Services.Fiscal.EfFiscalNumbering(c.Db), SignatureEncoding.Der), c.Clock ?? new FixedClock(TillNow)),
             new PriceListService(c.Db, new StockService(c.Db, new NullStringLocalizer<ErrorMessages>()), new NumberSeriesService(c.Db), new NullStringLocalizer<ErrorMessages>()),
             new NullStringLocalizer<ErrorMessages>(), CompanyAccessContext.Unrestricted(), Operators(c)), c.UserId);
 
@@ -360,7 +360,7 @@ public partial class PosTests : IAsyncLifetime
         async Task AssertAgrees(PosOrderResponse order)
         {
             var details = (await c.Db.FiscalDocuments.AsNoTracking().SingleAsync(f => f.CouponId == order.Fiscal!.CouponId)).PosCouponDetails;
-            var coupon = Pako.Fiscal.Xk.Atk.PosCoupon.Parser.ParseFrom(Convert.FromBase64String(details));
+            var coupon = Sef.Fiscal.Xk.Atk.PosCoupon.Parser.ParseFrom(Convert.FromBase64String(details));
             Assert.Equal(order.Taxes.Sum(t => t.Net), order.NetTotal);
             Assert.Equal(order.NetTotal, coupon.TotalNoTax / 100m);
         }

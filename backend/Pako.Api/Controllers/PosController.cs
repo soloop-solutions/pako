@@ -15,7 +15,7 @@ using Pako.Domain.Companies;
 using Pako.Domain.Hr;
 using Pako.Domain.Pos;
 using Pako.Domain.Shared;
-using Pako.Fiscal.Xk;
+using Sef.Fiscal.Xk;
 using Pako.Infrastructure;
 
 namespace Pako.Api.Controllers;

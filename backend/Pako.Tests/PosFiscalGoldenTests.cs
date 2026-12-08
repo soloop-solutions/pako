@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Pako.Api.Contracts;
 using Pako.Api.Services;
 using Pako.Domain.Pos;
-using Pako.Fiscal.Xk.Atk;
+using Sef.Fiscal.Xk.Atk;
 
 namespace Pako.Tests;
 

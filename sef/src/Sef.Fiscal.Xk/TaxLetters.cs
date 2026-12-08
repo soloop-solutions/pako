@@ -1,4 +1,4 @@
-namespace Pako.Fiscal.Xk;
+namespace Sef.Fiscal.Xk;
 
 // ATK tax letters (AI 01/2026 Art. 29(1.2); ATK samples): A = exempt, C = 0 %, D = 8 %, E = 18 %.
 // B is reserved and unused. PAKO's TaxDefinition.Rate is a fraction (0.18), so the mapping is

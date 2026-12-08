@@ -10,7 +10,7 @@ using Pako.Api.Controllers;
 using Pako.Api.Services;
 using Pako.Api.Services.Fiscal;
 using Pako.Domain.Pos;
-using Pako.Fiscal.Xk;
+using Sef.Fiscal.Xk;
 
 namespace Pako.Tests;
 
@@ -374,7 +374,7 @@ public partial class PosTests
             var pos = new PosService(c.Db, new StockService(c.Db, new NullStringLocalizer<Pako.Api.ErrorMessages>()), new NullStringLocalizer<Pako.Api.ErrorMessages>(),
                 new AtkFiscalClient(new HttpClient { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }),
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<PosService>.Instance, new AtkOptions { ApplicationId = 77 }, Keys,
-                new Pako.Fiscal.Xk.Issuing.CouponIssuer(new EfFiscalNumbering(c.Db), SignatureEncoding.Der), new FixedClock(TillNow));
+                new Sef.Fiscal.Xk.Issuing.CouponIssuer(new EfFiscalNumbering(c.Db), SignatureEncoding.Der), new FixedClock(TillNow));
 
             doc.AtkStatus = AtkStatus.Pending;
             doc.SendBy = TillNow.AddHours(-1);
@@ -403,7 +403,7 @@ public partial class PosTests
             var pos = new PosService(c.Db, new StockService(c.Db, new NullStringLocalizer<Pako.Api.ErrorMessages>()), new NullStringLocalizer<Pako.Api.ErrorMessages>(),
                 new AtkFiscalClient(new HttpClient(handler) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }),
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<PosService>.Instance, new AtkOptions { ApplicationId = 77 }, Keys,
-                new Pako.Fiscal.Xk.Issuing.CouponIssuer(new EfFiscalNumbering(c.Db), SignatureEncoding.Der), new FixedClock(TillNow));
+                new Sef.Fiscal.Xk.Issuing.CouponIssuer(new EfFiscalNumbering(c.Db), SignatureEncoding.Der), new FixedClock(TillNow));
             var controller = As(new PosController(c.Db, pos, null!, new NullStringLocalizer<Pako.Api.ErrorMessages>(), Pako.Api.Authorization.CompanyAccessContext.Unrestricted(), Operators(c)), c.UserId);
             var result = await controller.SubmitOrder(c.Id, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) },
                 fiscal: SignedCoupon(key, PosService.CouponIdFor(1, 1, 1), 1m, 236m)));
@@ -434,7 +434,7 @@ public partial class PosTests
         var pos = new PosService(db, new StockService(db, new NullStringLocalizer<Pako.Api.ErrorMessages>()), new NullStringLocalizer<Pako.Api.ErrorMessages>(),
             new AtkFiscalClient(new HttpClient(handler) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<PosService>.Instance, new AtkOptions { ApplicationId = 77 }, Keys,
-            new Pako.Fiscal.Xk.Issuing.CouponIssuer(new EfFiscalNumbering(db), SignatureEncoding.Der), new FixedClock(TillNow));
+            new Sef.Fiscal.Xk.Issuing.CouponIssuer(new EfFiscalNumbering(db), SignatureEncoding.Der), new FixedClock(TillNow));
         return new Microsoft.Extensions.DependencyInjection.ServiceCollection()
             .AddSingleton(db)
             .AddSingleton(pos)

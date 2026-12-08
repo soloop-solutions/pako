@@ -1,4 +1,4 @@
-namespace Pako.Fiscal.Xk.Issuing;
+namespace Sef.Fiscal.Xk.Issuing;
 
 public interface IFiscalNumbering
 {

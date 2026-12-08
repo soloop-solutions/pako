@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using Pako.Fiscal.Xk;
-using Pako.Fiscal.Xk.Issuing;
+using Sef.Fiscal.Xk;
+using Sef.Fiscal.Xk.Issuing;
 using Pako.Infrastructure;
 
 namespace Pako.Api.Services.Fiscal;

@@ -1,5 +1,5 @@
 using System.Security.Cryptography.X509Certificates;
-using Pako.Fiscal.Xk;
+using Sef.Fiscal.Xk;
 
 namespace Pako.Api.Services.Fiscal;
 

@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace Pako.Fiscal.Xk.Issuing;
+namespace Sef.Fiscal.Xk.Issuing;
 
 public sealed class CouponIssuer(IFiscalNumbering numbering, SignatureEncoding encoding)
 {

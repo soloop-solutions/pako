@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using Google.Protobuf;
-using Pako.Fiscal.Xk.Atk;
+using Sef.Fiscal.Xk.Atk;
 
-namespace Pako.Fiscal.Xk;
+namespace Sef.Fiscal.Xk;
 
 // ECDSA P-256 signatures as ATK's samples produce them: Protobuf bytes → Base64 → UTF-8 bytes of that
 // string → SHA-256 → ECDSA → Base64.

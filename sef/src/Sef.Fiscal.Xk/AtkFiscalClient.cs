@@ -2,7 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Pako.Fiscal.Xk;
+namespace Sef.Fiscal.Xk;
 
 // ATK's fiscalization service (AI 01/2026; endpoints from ATK's samples and Swagger at
 // https://fiskalizimi-test.atk-ks.org/swagger). Onboarding: /ca/verify/{nui} then /ca/signcsr.

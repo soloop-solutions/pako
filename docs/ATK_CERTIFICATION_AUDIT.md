@@ -29,7 +29,7 @@ before submitting the formal application.
 ## 2. Protobuf Schema Compliance
 
 ATK's official schema: https://github.com/fiskalizimi/pos-csharp/blob/main/models.proto
-PAKO's schema: `backend/Pako.Fiscal.Xk/Protos/atk_models.proto`
+PAKO's schema: `sef/src/Sef.Fiscal.Xk/Protos/atk_models.proto`
 
 | Message | Field | Type | ATK spec | PAKO | Status |
 |---------|-------|------|----------|------|--------|

@@ -1,6 +1,6 @@
-using Pako.Fiscal.Xk.Atk;
+using Sef.Fiscal.Xk.Atk;
 
-namespace Pako.Fiscal.Xk;
+namespace Sef.Fiscal.Xk;
 
 // docs/POS_PLAN.md §2.4 and §12.5 — what PAKO hands to the fiscal layer for one coupon. Amounts are
 // euros as decimals here; CouponBuilder turns them into ATK's integer units. Prices are VAT-inclusive
