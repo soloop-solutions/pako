@@ -106,7 +106,11 @@ public class SefModeOptionsTests
             SefModeOptions.From(Config(("Sef:Mode", "Remote"), ("Sef:BaseUrl", "https://sef.example/")), development: false));
 
         Assert.Contains("Sef:AllowRemote", ex.Message);
-        Assert.Contains("ATK", ex.Message);
+        Assert.Contains("docs/SEF_CUTOVER.md", ex.Message);
+        Assert.Contains("(iv)", ex.Message);
+        Assert.Contains("(ix)", ex.Message);
+        Assert.Contains("section 10", ex.Message);
+        Assert.DoesNotContain("sends coupons to ATK itself", ex.Message);
     }
 
     [Fact]

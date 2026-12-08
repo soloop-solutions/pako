@@ -31,7 +31,7 @@ public sealed class SefModeOptions
         if (mode == SefMode.Remote && !development && !string.Equals(config["Sef:AllowRemote"]?.Trim(), "true", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
-                "Sef:Mode Remote needs Sef:AllowRemote=true outside Development: PAKO still sends coupons to ATK itself, so the SEF and PAKO would both send them.");
+                "Sef:Mode Remote needs Sef:AllowRemote=true outside Development. Do not set it until blockers (iv) and (ix) of docs/SEF_CUTOVER.md section 8 are closed and its section 10 acceptance checklist is complete.");
         }
         var problems = new List<string>();
         Uri? baseUrl = null;
