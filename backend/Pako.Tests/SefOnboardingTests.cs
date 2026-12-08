@@ -32,6 +32,7 @@ public partial class PosTests
         public List<CreateRegisterRequest> Created { get; } = [];
         public List<OnboardRegisterRequest> Onboarded { get; } = [];
         public List<UploadCertificateRequest> Uploaded { get; } = [];
+        public List<NumberingFloorRequest> Floors { get; } = [];
         public List<SefRegisterResponse> Existing { get; } = [];
         public string CertificatePem { get; set; } = TillCertificate(811234567).CertificatePem;
         public string? ProblemOn { get; set; }
@@ -68,6 +69,13 @@ public partial class PosTests
             {
                 Onboarded.Add((await request.Content!.ReadFromJsonAsync<OnboardRegisterRequest>(Json, cancellationToken))!);
                 return Reply(HttpStatusCode.OK, Onboard(CertificatePem));
+            }
+            if (request.Method == HttpMethod.Put && path == $"/v1/registers/{SefId}/numbering-floor")
+            {
+                var floor = (await request.Content!.ReadFromJsonAsync<NumberingFloorRequest>(Json, cancellationToken))!;
+                Floors.Add(floor);
+                return Reply(HttpStatusCode.OK, new SefRegisterResponse(SefId, 1, 1, null, null, true, true, null, null,
+                    floor.CouponIdFloor, floor.DailyNumberFloor, floor.DailyNumberFloorDate));
             }
             if (request.Method == HttpMethod.Put && path == $"/v1/registers/{SefId}/certificate")
             {
@@ -424,6 +432,64 @@ public partial class PosTests
         Assert.IsType<OkObjectResult>(result.Result);
         var created = Assert.Single(fake.Created);
         Assert.Equal(((long?)null, (int?)null, (DateOnly?)null), (created.CouponIdFloor, created.DailyNumberFloor, created.DailyNumberFloorDate));
+    }
+
+    private async Task<(Co C, RegisterResponse Register, FakeSefRegisters Fake)> LinkedAfterRollbackAsync(long sefFloor)
+    {
+        var (c, register) = await UnlinkedRegisterAsync();
+        var session = await OpenAsync(c, register.Id);
+        var now = DateTime.UtcNow;
+        await AddFiscalDocumentAsync(c, register.Id, session.Id, PosService.CouponIdFor(1, 1, 5), 2, now, FiscalDocumentType.Sale);
+        await AddFiscalDocumentAsync(c, register.Id, session.Id, PosService.CouponIdFor(1, 1, 20), 7, now, FiscalDocumentType.Sale);
+        var fake = new FakeSefRegisters();
+        fake.Existing.Add(new SefRegisterResponse(fake.SefId, 1, 1, null, null, true, true, null, null, sefFloor, 0, null));
+        var entity = await c.Db.PosRegisters.SingleAsync();
+        entity.SefRegisterId = fake.SefId;
+        await c.Db.SaveChangesAsync();
+        c.Db.ChangeTracker.Clear();
+        return (c, register, fake);
+    }
+
+    [Fact]
+    public async Task Remote_Relink_AfterInProcessRollback_RaisesFloor()
+    {
+        var (c, register, fake) = await LinkedAfterRollbackAsync(PosService.CouponIdFor(1, 1, 5));
+
+        var result = await Pos(c).AtkVerify(c.Id, register.Id, AtkOver(new CountingAtkHandler()), new AtkOptions { ApplicationId = 77 }, RemoteMode, SefOver(c, fake));
+
+        Assert.IsType<OkObjectResult>(result.Result);
+        Assert.Equal(["GET /v1/registers", $"PUT /v1/registers/{fake.SefId}/numbering-floor", $"POST /v1/registers/{fake.SefId}/verify"], fake.Paths);
+        Assert.Empty(fake.Created);
+        var today = DateOnly.FromDateTime(PosService.LocalTime(DateTime.UtcNow));
+        Assert.Equal(new NumberingFloorRequest(PosService.CouponIdFor(1, 1, 20), 7, today), Assert.Single(fake.Floors));
+    }
+
+    [Fact]
+    public async Task Remote_Relink_SefFloorAlreadyHigher_NoPut()
+    {
+        var (c, register, fake) = await LinkedAfterRollbackAsync(PosService.CouponIdFor(1, 1, 20));
+
+        var result = await Pos(c).AtkVerify(c.Id, register.Id, AtkOver(new CountingAtkHandler()), new AtkOptions { ApplicationId = 77 }, RemoteMode, SefOver(c, fake));
+
+        Assert.IsType<OkObjectResult>(result.Result);
+        Assert.Equal(["GET /v1/registers", $"POST /v1/registers/{fake.SefId}/verify"], fake.Paths);
+        Assert.Empty(fake.Floors);
+    }
+
+    [Fact]
+    public async Task Remote_Relink_FloorRefused_Returns502_PosSefRefused()
+    {
+        var (c, register, fake) = await LinkedAfterRollbackAsync(PosService.CouponIdFor(1, 1, 5));
+        fake.ProblemOn = "/numbering-floor";
+        fake.Problem = new ProblemResponse(ProblemCodes.Validation, "below issued");
+        fake.ProblemStatus = HttpStatusCode.Conflict;
+
+        var result = await Pos(c).AtkOnboard(c.Id, register.Id, new AtkOnboardRequest("123456", "Market Co"), AtkOver(new CountingAtkHandler()),
+            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(c, fake));
+
+        var error = Assert.IsAssignableFrom<ObjectResult>(result.Result);
+        Assert.Equal((502, (object?)Text("PosSefRefused")), (error.StatusCode, error.Value));
+        Assert.Equal(["GET /v1/registers", $"PUT /v1/registers/{fake.SefId}/numbering-floor"], fake.Paths);
     }
 
     [Fact]

@@ -308,7 +308,8 @@ public class PosController : ControllerBase
             if (sefClient is null) return sefError!;
             try
             {
-                if (await LinkSefRegisterAsync(register, store, nui, sefClient) is not { } sefRegisterId) return Conflict(_localizer["PosSefRegisterConflict"].Value);
+                var (sefRegisterId, linkError) = await LinkSefRegisterAsync(register, store, nui, sefClient);
+                if (linkError is not null) return linkError;
                 var verified = await sefClient.VerifyRegisterAsync(sefRegisterId, CancellationToken.None);
                 return Ok(new Contracts.AtkVerifyResponse(verified.BusinessName, verified.VerificationCode));
             }
@@ -364,7 +365,8 @@ public class PosController : ControllerBase
             if (sefClient is null) return sefError!;
             try
             {
-                if (await LinkSefRegisterAsync(register, store, nui, sefClient) is not { } sefRegisterId) return Conflict(_localizer["PosSefRegisterConflict"].Value);
+                var (sefRegisterId, linkError) = await LinkSefRegisterAsync(register, store, nui, sefClient);
+                if (linkError is not null) return linkError;
                 var onboarded = await sefClient.OnboardRegisterAsync(sefRegisterId,
                     new Sef.Contracts.OnboardRegisterRequest(request.VerificationCode, request.BusinessName), CancellationToken.None);
                 if (StoreSefCertificate(register, onboarded, "AtkOnboarded") is not { } saved) return StatusCode(502, _localizer["PosCertificateInvalid"].Value);
@@ -587,9 +589,8 @@ public class PosController : ControllerBase
         return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
     }
 
-    private async Task<Guid?> LinkSefRegisterAsync(PosRegister register, Store store, ulong nui, SefClient sef)
+    private async Task<(Guid Id, ObjectResult? Error)> LinkSefRegisterAsync(PosRegister register, Store store, ulong nui, SefClient sef)
     {
-        if (register.SefRegisterId is { } linked) return linked;
         var first = PosService.CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 1);
         var last = PosService.CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 9_999_999_999L);
         var couponIdFloor = await _db.FiscalDocuments.Where(d => d.CompanyId == register.CompanyId && d.CouponId >= first && d.CouponId <= last)
@@ -600,6 +601,26 @@ public class PosController : ControllerBase
         var dailyFloor = await _db.FiscalDocuments
             .Where(d => d.CompanyId == register.CompanyId && d.RegisterId == register.Id && d.IssuedAt >= day && d.IssuedAt < next)
             .MaxAsync(d => (int?)d.DailyNumber);
+        if (register.SefRegisterId is { } linked)
+        {
+            if (couponIdFloor is not { } floor) return (linked, null);
+            var held = (await sef.ListRegistersAsync(CancellationToken.None)).FirstOrDefault(r => r.Id == linked)?.CouponIdFloor ?? 0;
+            if (floor <= held) return (linked, null);
+            try
+            {
+                await sef.SetNumberingFloorAsync(linked, new Sef.Contracts.NumberingFloorRequest(floor, dailyFloor ?? 0, DateOnly.FromDateTime(local)),
+                    CancellationToken.None);
+            }
+            catch (SefProblemException ex) when (ex.Status == StatusCodes.Status409Conflict)
+            {
+                _logger.LogError("The SEF refused to raise the numbering floor of register {RegisterId} of company {CompanyId} to {CouponIdFloor}: {Code} {Message}",
+                    register.Id, register.CompanyId, floor, ex.Code, ex.Message);
+                return (linked, StatusCode(502, _localizer["PosSefRefused"].Value));
+            }
+            StageFiscalEvent(register, "SefNumberingFloorRaised", $"sefRegisterId={linked}; couponIdFloor={floor}");
+            await _db.SaveChangesAsync();
+            return (linked, null);
+        }
         SefRegisterResponse created;
         try
         {
@@ -611,12 +632,12 @@ public class PosController : ControllerBase
         {
             _logger.LogError("The SEF already holds a register for register {RegisterId} of company {CompanyId} (branch/POS taken); it was not linked",
                 register.Id, register.CompanyId);
-            return null;
+            return (Guid.Empty, Conflict(_localizer["PosSefRegisterConflict"].Value));
         }
         register.SefRegisterId = created.Id;
         StageFiscalEvent(register, "SefRegisterLinked", $"sefRegisterId={created.Id}");
         await _db.SaveChangesAsync();
-        return created.Id;
+        return (created.Id, null);
     }
 
     private (DateTime NotAfter, string Thumbprint)? StoreSefCertificate(PosRegister register, SefRegisterResponse saved, string action)
