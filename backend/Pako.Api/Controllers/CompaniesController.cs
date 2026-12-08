@@ -327,6 +327,11 @@ public class CompaniesController : ControllerBase
         if (request.Iban is { Length: > 0 } iban && !Regex.IsMatch(iban.Replace(" ", "").ToUpperInvariant(), @"^[A-Z]{2}\d{2}[\dA-Z]{4,}$"))
             return BadRequest(_localizer["CompanyIbanInvalid"].Value);
 
+        if (((request.BusinessNumber is not null && (request.BusinessNumber == "" ? null : request.BusinessNumber) != company.BusinessNumber)
+                || (request.FiscalNumber is not null && (request.FiscalNumber == "" ? null : request.FiscalNumber) != company.FiscalNumber))
+            && await _db.PosRegisters.AnyAsync(r => r.CompanyId == companyId && r.SefRegisterId != null))
+            return Conflict(_localizer["PosSefRegisterFieldsFrozen"].Value);
+
         if (request.BusinessNumber is { Length: > 0 } newBn && newBn != company.BusinessNumber
             && await _db.Companies.AsNoTracking().AnyAsync(c => c.Id != companyId && c.BusinessNumber == newBn))
             return BadRequest(string.Format(_localizer["CompanyBusinessNumberAlreadyRegistered"].Value, newBn));

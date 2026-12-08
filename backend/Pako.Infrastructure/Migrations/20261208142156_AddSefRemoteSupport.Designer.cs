@@ -12,7 +12,7 @@ using Pako.Infrastructure;
 namespace Pako.Infrastructure.Migrations
 {
     [DbContext(typeof(PakoDbContext))]
-    [Migration("20261208121443_AddSefRemoteSupport")]
+    [Migration("20261208142156_AddSefRemoteSupport")]
     partial class AddSefRemoteSupport
     {
         /// <inheritdoc />
@@ -7234,6 +7234,10 @@ namespace Pako.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SefRegisterId")
+                        .IsUnique()
+                        .HasFilter("\"SefRegisterId\" IS NOT NULL");
 
                     b.HasIndex("CompanyId", "Code")
                         .IsUnique();

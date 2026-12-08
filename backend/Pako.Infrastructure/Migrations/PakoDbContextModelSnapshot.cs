@@ -7232,6 +7232,10 @@ namespace Pako.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("SefRegisterId")
+                        .IsUnique()
+                        .HasFilter("\"SefRegisterId\" IS NOT NULL");
+
                     b.HasIndex("CompanyId", "Code")
                         .IsUnique();
 

@@ -2187,6 +2187,9 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="PosSefCredentialTenantMismatch" xml:space="preserve">
     <value>Ky kredencial i përket një kompanie tjetër.</value>
   </data>
+  <data name="PosSefRegisterFieldsFrozen" xml:space="preserve">
+    <value>Kjo vlerë është e fiksuar përderisa një arkë është e lidhur me shërbimin fiskal.</value>
+  </data>
   <data name="PosSefManagedCoupon" xml:space="preserve">
     <value>Ky kupon dërgohet nga shërbimi fiskal; riprovojeni atje.</value>
   </data>

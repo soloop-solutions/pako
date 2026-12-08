@@ -2187,6 +2187,9 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="PosSefCredentialTenantMismatch" xml:space="preserve">
     <value>This credential belongs to another company.</value>
   </data>
+  <data name="PosSefRegisterFieldsFrozen" xml:space="preserve">
+    <value>This value is fixed while a till is linked to the fiscal service.</value>
+  </data>
   <data name="PosSefManagedCoupon" xml:space="preserve">
     <value>This coupon is sent by the fiscal service; retry it there.</value>
   </data>

@@ -84,6 +84,11 @@ public class PosController : ControllerBase
         var store = await _db.PosStores.FirstOrDefaultAsync(s => s.Id == storeId && s.CompanyId == companyId);
         if (store is null) return NotFound();
         if (await ValidateStoreAsync(companyId, storeId, request) is { } error) return BadRequest(error);
+        if (store.FiscalBranchNumber != request.FiscalBranchNumber
+            && await _db.PosRegisters.AnyAsync(r => r.StoreId == storeId && r.SefRegisterId != null))
+        {
+            return Conflict(_localizer["PosSefRegisterFieldsFrozen"].Value);
+        }
         // ATK knows the shop by its branch number: once a coupon carries it, it can't change.
         if (store.FiscalBranchNumber != request.FiscalBranchNumber
             && await _db.FiscalDocuments.AnyAsync(d => _db.PosRegisters.Any(r => r.Id == d.RegisterId && r.StoreId == storeId)))
@@ -161,6 +166,12 @@ public class PosController : ControllerBase
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
         if (await ValidateRegisterAsync(companyId, registerId, request) is { } error) return BadRequest(error);
+        var fiscalizationNumber = string.IsNullOrWhiteSpace(request.FiscalizationNumber) ? null : request.FiscalizationNumber.Trim();
+        if (register.SefRegisterId is not null
+            && (register.StoreId != request.StoreId || register.FiscalPosNumber != request.FiscalPosNumber || register.FiscalizationNumber != fiscalizationNumber))
+        {
+            return Conflict(_localizer["PosSefRegisterFieldsFrozen"].Value);
+        }
         if (register.FiscalMode != FiscalMode.Training && request.FiscalMode == FiscalMode.Training
             && await _db.FiscalDocuments.AnyAsync(d => d.RegisterId == registerId && d.Type != FiscalDocumentType.Training))
         {

@@ -46,6 +46,7 @@ public class PosRegisterConfiguration : IEntityTypeConfiguration<PosRegister>
         builder.HasIndex(r => new { r.CompanyId, r.Code }).IsUnique();
         // ATK: a PosId is unique within its branch.
         builder.HasIndex(r => new { r.StoreId, r.FiscalPosNumber }).IsUnique();
+        builder.HasIndex(r => r.SefRegisterId).IsUnique().HasFilter("\"SefRegisterId\" IS NOT NULL");
         builder.HasOne<Store>().WithMany().HasForeignKey(r => r.StoreId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Company>().WithMany().HasForeignKey(r => r.CompanyId).OnDelete(DeleteBehavior.Cascade);
     }

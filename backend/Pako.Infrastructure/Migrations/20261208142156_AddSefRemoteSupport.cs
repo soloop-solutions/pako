@@ -37,6 +37,13 @@ namespace Pako.Infrastructure.Migrations
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
                 });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_pos_registers_SefRegisterId",
+                table: "pos_registers",
+                column: "SefRegisterId",
+                unique: true,
+                filter: "\"SefRegisterId\" IS NOT NULL");
         }
 
         /// <inheritdoc />
@@ -44,6 +51,10 @@ namespace Pako.Infrastructure.Migrations
         {
             migrationBuilder.DropTable(
                 name: "sef_credentials");
+
+            migrationBuilder.DropIndex(
+                name: "IX_pos_registers_SefRegisterId",
+                table: "pos_registers");
 
             migrationBuilder.DropColumn(
                 name: "SefRegisterId",
