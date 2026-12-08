@@ -210,7 +210,7 @@ public class NumberingFloorTests
         var below = await PutFloor(api.ClientFor(tenant), register.Id, new NumberingFloorRequest(First + 19, 0, Today));
         var atMax = await PutFloor(api.ClientFor(tenant), register.Id, new NumberingFloorRequest(First + 20, 0, Today));
 
-        Assert.Equal(ProblemCodes.Validation, (await Problem(below, HttpStatusCode.Conflict)).Code);
+        Assert.Equal(ProblemCodes.NumberingFloorBelowRange, (await Problem(below, HttpStatusCode.Conflict)).Code);
         Assert.Equal(HttpStatusCode.OK, atMax.StatusCode);
     }
 
@@ -244,7 +244,7 @@ public class NumberingFloorTests
         var atIssued = await PutFloor(client, register.Id, new NumberingFloorRequest(First + 105, 0, Today));
 
         Assert.Equal(ProblemCodes.Validation, (await Problem(lower, HttpStatusCode.Conflict)).Code);
-        Assert.Equal(ProblemCodes.Validation, (await Problem(belowIssued, HttpStatusCode.Conflict)).Code);
+        Assert.Equal(ProblemCodes.NumberingFloorBelowRange, (await Problem(belowIssued, HttpStatusCode.Conflict)).Code);
         Assert.Equal(HttpStatusCode.OK, sameAsCurrent.StatusCode);
         Assert.Equal(HttpStatusCode.OK, atIssued.StatusCode);
         Assert.Equal(First + 105, (await Row(api, register.Id)).CouponIdFloor);

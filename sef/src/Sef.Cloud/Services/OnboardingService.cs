@@ -64,9 +64,9 @@ public sealed class OnboardingService(
         await db.Entry(register).ReloadAsync(ct);
 
         var unchanged = request.CouponIdFloor == register.CouponIdFloor;
-        await ValidateFloorAsync(register, request.CouponIdFloor, request.DailyNumberFloor, !unchanged, ct);
         if (request.CouponIdFloor < register.CouponIdFloor) throw FloorInvalid("The coupon number floor cannot be lowered.");
         if (request.DailyNumberFloorDate < register.DailyNumberFloorDate) throw FloorInvalid("The daily number floor cannot move to an earlier day.");
+        await ValidateFloorAsync(register, request.CouponIdFloor, request.DailyNumberFloor, !unchanged, ct);
         var daily = request.DailyNumberFloorDate == register.DailyNumberFloorDate
             ? Math.Max(request.DailyNumberFloor, register.DailyNumberFloor)
             : request.DailyNumberFloor;
@@ -92,7 +92,7 @@ public sealed class OnboardingService(
         if (dailyNumberFloor < 0) throw FloorInvalid("The daily number floor cannot be negative.");
         if (againstRangeMax && couponIdFloor < (await SefNumbering.RangeMaxAsync(db, register.TenantId, register.Branch, register.Pos, ct) ?? 0))
         {
-            throw FloorInvalid("The coupon number floor is below the highest coupon number already issued in this range.");
+            throw new SefProblemException(ProblemCodes.NumberingFloorBelowRange, 409, "The coupon number floor is below the highest coupon number already issued in this range.");
         }
     }
 

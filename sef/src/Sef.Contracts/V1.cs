@@ -139,5 +139,6 @@ public static class ProblemCodes
     public const string KeyUnreadable = "KeyUnreadable";
     public const string OnboardingInProgress = "OnboardingInProgress";
     public const string NumberingFloorLocked = "NumberingFloorLocked";
+    public const string NumberingFloorBelowRange = "NumberingFloorBelowRange";
     public const string RateLimited = "RateLimited";
 }
