@@ -50,6 +50,9 @@ public sealed class SefClient(HttpClient http, string? bearerToken = null)
     public async Task<TenantResponse> GetTenantAsync(CancellationToken ct) =>
         (await SendAsync<TenantResponse>(HttpMethod.Get, "v1/tenant", null, ct)).Body;
 
+    public async Task<TenantResponse> BindLocalTenantAsync(Guid tenantId, CancellationToken ct) =>
+        (await SendAsync<TenantResponse>(HttpMethod.Put, "v1/local/tenant", new LocalTenantRequest(tenantId), ct)).Body;
+
     public async Task<IReadOnlyList<RegisterResponse>> ListRegistersAsync(CancellationToken ct) =>
         (await SendAsync<RegisterResponse[]>(HttpMethod.Get, "v1/registers", null, ct)).Body;
 

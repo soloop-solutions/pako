@@ -119,6 +119,8 @@ public record OutboxStatusResponse(int Pending, DateTimeOffset? OldestPendingIss
 
 public record TenantResponse(Guid TenantId, Guid? RegisterId);
 
+public record LocalTenantRequest(Guid TenantId);
+
 public record ProblemResponse(string Code, string Message);
 
 public static class ProblemCodes
@@ -143,4 +145,8 @@ public static class ProblemCodes
     public const string NumberingFloorLocked = "NumberingFloorLocked";
     public const string NumberingFloorBelowRange = "NumberingFloorBelowRange";
     public const string RateLimited = "RateLimited";
+    public const string TenantUnbound = "TenantUnbound";
+    public const string TenantTaken = "TenantTaken";
+    public const string ClockRejected = "ClockRejected";
+    public const string RegisterRestored = "RegisterRestored";
 }

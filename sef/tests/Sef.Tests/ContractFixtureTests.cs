@@ -31,6 +31,9 @@ public class ContractFixtureTests
     public void OutboxStatusFixture_RoundTrips() => RoundTrips<OutboxStatusResponse>("outbox-status-response.json");
 
     [Fact]
+    public void LocalTenantRequestFixture_RoundTrips() => RoundTrips<LocalTenantRequest>("local-tenant-request.json");
+
+    [Fact]
     public void RegisterFixture_RoundTrips() => RoundTrips<RegisterResponse>("register-response.json");
 
     [Fact]

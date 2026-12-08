@@ -28,4 +28,15 @@ public class TenantApiTests
         var body = await (await api.ClientFor(tenantA).GetAsync("v1/tenant")).Content.ReadFromJsonAsync<Dictionary<string, object?>>();
         Assert.Equal(["registerId", "tenantId"], body!.Keys.Order().ToArray());
     }
+
+    [Fact]
+    public async Task LocalTenant_NotServedByCloud_404()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var client = api.ClientFor(Guid.NewGuid());
+
+        var response = await client.PutAsJsonAsync("v1/local/tenant", new LocalTenantRequest(Guid.NewGuid()));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
 }
