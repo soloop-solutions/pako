@@ -26,7 +26,10 @@ public sealed class ShadowSefGateway(InProcessSefGateway primary, IServiceScopeF
             logger.LogDebug("Shadow skipped for order {OrderId}: register {RegisterId} is not linked to the SEF", issue.OrderId, issue.Request.RegisterId);
             return issued;
         }
-        LastShadow = Task.Run(() => ShadowAsync(issue, sefRegisterId, issued), CancellationToken.None);
+        using (ExecutionContext.SuppressFlow())
+        {
+            LastShadow = Task.Run(() => ShadowAsync(issue, sefRegisterId, issued), CancellationToken.None);
+        }
         return issued;
     }
 
@@ -35,33 +38,45 @@ public sealed class ShadowSefGateway(InProcessSefGateway primary, IServiceScopeF
         var companyId = issue.Request.CompanyId;
         string outcome;
         string? fields = null;
-        await using var scope = scopes.CreateAsyncScope();
+        AsyncServiceScope scope;
         try
         {
-            using var timeout = new CancellationTokenSource(ShadowTimeout);
-            var client = await scope.ServiceProvider.GetRequiredService<SefClientFactory>().ForCompanyAsync(companyId, timeout.Token);
-            var request = HttpSefGateway.ToContract(issue.Request, sefRegisterId, KeyPrefix + issue.IdempotencyKey, CouponKind.Training, 0);
-            var shadow = (await client.IssueCouponAsync(request, timeout.Token)).Coupon;
-            var differing = SefCouponComparison.Differences(SefCouponComparison.Decode(authoritative.Details), SefCouponComparison.Decode(shadow.Details))
-                .Except(NotCompared).ToList();
-            outcome = differing.Count == 0 ? SefShadowOutcome.Matched : SefShadowOutcome.Mismatch;
-            if (differing.Count > 0)
-            {
-                fields = string.Join(",", differing);
-                logger.LogWarning("SefShadowMismatch for order {OrderId}: {Fields}", issue.OrderId, string.Join(", ", differing));
-            }
-        }
-        catch (Exception ex) when (ex is SefCredentialMissingException or FiscalKeyNotConfiguredException or FiscalKeyUnreadableException)
-        {
-            (outcome, fields) = (SefShadowOutcome.Failed, ex.GetType().Name);
-            logger.LogInformation("SefShadowSkipped for order {OrderId}: company {CompanyId} has no usable SEF credential ({Error})", issue.OrderId, companyId, fields);
+            scope = scopes.CreateAsyncScope();
         }
         catch (Exception ex)
         {
-            (outcome, fields) = (SefShadowOutcome.Failed, ex.GetType().Name);
-            logger.LogWarning("SefShadowFailed for order {OrderId}: {Error}", issue.OrderId, fields);
+            logger.LogWarning("SefShadowFailed for order {OrderId}: {Error}", issue.OrderId, ex.GetType().Name);
+            return;
         }
-        await RecordAsync(scope.ServiceProvider, companyId, issue.OrderId, outcome, fields);
+        await using (scope)
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(ShadowTimeout);
+                var client = await scope.ServiceProvider.GetRequiredService<SefClientFactory>().ForCompanyAsync(companyId, timeout.Token);
+                var request = HttpSefGateway.ToContract(issue.Request, sefRegisterId, KeyPrefix + issue.IdempotencyKey, CouponKind.Training, 0);
+                var shadow = (await client.IssueCouponAsync(request, timeout.Token)).Coupon;
+                var differing = SefCouponComparison.Differences(SefCouponComparison.Decode(authoritative.Details), SefCouponComparison.Decode(shadow.Details))
+                    .Except(NotCompared).ToList();
+                outcome = differing.Count == 0 ? SefShadowOutcome.Matched : SefShadowOutcome.Mismatch;
+                if (differing.Count > 0)
+                {
+                    fields = string.Join(",", differing);
+                    logger.LogWarning("SefShadowMismatch for order {OrderId}: {Fields}", issue.OrderId, string.Join(", ", differing));
+                }
+            }
+            catch (Exception ex) when (ex is SefCredentialMissingException or FiscalKeyNotConfiguredException or FiscalKeyUnreadableException)
+            {
+                (outcome, fields) = (SefShadowOutcome.Failed, ex.GetType().Name);
+                logger.LogInformation("SefShadowSkipped for order {OrderId}: company {CompanyId} has no usable SEF credential ({Error})", issue.OrderId, companyId, fields);
+            }
+            catch (Exception ex)
+            {
+                (outcome, fields) = (SefShadowOutcome.Failed, ex.GetType().Name);
+                logger.LogWarning("SefShadowFailed for order {OrderId}: {Error}", issue.OrderId, fields);
+            }
+            await RecordAsync(scope.ServiceProvider, companyId, issue.OrderId, outcome, fields);
+        }
     }
 
     private async Task RecordAsync(IServiceProvider services, Guid companyId, Guid? orderId, string outcome, string? fields)
