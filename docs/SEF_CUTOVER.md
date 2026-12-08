@@ -381,10 +381,10 @@ Already diverged in the lifted copy only: neutral wording of the PAKO mentions i
 comments and two key-store tests, and the test connection variable `SEF_TEST_POSTGRES_CONNECTION`
 (the in-repo tests read `PAKO_TEST_POSTGRES_CONNECTION`).
 
-Status after the final fix wave: `~/dev/sef` (HEAD `49794f8`) is one SEF code commit behind the in-repo
-`sef/`. Re-apply there: `62256e7` (audit events `RegisterCreated`, `CertificateUploaded`,
-`CouponRetried`) and the `sef/README.md` audit-events sentence from the docs commit that follows it.
-`5b41d32` (credential CLI usage text) and the README key-requirement line are already mirrored.
+Status as of 2026-12-08: `~/dev/sef` (HEAD `e2178de`) is in sync with the in-repo `sef/` as of worktree
+commit `4aa7fd3` (last `sef/` change `466a088`); the mirror was re-applied commit by commit from `5b41d32`
+(credential CLI usage text) through `466a088`, and `dotnet test Sef.slnx` there passes 307 of 307. The only differences
+left are the divergences above, the lifted README, `.github/` and `docs/` of the lifted repository.
 
 ## 10. Acceptance before `Sef:AllowRemote`
 
