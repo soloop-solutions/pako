@@ -15,16 +15,19 @@ using Pako.Domain.Shared;
 using Pako.Domain.Tax;
 using Pako.Infrastructure.Audit;
 using Pako.Infrastructure.Identity;
+using Pako.Infrastructure.Sync;
 
 namespace Pako.Infrastructure;
 
 public class PakoDbContext : IdentityUserContext<AppUser, Guid>
 {
     private readonly IAuditContext? _auditContext;
+    private readonly ISyncSide _syncSide;
 
-    public PakoDbContext(DbContextOptions<PakoDbContext> options, IAuditContext? auditContext = null) : base(options)
+    public PakoDbContext(DbContextOptions<PakoDbContext> options, IAuditContext? auditContext = null, ISyncSide? syncSide = null) : base(options)
     {
         _auditContext = auditContext;
+        _syncSide = syncSide ?? ISyncSide.Off;
     }
 
     public DbSet<Company> Companies => Set<Company>();
@@ -252,6 +255,16 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         ValidateStringLengths();
         StampCreator();
         var captured = AuditCapture.Capture(this, _auditContext);
+        try
+        {
+            HomeGuard.Check(this, _syncSide);
+        }
+        catch
+        {
+            DiscardCapturedAudit(captured);
+            throw;
+        }
+
         var pending = PendingAuditEntries();
         if (pending.Count == 0)
         {
@@ -301,6 +314,16 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         ValidateStringLengths();
         StampCreator();
         var captured = AuditCapture.Capture(this, _auditContext);
+        try
+        {
+            await HomeGuard.CheckAsync(this, _syncSide, cancellationToken);
+        }
+        catch
+        {
+            DiscardCapturedAudit(captured);
+            throw;
+        }
+
         var pending = PendingAuditEntries();
         if (pending.Count == 0)
         {

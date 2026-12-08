@@ -90,13 +90,6 @@ public sealed class SyncContractTests
     }
 
     [Fact]
-    public async Task Stub_PutWarehouseHome_Returns204()
-    {
-        var result = await new SyncAdminController().WarehouseHomeStub(CompanyId, Guid.NewGuid(), new WarehouseHomeRequest(null));
-        Assert.IsType<NoContentResult>(result);
-    }
-
-    [Fact]
     public async Task Stub_GetDiscrepancies_ReturnsFixture()
     {
         var result = await new SyncAdminController().DiscrepanciesStub(CompanyId);

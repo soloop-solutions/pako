@@ -2223,4 +2223,16 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="SyncHomeRevoked" xml:space="preserve">
     <value>Ky kompjuter nuk është më i çiftuar me cloud-in. Çiftojeni përsëri.</value>
   </data>
+  <data name="WarehouseHomedElsewhere" xml:space="preserve">
+    <value>Kjo magazinë menaxhohet në një kompjuter tjetër. Kërkoni një transferim në vend të kësaj.</value>
+  </data>
+  <data name="SyncNotEnabledHere" xml:space="preserve">
+    <value>Sinkronizimi i stokut nuk është aktivizuar në këtë server.</value>
+  </data>
+  <data name="WarehouseHasCloudStock" xml:space="preserve">
+    <value>Kjo magazinë ka tashmë lëvizje stoku në cloud, prandaj nuk mund t'i caktohet një kompjuteri.</value>
+  </data>
+  <data name="SyncHomeUnknown" xml:space="preserve">
+    <value>Ky kompjuter nuk është i regjistruar për këtë kompani.</value>
+  </data>
 </root>

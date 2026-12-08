@@ -119,6 +119,21 @@ public sealed class SyncHomeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Pair_ConcurrentSameCode_ExactlyOneWins()
+    {
+        using var host = Host();
+        var (owner, companyId) = await OwnerWithCompanyAsync(host);
+        var home = await CreateHomeAsync(owner, companyId);
+        var code = await CodeAsync(owner, companyId, home.Id);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => PairAsync(host, code.Code)));
+
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
+        await using var db = Db();
+        Assert.Equal(1, await db.SyncHomeCredentials.CountAsync(c => c.HomeId == home.Id && c.RevokedAt == null));
+    }
+
+    [Fact]
     public async Task Pair_ExpiredCode_400_SyncPairingCodeInvalid()
     {
         using var host = Host();

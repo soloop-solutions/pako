@@ -2223,4 +2223,16 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="SyncHomeRevoked" xml:space="preserve">
     <value>This PC is no longer paired with the cloud. Pair it again.</value>
   </data>
+  <data name="WarehouseHomedElsewhere" xml:space="preserve">
+    <value>This warehouse is managed on another PC. Request a transfer instead.</value>
+  </data>
+  <data name="SyncNotEnabledHere" xml:space="preserve">
+    <value>Stock sync is not enabled on this server.</value>
+  </data>
+  <data name="WarehouseHasCloudStock" xml:space="preserve">
+    <value>This warehouse already has stock moves in the cloud, so it cannot be given to a PC.</value>
+  </data>
+  <data name="SyncHomeUnknown" xml:space="preserve">
+    <value>This PC is not registered for this company.</value>
+  </data>
 </root>

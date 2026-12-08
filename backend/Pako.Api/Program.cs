@@ -300,6 +300,9 @@ builder.Services.AddAuthorization(o => o.AddPolicy(Pako.Api.Auth.HomeTokenAuthen
     .AddAuthenticationSchemes(Pako.Api.Auth.HomeTokenAuthenticationHandler.SchemeName)
     .RequireClaim(Pako.Api.Auth.HomeTokenAuthenticationHandler.HomeIdClaim)));
 builder.Services.AddScoped<Pako.Api.Services.Sync.HomeRegistry>();
+builder.Services.AddSingleton<Pako.Infrastructure.Sync.ISyncSide>(!desktop.Enabled && builder.Configuration.GetValue<bool>("Sync:CloudEnabled")
+    ? Pako.Infrastructure.Sync.ISyncSide.Cloud
+    : Pako.Infrastructure.Sync.ISyncSide.Off);
 
 var app = builder.Build();
 

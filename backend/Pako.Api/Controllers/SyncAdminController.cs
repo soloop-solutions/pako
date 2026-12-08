@@ -1,12 +1,16 @@
 using ClosedXML.Excel;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Pako.Api.Authorization;
 using Pako.Api.Contracts;
 using Pako.Api.Services;
 using Pako.Api.Services.Sync;
 using Pako.Domain.Hr;
 using Pako.Domain.Sync;
+using Pako.Infrastructure;
+using Pako.Infrastructure.Sync;
 
 namespace Pako.Api.Controllers;
 
@@ -72,8 +76,56 @@ public class SyncAdminController : ControllerBase
 
     [HttpPut("warehouse-homes/{warehouseId:guid}", Name = "SyncWarehouseHome")]
     [RequireCompanyAccess(adminOnly: true)]
-    public Task<IActionResult> WarehouseHomeStub(Guid companyId, Guid warehouseId, WarehouseHomeRequest request) =>
-        Task.FromResult<IActionResult>(NoContent());
+    public async Task<IActionResult> WarehouseHome(
+        Guid companyId,
+        Guid warehouseId,
+        WarehouseHomeRequest request,
+        [FromServices] PakoDbContext db,
+        [FromServices] ISyncSide side,
+        [FromServices] IStringLocalizer<ErrorMessages> localizer)
+    {
+        if (side is not CloudSyncSide) return Coded(localizer, StatusCodes.Status409Conflict, "SyncNotEnabledHere");
+        if (!await db.Warehouses.AnyAsync(w => w.Id == warehouseId && w.CompanyId == companyId)) return NotFound();
+
+        var current = await db.WarehouseHomes.SingleOrDefaultAsync(w => w.WarehouseId == warehouseId);
+        if (request.HomeId is not { } homeId)
+        {
+            if (current is not null)
+            {
+                db.WarehouseHomes.Remove(current);
+                await db.SaveChangesAsync();
+            }
+            return NoContent();
+        }
+
+        if (!await db.SyncHomes.AnyAsync(h => h.Id == homeId && h.CompanyId == companyId && h.RevokedAt == null))
+        {
+            return Coded(localizer, StatusCodes.Status400BadRequest, "SyncHomeUnknown");
+        }
+
+        var hasMoves = await db.StockMoves.AnyAsync(m => m.CompanyId == companyId && db.StockLocations.Any(l =>
+            l.WarehouseId == warehouseId && (l.Id == m.FromLocationId || l.Id == m.ToLocationId)));
+        if (hasMoves) return Coded(localizer, StatusCodes.Status409Conflict, "WarehouseHasCloudStock");
+
+        if (current is null)
+        {
+            db.WarehouseHomes.Add(new WarehouseHome { WarehouseId = warehouseId, CompanyId = companyId, HomeId = homeId, AssignedAt = DateTimeOffset.UtcNow });
+        }
+        else if (current.HomeId != homeId)
+        {
+            current.HomeId = homeId;
+            current.AssignedAt = DateTimeOffset.UtcNow;
+        }
+        await db.SaveChangesAsync();
+        return NoContent();
+    }
+
+    private ObjectResult Coded(IStringLocalizer<ErrorMessages> localizer, int status, string code)
+    {
+        var problem = new ProblemDetails { Status = status, Title = localizer[code].Value };
+        problem.Extensions["code"] = code;
+        return StatusCode(status, problem);
+    }
 
     [HttpGet("discrepancies", Name = "SyncDiscrepancies")]
     [RequireCompanyAccess(adminOnly: true)]
