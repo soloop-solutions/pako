@@ -1149,8 +1149,9 @@ public class PosService
     private async Task EnsureSefFloorCurrentAsync(Company company, PosRegister register, Store store)
     {
         if (register.SefCouponIdFloor is not { } floor) throw new PosSefFloorStaleException(Fail("PosSefFloorStale").Message);
+        var first = CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 1);
         var last = CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 9_999_999_999L);
-        var issuedLocally = await _db.FiscalDocuments.AsNoTracking().AnyAsync(d => d.CompanyId == company.Id && d.CouponId > floor && d.CouponId <= last
+        var issuedLocally = await _db.FiscalDocuments.AsNoTracking().AnyAsync(d => d.CompanyId == company.Id && d.CouponId >= first && d.CouponId > floor && d.CouponId <= last
             && d.Type != FiscalDocumentType.Training
             && (d.AtkStatus == AtkStatus.Pending || d.AtkStatus == AtkStatus.Rejected || (d.AtkStatus == AtkStatus.Accepted && d.Attempts > 0)));
         if (issuedLocally) throw new PosSefFloorStaleException(Fail("PosSefFloorStale").Message);

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Pako.Api.Contracts;
+using RegisterResponse = Pako.Api.Contracts.RegisterResponse;
 using Pako.Api.Services;
 using Pako.Api.Services.Fiscal;
 using Pako.Domain.Pos;
@@ -49,6 +50,33 @@ public partial class PosTests
         var result = await PosWith(c, Remote(c, fake), new ThrowingKeys()).SubmitOrder(c.Id, OneLaptop(c, session.Id, Guid.NewGuid()));
 
         await AssertFloorStaleAsync(c, fake, result, 1);
+    }
+
+    [Fact]
+    public async Task Remote_Sale_SecondRegisterLinkedAfterFirstIssued_NotRefused()
+    {
+        var (c, first, firstSession) = await RemoteRegisterAsync();
+        await AddFiscalDocumentAsync(c, first.Id, firstSession.Id, PosService.CouponIdFor(1, 1, 7), 7, TillNow.AddMinutes(-5), FiscalDocumentType.Sale);
+        await c.Db.FiscalDocuments.ExecuteUpdateAsync(s => s.SetProperty(d => d.Attempts, 1));
+        var second = (RegisterResponse)Assert.IsAssignableFrom<ObjectResult>((await Pos(c).CreateRegister(c.Id,
+            new SaveRegisterRequest(first.StoreId, "K2", "Arka 2", RegisterProfile.Retail, FiscalMode.Sef, 2, c.Account("100100")))).Result).Value!;
+        var certificate = (await c.Db.PosRegisters.AsNoTracking().SingleAsync(r => r.Id == first.Id)).CertificatePem;
+        var entity = await c.Db.PosRegisters.SingleAsync(r => r.Id == second.Id);
+        (entity.CertificatePem, entity.SefRegisterId, entity.SefCouponIdFloor) = (certificate, Guid.NewGuid(), 0);
+        await c.Db.SaveChangesAsync();
+        c.Db.ChangeTracker.Clear();
+        var session = await OpenAsync(c, second.Id);
+        var fake = new FakeSef { Pos = 2 };
+
+        var allowed = await PosWith(c, Remote(c, fake), new ThrowingKeys()).SubmitOrder(c.Id, OneLaptop(c, session.Id, Guid.NewGuid()));
+        Assert.Equal(201, Assert.IsAssignableFrom<ObjectResult>(allowed.Result).StatusCode);
+
+        await AddLocalCouponAsync(c, second.Id, session.Id, PosService.CouponIdFor(1, 2, 3));
+        var refusedFake = new FakeSef { Pos = 2 };
+        var refused = await PosWith(c, Remote(c, refusedFake), new ThrowingKeys()).SubmitOrder(c.Id, OneLaptop(c, session.Id, Guid.NewGuid()));
+        var error = Assert.IsAssignableFrom<ObjectResult>(refused.Result);
+        Assert.Equal((409, (object?)Text("PosSefFloorStale")), (error.StatusCode, error.Value));
+        Assert.Empty(refusedFake.Issued);
     }
 
     [Fact]

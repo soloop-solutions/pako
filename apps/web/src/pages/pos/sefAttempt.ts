@@ -20,4 +20,13 @@ export function clearSefAttempt(registerId: string) {
   sessionStorage.removeItem(storageKey(registerId));
 }
 
-export const isSefUnavailable = (err: unknown) => !(err instanceof ApiException) || [502, 503, 504].includes(err.status);
+function isApiRefusal(err: ApiException) {
+  try {
+    return typeof JSON.parse(err.response) === "string";
+  } catch {
+    return false;
+  }
+}
+
+export const isSefUnavailable = (err: unknown) =>
+  !(err instanceof ApiException) || [503, 504].includes(err.status) || (err.status === 502 && !isApiRefusal(err));
