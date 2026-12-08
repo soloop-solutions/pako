@@ -20,6 +20,14 @@ const INHERITED_WHEN_ISOLATED = [
   'PROCESSOR_ARCHITECTURE',
   'DOTNET_ROOT',
   'DOTNET_CLI_HOME',
+  'SystemDrive',
+  'ProgramFiles',
+  'ProgramFiles(x86)',
+  'ProgramW6432',
+  'USERNAME',
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'OS',
 ].map((k) => k.toLowerCase())
 
 export function buildChildEnv(parent: NodeJS.ProcessEnv, options?: SpawnOptions): NodeJS.ProcessEnv {

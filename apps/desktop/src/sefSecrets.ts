@@ -26,13 +26,14 @@ interface StoredSefSecrets {
   sealedToken: string
 }
 
-const realFs: SefSecretsFs = {
+export const realFs: SefSecretsFs = {
   exists: async (p) => {
     try {
       await nodeFs.access(p)
       return true
-    } catch {
-      return false
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+      throw error
     }
   },
   readFile: (p) => nodeFs.readFile(p, 'utf8'),

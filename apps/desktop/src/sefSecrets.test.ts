@@ -1,7 +1,10 @@
+import { chmod, mkdir, mkdtemp, rm as rm2, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import nodePath from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { SafeStorageLike } from './config'
 import { resolvePaths } from './paths'
-import { loadOrCreateSefSecrets, type SefSecretsFs } from './sefSecrets'
+import { loadOrCreateSefSecrets, realFs, type SefSecretsFs } from './sefSecrets'
 
 function memFs(): SefSecretsFs & { files: Map<string, string> } {
   const files = new Map<string, string>()
@@ -87,27 +90,58 @@ describe('secrets', () => {
     expect(fs.files.get(paths.sefSecretsFile)).not.toBe(original)
   })
 
-  it('secrets: failed rename leaves the old file and no temp', async () => {
+  it('secrets: failed rename of the temp leaves no temp and the original bytes preserved', async () => {
     const fs = memFs()
-    const first = await loadOrCreateSefSecrets(paths, { safeStorage: reversing, fs })
-    if (!first.ok) throw new Error('expected ok')
+    await loadOrCreateSefSecrets(paths, { safeStorage: reversing, fs })
     const original = fs.files.get(paths.sefSecretsFile)!
-    const failing = { ...fs, rename: async () => { throw new Error('rename failed') } }
-    await rm(fs, paths.sefSecretsFile)
-    fs.files.set(paths.sefSecretsFile, original)
-    const broken: SafeStorageLike = { ...reversing, decryptString: () => { throw new Error('x') } }
+    const failing: SefSecretsFs = {
+      ...fs,
+      rename: async (from, to) => {
+        if (from.endsWith('.tmp')) throw new Error('rename failed')
+        await fs.rename(from, to)
+      },
+    }
+    const broken: SafeStorageLike = {
+      ...reversing,
+      decryptString: () => {
+        throw new Error('x')
+      },
+    }
     await expect(loadOrCreateSefSecrets(paths, { safeStorage: broken, fs: failing })).rejects.toThrow('rename failed')
-    expect(fs.files.get(paths.sefSecretsFile)).toBe(original)
     expect([...fs.files.keys()].filter((k) => k.endsWith('.tmp'))).toEqual([])
+    expect(fs.files.has(paths.sefSecretsFile)).toBe(false)
+    const aside = [...fs.files.keys()].filter((k) => k.includes('unreadable'))
+    expect(aside).toHaveLength(1)
+    expect(fs.files.get(aside[0]!)).toBe(original)
   })
 
-  it('secrets: a crash between temp write and rename keeps the old file', async () => {
+  it('secrets: a crash between temp write and rename keeps an existing target unchanged', async () => {
     const fs = memFs()
-    const crashing = { ...fs, rename: async () => { throw new Error('crash') }, rm: async () => {} }
-    await expect(loadOrCreateSefSecrets(paths, { safeStorage: reversing, fs: crashing })).rejects.toThrow('crash')
-    expect(fs.files.has(paths.sefSecretsFile)).toBe(false)
-    const again = await loadOrCreateSefSecrets(paths, { safeStorage: reversing, fs })
-    expect(again.ok && again.created).toBe(true)
+    await loadOrCreateSefSecrets(paths, { safeStorage: reversing, fs })
+    const original = fs.files.get(paths.sefSecretsFile)!
+    const crashing = { ...fs, rename: async () => { throw new Error('crash') } }
+    const intact = await loadOrCreateSefSecrets(paths, { safeStorage: reversing, fs: crashing })
+    expect(intact.ok && !intact.created).toBe(true)
+    expect(fs.files.get(paths.sefSecretsFile)).toBe(original)
+
+    const empty = memFs()
+    await expect(loadOrCreateSefSecrets(paths, { safeStorage: reversing, fs: { ...empty, rename: async () => { throw new Error('crash') } } })).rejects.toThrow('crash')
+    expect(empty.files.size).toBe(0)
+  })
+
+  it('secrets: exists only treats ENOENT as absent', async () => {
+    const dir = await mkdtemp(nodePath.join(os.tmpdir(), 'sefsec-'))
+    try {
+      expect(await realFs.exists(nodePath.join(dir, 'missing.json'))).toBe(false)
+      const locked = nodePath.join(dir, 'locked')
+      await mkdir(locked)
+      await writeFile(nodePath.join(locked, 'f.json'), '{}')
+      await chmod(locked, 0o000)
+      await expect(realFs.exists(nodePath.join(locked, 'f.json'))).rejects.toThrow()
+      await chmod(locked, 0o700)
+    } finally {
+      await rm2(dir, { recursive: true, force: true })
+    }
   })
 
   it('secrets: a read error propagates and the file is not set aside', async () => {

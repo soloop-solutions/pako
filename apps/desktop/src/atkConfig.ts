@@ -1,5 +1,7 @@
 import { promises as nodeFs } from 'node:fs'
 
+const MAX_APPLICATION_ID = 18446744073709551615n
+
 export interface AtkConfig {
   applicationId: string
   baseUrl: string
@@ -16,8 +18,9 @@ const realFs: AtkConfigFs = {
     try {
       await nodeFs.access(p)
       return true
-    } catch {
-      return false
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+      throw error
     }
   },
   readFile: (p) => nodeFs.readFile(p, 'utf8'),
@@ -30,9 +33,17 @@ export async function readAtkConfig(file: string, fs: AtkConfigFs = realFs): Pro
     throw new Error('ATK config must be a JSON object')
   }
   const raw = parsed as Record<string, unknown>
-  const applicationId = typeof raw.applicationId === 'number' && Number.isSafeInteger(raw.applicationId) ? String(raw.applicationId) : raw.applicationId
-  if (typeof applicationId !== 'string' || !/^[0-9]+$/.test(applicationId) || /^0+$/.test(applicationId)) {
-    throw new Error('ATK config applicationId must be a positive number')
+  if (typeof raw.applicationId === 'number' && !Number.isSafeInteger(raw.applicationId)) {
+    throw new Error('ATK config applicationId as a JSON number must be a safe integer; use a string')
+  }
+  const applicationId = typeof raw.applicationId === 'number' ? String(raw.applicationId) : raw.applicationId
+  if (
+    typeof applicationId !== 'string' ||
+    !/^[0-9]+$/.test(applicationId) ||
+    BigInt(applicationId) === 0n ||
+    BigInt(applicationId) > MAX_APPLICATION_ID
+  ) {
+    throw new Error('ATK config applicationId must be a positive number up to 18446744073709551615')
   }
   if (typeof raw.baseUrl !== 'string' || !isHttpsUrl(raw.baseUrl)) {
     throw new Error('ATK config baseUrl must be an https URL')
