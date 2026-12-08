@@ -43,7 +43,7 @@ internal sealed class SefApi : IAsyncDisposable
 
     public CouponSendJob NewJob() => ActivatorUtilities.CreateInstance<CouponSendJob>(_root.Services);
 
-    public static async Task<SefApi> CreateAsync(TimeProvider? clock = null, HttpMessageHandler? atk = null)
+    public static async Task<SefApi> CreateAsync(TimeProvider? clock = null, HttpMessageHandler? atk = null, Action<IServiceCollection>? services = null)
     {
         var database = await SefDatabase.CreateAsync();
         var root = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
@@ -53,6 +53,7 @@ internal sealed class SefApi : IAsyncDisposable
             b.UseSetting("Sef:Jobs:Send:Enabled", "false");
             if (clock is not null) b.ConfigureTestServices(s => s.AddSingleton(clock));
             if (atk is not null) b.ConfigureTestServices(s => s.AddHttpClient<AtkFiscalClient>().ConfigurePrimaryHttpMessageHandler(() => atk));
+            if (services is not null) b.ConfigureTestServices(services);
         });
         return new SefApi(database, root);
     }

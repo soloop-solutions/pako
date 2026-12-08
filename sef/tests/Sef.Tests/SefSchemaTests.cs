@@ -37,9 +37,10 @@ public class SefSchemaTests
         SendBy = DateTime.UtcNow.AddHours(48),
     };
 
-    private static async Task<SefRegister> AddRegister(SefDbContext db, Guid tenantId)
+    private static async Task<SefRegister> AddRegister(SefDbContext db, Guid tenantId, bool active = true)
     {
         var register = Register(tenantId);
+        register.IsActive = active;
         db.Registers.Add(register);
         await db.SaveChangesAsync();
         return register;
@@ -152,7 +153,7 @@ public class SefSchemaTests
 
         await using var db = database.CreateContext();
         var first = await AddRegister(db, tenantA);
-        var second = await AddRegister(db, tenantA);
+        var second = await AddRegister(db, tenantA, active: false);
         var other = await AddRegister(db, tenantB);
         db.Coupons.Add(Coupon(tenantA, first.Id, "key-1", 7));
         db.Coupons.Add(Coupon(tenantB, other.Id, "key-2", 7));

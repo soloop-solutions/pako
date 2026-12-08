@@ -1,0 +1,72 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Microsoft.AspNetCore.Mvc;
+using Sef.Cloud.Data;
+using Sef.Cloud.Services;
+using Sef.Contracts;
+
+namespace Sef.Cloud.Controllers;
+
+[ApiController]
+[Route("v1")]
+public class RegistersController(ITenantAccessor tenant, OnboardingService onboarding, RegisterStore registers) : ControllerBase
+{
+    [HttpGet("registers")]
+    [ProducesResponseType<RegisterResponse[]>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListRegisters(CancellationToken ct)
+    {
+        var list = await registers.ListAsync(tenant.TenantId, ct);
+        return Ok(list.Select(ToResponse).ToArray());
+    }
+
+    [HttpPost("registers")]
+    [ProducesResponseType<RegisterResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CreateRegister([FromBody] CreateRegisterRequest request, CancellationToken ct) =>
+        StatusCode(StatusCodes.Status201Created, ToResponse(await onboarding.CreateAsync(tenant.TenantId, request, ct)));
+
+    [HttpPost("registers/{id:guid}/verify")]
+    [ProducesResponseType<VerifyRegisterResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Verify(Guid id, CancellationToken ct) => Ok(await onboarding.VerifyAsync(tenant.TenantId, id, ct));
+
+    [HttpPost("registers/{id:guid}/onboard")]
+    [ProducesResponseType<RegisterResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status502BadGateway)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Onboard(Guid id, [FromBody] OnboardRegisterRequest request, CancellationToken ct) =>
+        Ok(ToResponse(await onboarding.OnboardAsync(tenant.TenantId, id, request, ct)));
+
+    [HttpPut("registers/{id:guid}/certificate")]
+    [ProducesResponseType<RegisterResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> UploadCertificate(Guid id, [FromBody] UploadCertificateRequest request, CancellationToken ct) =>
+        Ok(ToResponse(await onboarding.UploadCertificateAsync(tenant.TenantId, id, request, ct)));
+
+    private RegisterResponse ToResponse(SefRegister r)
+    {
+        string? subject = null;
+        DateTimeOffset? notAfter = null;
+        if (!string.IsNullOrEmpty(r.CertificatePem))
+        {
+            try
+            {
+                using var certificate = X509Certificate2.CreateFromPem(r.CertificatePem);
+                subject = certificate.Subject;
+                notAfter = new DateTimeOffset(certificate.NotAfter.ToUniversalTime(), TimeSpan.Zero);
+            }
+            catch (CryptographicException)
+            {
+            }
+        }
+        return new RegisterResponse(r.Id, r.Branch, r.Pos, subject, notAfter, registers.KeyAvailable(r), r.IsActive);
+    }
+}

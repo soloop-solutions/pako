@@ -30,9 +30,17 @@ public class ContractFixtureTests
     [Fact]
     public void RegisterFixture_RoundTrips() => RoundTrips<RegisterResponse>("register-response.json");
 
+    [Fact]
+    public void VerifyRegisterFixture_RoundTrips() => RoundTrips<VerifyRegisterResponse>("register-verify-response.json");
+
+    [Fact]
+    public void OnboardRegisterFixture_RoundTrips() => RoundTrips<OnboardRegisterRequest>("register-onboard-request.json");
+
     [Theory]
     [InlineData("problem-key-unavailable.json", ProblemCodes.KeyUnavailable)]
     [InlineData("problem-duplicate-key.json", ProblemCodes.DuplicateKeyDifferentPayload)]
+    [InlineData("problem-register-not-ready.json", ProblemCodes.RegisterNotReady)]
+    [InlineData("problem-register-exists.json", ProblemCodes.RegisterExists)]
     public void ProblemFixtures_RoundTrip(string name, string code)
     {
         RoundTrips<ProblemResponse>(name);

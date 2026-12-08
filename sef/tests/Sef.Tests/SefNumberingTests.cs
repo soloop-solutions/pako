@@ -10,12 +10,12 @@ public class SefNumberingTests
     private const int Branch = 1;
     private const int Pos = 2;
 
-    private static async Task<SefRegister> AddRegister(SefDbContext db, Guid tenantId, int branch = Branch, int pos = Pos)
+    private static async Task<SefRegister> AddRegister(SefDbContext db, Guid tenantId, int branch = Branch, int pos = Pos, bool active = true)
     {
         var register = new SefRegister
         {
             Id = Guid.NewGuid(), TenantId = tenantId, Branch = branch, Pos = pos, BusinessId = 810000001,
-            NuiOrFiscalNo = "810000001", StoreLocation = "Prishtine", ApplicationId = 1,
+            NuiOrFiscalNo = "810000001", StoreLocation = "Prishtine", ApplicationId = 1, IsActive = active,
         };
         db.Registers.Add(register);
         await db.SaveChangesAsync();
@@ -101,7 +101,7 @@ public class SefNumberingTests
         SefRegister old, replacement;
         await using (var setup = database.CreateContext())
         {
-            old = await AddRegister(setup, tenantId);
+            old = await AddRegister(setup, tenantId, active: false);
             replacement = await AddRegister(setup, tenantId);
         }
         var time = new DateTimeOffset(2026, 10, 31, 10, 0, 0, TimeSpan.Zero);

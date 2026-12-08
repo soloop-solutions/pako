@@ -22,6 +22,7 @@ public class SefDbContext(DbContextOptions<SefDbContext> options) : DbContext(op
             b.HasKey(r => r.Id);
             b.Property(r => r.NuiOrFiscalNo).IsRequired().HasMaxLength(32);
             b.Property(r => r.StoreLocation).IsRequired().HasMaxLength(256);
+            b.HasIndex(r => new { r.TenantId, r.Branch, r.Pos }).IsUnique().HasFilter("\"IsActive\"");
         });
 
         modelBuilder.Entity<SefCoupon>(b =>

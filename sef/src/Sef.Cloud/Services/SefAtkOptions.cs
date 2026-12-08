@@ -54,6 +54,19 @@ public sealed class SefAtkOptions
         return new SefAtkOptions { ApplicationId = applicationId, BaseUrl = baseUrl, Strict = strict, CaRoots = roots };
     }
 
+    public bool ChainsToCaRoot(X509Certificate2 certificate)
+    {
+        using var chain = new X509Chain();
+        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        foreach (var ca in CaRoots)
+        {
+            if (ca.SubjectName.RawData.AsSpan().SequenceEqual(ca.IssuerName.RawData)) chain.ChainPolicy.CustomTrustStore.Add(ca);
+            else chain.ChainPolicy.ExtraStore.Add(ca);
+        }
+        return chain.Build(certificate);
+    }
+
     private static IReadOnlyList<X509Certificate2> LoadRoots(string? value, List<string> problems)
     {
         if (string.IsNullOrWhiteSpace(value)) return Array.Empty<X509Certificate2>();

@@ -462,9 +462,9 @@ public class CouponsApiTests
         await using var api = await SefApi.CreateAsync();
         var tenant = Guid.NewGuid();
         var healthy = await api.AddRegisterAsync(tenant);
-        var unknownKeyId = await api.AddRegisterAsync(tenant, protectWith:
+        var unknownKeyId = await api.AddRegisterAsync(tenant, pos: 2, protectWith:
             new AesGcmKeyStore(new Dictionary<string, byte[]> { ["v9"] = RandomNumberGenerator.GetBytes(32) }, "v9", "SEF_KEY"));
-        var wrongKey = await api.AddRegisterAsync(tenant, protectWith:
+        var wrongKey = await api.AddRegisterAsync(tenant, pos: 3, protectWith:
             new AesGcmKeyStore(new Dictionary<string, byte[]> { [AesGcmKeyStore.DevKeyId] = RandomNumberGenerator.GetBytes(32) }, AesGcmKeyStore.DevKeyId, "SEF_KEY"));
 
         var registers = (await api.ClientFor(tenant).GetFromJsonAsync<RegisterResponse[]>("/v1/registers", Json))!.ToDictionary(r => r.Id);

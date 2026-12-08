@@ -102,8 +102,8 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
         {
             var usable = await registers.GetUsableAsync(tenantId, request.RegisterId, now, ct);
             register = usable.Register;
-            if (register.BusinessId == 0) throw new SefProblemException(ProblemCodes.Validation, 409, "The register has no NUI.");
-            if (register.ApplicationId <= 1) throw new SefProblemException(ProblemCodes.Validation, 409, "The register has no certified application id.");
+            if (register.BusinessId == 0) throw new SefProblemException(ProblemCodes.RegisterNotReady, 409, "The register has no NUI.");
+            if (register.ApplicationId <= 1) throw new SefProblemException(ProblemCodes.RegisterNotReady, 409, "The register has no certified application id.");
             try
             {
                 key.ImportFromPem(usable.PrivateKeyPem);

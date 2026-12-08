@@ -83,6 +83,10 @@ public record CreateRegisterRequest(int Branch, int Pos, ulong BusinessId, strin
 
 public record UploadCertificateRequest(string CertificatePem);
 
+public record VerifyRegisterResponse(string BusinessName, string VerificationCode);
+
+public record OnboardRegisterRequest(string VerificationCode, string BusinessName);
+
 public record ProblemResponse(string Code, string Message);
 
 public static class ProblemCodes
@@ -96,4 +100,8 @@ public static class ProblemCodes
     public const string Unauthorized = "Unauthorized";
     public const string TooOld = "TooOld";
     public const string CouponBeingSent = "CouponBeingSent";
+    public const string RegisterExists = "RegisterExists";
+    public const string RegisterNotReady = "RegisterNotReady";
+    public const string AtkRejected = "AtkRejected";
+    public const string AtkUnavailable = "AtkUnavailable";
 }

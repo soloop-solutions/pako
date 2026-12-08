@@ -200,6 +200,10 @@ namespace Sef.Cloud.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TenantId", "Branch", "Pos")
+                        .IsUnique()
+                        .HasFilter("\"IsActive\"");
+
                     b.ToTable("registers", "sef");
                 });
 

@@ -50,6 +50,7 @@ builder.Services.AddHttpClient<AtkFiscalClient>(client =>
     },
 });
 builder.Services.AddScoped<CouponDispatcher>();
+builder.Services.AddScoped<OnboardingService>();
 builder.Services.AddSingleton<CouponSendJob>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<CouponSendJob>());
 builder.Services.AddSingleton<ITenantAccessor, DenyAllTenantAccessor>();

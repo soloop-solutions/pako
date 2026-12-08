@@ -22,27 +22,12 @@ public class StubApiTests
     }
 
     [Theory]
-    [InlineData("POST", "/v1/registers")]
-    [InlineData("POST", "/v1/registers/11111111-1111-1111-1111-111111111111/verify")]
-    [InlineData("POST", "/v1/registers/11111111-1111-1111-1111-111111111111/onboard")]
-    [InlineData("PUT", "/v1/registers/11111111-1111-1111-1111-111111111111/certificate")]
-    public async Task NotYetBuiltRoutes_Return501Problem(string method, string path)
-    {
-        await using var api = await SefApi.CreateAsync();
-
-        var response = await api.ClientFor(Guid.NewGuid()).SendAsync(Message(method, path));
-
-        Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
-        Assert.NotNull(await response.Content.ReadFromJsonAsync<ProblemResponse>(JsonSerializerOptions.Web));
-    }
-
-    [Theory]
     [InlineData("POST", "/v1/coupons/11111111-1111-1111-1111-111111111111/retry")]
     [InlineData("POST", "/v1/registers")]
     [InlineData("POST", "/v1/registers/11111111-1111-1111-1111-111111111111/verify")]
     [InlineData("POST", "/v1/registers/11111111-1111-1111-1111-111111111111/onboard")]
     [InlineData("PUT", "/v1/registers/11111111-1111-1111-1111-111111111111/certificate")]
-    public async Task NotYetBuiltRoutes_WithoutTenant_Return401Problem(string method, string path)
+    public async Task Routes_WithoutTenant_Return401Problem(string method, string path)
     {
         await using var api = await SefApi.CreateAsync();
 
@@ -54,7 +39,8 @@ public class StubApiTests
 
     private static HttpRequestMessage Message(string method, string path)
     {
-        var body = path.EndsWith("/registers") ? "{\"branch\":1,\"pos\":1,\"businessId\":811234567,\"fiscalizationNo\":\"811234567\",\"storeLocation\":\"Prishtine\"}" : path.EndsWith("/certificate") ? "{\"certificatePem\":\"x\"}" : "{}";
+        var body = path.EndsWith("/registers") ? "{\"branch\":1,\"pos\":1,\"businessId\":811234567,\"fiscalizationNo\":\"811234567\",\"storeLocation\":\"Prishtine\"}" : path.EndsWith("/certificate") ? "{\"certificatePem\":\"x\"}"
+            : path.EndsWith("/onboard") ? "{\"verificationCode\":\"123456\",\"businessName\":\"Market Co\"}" : "{}";
         return new HttpRequestMessage(new HttpMethod(method), path) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
     }
 }
