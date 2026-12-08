@@ -118,6 +118,26 @@ public class CloudParityTests
         transcript.Add(new JsonObject { ["step"] = "atk calls", ["count"] = atk.Calls });
 
         Verify("cloud-scenario.json", new JsonArray(transcript.ToArray()).ToJsonString(Pretty) + "\n");
+        await AssertAtkPayloadsAsync(api, atk);
+        await AssertAuditChainedAsync(api);
+    }
+
+    private static async Task AssertAtkPayloadsAsync(SefApi api, FakeAtk atk)
+    {
+        await using var db = api.Database.CreateContext();
+        var stored = await db.Coupons.AsNoTracking().ToDictionaryAsync(c => c.PosCouponDetails, c => c.Kind);
+        var sent = atk.SentDetails;
+        Assert.Equal(atk.Calls, sent.Count);
+        Assert.All(sent, details => Assert.True(stored.ContainsKey(details), "ATK was sent details that no stored coupon holds."));
+        Assert.Equal(["Cancel", "Cancel", "Sale", "Cancel"], sent.Select(details => stored[details]).ToArray());
+    }
+
+    private static async Task AssertAuditChainedAsync(SefApi api)
+    {
+        await using var db = api.Database.CreateContext();
+        var audit = await db.AuditEvents.AsNoTracking().OrderBy(e => e.Sequence).ToListAsync();
+        Assert.NotEmpty(audit);
+        for (var i = 1; i < audit.Count; i++) Assert.Equal(audit[i - 1].Hash, audit[i].PrevHash);
     }
 
     [Fact]
