@@ -190,6 +190,174 @@ public class LocalCliTests
         }
     }
 
+    private static string Utc(DateTimeOffset time) => time.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static async Task<DateTimeOffset> IssueAheadAsync(string directory, Guid tenant, TimeSpan ahead)
+    {
+        await using var host = await LocalHost.StartAsync(directory: directory, tenantId: tenant);
+        var register = await host.OnboardedRegisterAsync(1, 1);
+        host.SetNow(host.Now + ahead);
+        return (await ClockGuardTests.Issued(host, register, "ahead")).IssuedAt;
+    }
+
+    private static async Task<LocalSettings> Settings(string directory)
+    {
+        await using var db = Open(directory);
+        var settings = await db.Settings.AsNoTracking().SingleAsync();
+        LocalStore.ClearPool(directory);
+        return settings;
+    }
+
+    [Fact]
+    public async Task ResetClockFloor_WhileHostRunning_Exits75()
+    {
+        await using var host = await LocalHost.StartAsync();
+        var register = await host.OnboardedRegisterAsync(1, 1);
+        await ClockGuardTests.Issued(host, register, "first");
+
+        var (exit, _, error) = await Run("reset-clock-floor", "--data", host.Directory, "--to", Utc(host.Now.AddMinutes(-1)), "--reason", "ticket 1");
+
+        Assert.Equal(75, exit);
+        Assert.Contains("sef.lock", error);
+        Assert.Null(await host.WithStoreAsync(async db => (await ((LocalDbContext)db).Settings.SingleAsync()).ClockFloor));
+    }
+
+    [Fact]
+    public async Task ResetClockFloor_ForwardWrongClock_Lowered_Audited_SigningResumes_FloorKeptAcrossRestart()
+    {
+        var directory = LocalHost.NewDirectory();
+        var tenant = Guid.NewGuid();
+        try
+        {
+            var ahead = await IssueAheadAsync(directory, tenant, TimeSpan.FromDays(30));
+            Guid register;
+            DateTimeOffset to;
+            await using (var refused = await LocalHost.StartAsync(directory: directory, tenantId: tenant))
+            {
+                register = await refused.WithStoreAsync(db => db.Registers.Select(r => r.Id).SingleAsync());
+                var problem = await ClockGuardTests.Refused(await ClockGuardTests.Post(refused, register, "corrected-clock"), Sef.Contracts.ProblemCodes.ClockRejected);
+                Assert.Contains("earlier than the last fiscal coupon", problem.Message);
+                to = refused.Now.AddMinutes(-1);
+            }
+
+            var (exit, output, error) = await Run("reset-clock-floor", "--data", directory, "--to", Utc(to), "--reason", "Clock was a month ahead, ticket 42");
+            Assert.True(exit == 0, error);
+            Assert.Contains("lowered", output);
+
+            var settings = await Settings(directory);
+            Assert.Equal(Utc(to), Utc(settings.ClockFloor!.Value));
+            await using (var db = Open(directory))
+            {
+                var audit = await db.AuditEvents.AsNoTracking().SingleAsync(e => e.Kind == AuditKinds.ClockFloorReset);
+                Assert.Equal(tenant, audit.TenantId);
+                Assert.Contains(ahead.UtcDateTime.ToString("O"), audit.Detail);
+                Assert.Contains("ticket 42", audit.Detail);
+                Assert.Null(await AuditChain.VerifyAsync(db, tenant, CancellationToken.None));
+            }
+            LocalStore.ClearPool(directory);
+
+            DateTimeOffset resumed;
+            await using (var host = await LocalHost.StartAsync(directory: directory, tenantId: tenant))
+            {
+                resumed = (await ClockGuardTests.Issued(host, register, "after-reset")).IssuedAt;
+                host.SetNow(to.AddMinutes(-5));
+                await ClockGuardTests.Refused(await ClockGuardTests.Post(host, register, "before-new-floor"), Sef.Contracts.ProblemCodes.ClockRejected);
+            }
+
+            await using (var restarted = await LocalHost.StartAsync(directory: directory, tenantId: tenant))
+            {
+                restarted.SetNow(resumed.AddSeconds(-30));
+                var problem = await ClockGuardTests.Refused(await ClockGuardTests.Post(restarted, register, "behind-resumed"), Sef.Contracts.ProblemCodes.ClockRejected);
+                Assert.Contains("earlier than the last fiscal coupon", problem.Message);
+                restarted.SetNow(resumed.AddSeconds(5));
+                await ClockGuardTests.Issued(restarted, register, "after-restart");
+            }
+        }
+        finally
+        {
+            LocalStore.ClearPool(directory);
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task ResetClockFloor_Raising_Exits64_NothingWritten()
+    {
+        var directory = LocalHost.NewDirectory();
+        var tenant = Guid.NewGuid();
+        try
+        {
+            var ahead = await IssueAheadAsync(directory, tenant, TimeSpan.FromHours(1));
+
+            var (exit, _, error) = await Run("reset-clock-floor", "--data", directory, "--to", Utc(ahead.AddMinutes(1)), "--reason", "raise");
+
+            Assert.Equal(64, exit);
+            Assert.Contains("only lowers", error);
+            Assert.Null((await Settings(directory)).ClockFloor);
+            await using var db = Open(directory);
+            Assert.Equal(0, await db.AuditEvents.CountAsync(e => e.Kind == AuditKinds.ClockFloorReset));
+        }
+        finally
+        {
+            LocalStore.ClearPool(directory);
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task ResetClockFloor_BeforeAtkAcceptedCoupon_Exits64()
+    {
+        var directory = LocalHost.NewDirectory();
+        var tenant = Guid.NewGuid();
+        try
+        {
+            var ahead = await IssueAheadAsync(directory, tenant, TimeSpan.FromHours(1));
+            await using (var db = Open(directory))
+            {
+                await db.Coupons.ExecuteUpdateAsync(u => u.SetProperty(c => c.State, CouponState.Accepted));
+            }
+            LocalStore.ClearPool(directory);
+
+            var (refusedExit, _, refusedError) = await Run("reset-clock-floor", "--data", directory, "--to", Utc(ahead.AddMinutes(-3)), "--reason", "too far");
+            Assert.Equal(64, refusedExit);
+            Assert.Contains("ATK accepted", refusedError);
+            Assert.Null((await Settings(directory)).ClockFloor);
+
+            var (exit, _, error) = await Run("reset-clock-floor", "--data", directory, "--to", Utc(ahead.AddMinutes(-1)), "--reason", "within margin");
+            Assert.True(exit == 0, error);
+        }
+        finally
+        {
+            LocalStore.ClearPool(directory);
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("2026-12-08T09:30:00+01:00", "ticket")]
+    [InlineData("2026-12-08T09:30:00", "ticket")]
+    [InlineData("yesterday", "ticket")]
+    [InlineData("2026-12-08T09:30:00Z", " ")]
+    public async Task ResetClockFloor_BadArguments_Exits64(string to, string reason)
+    {
+        var directory = LocalHost.NewDirectory();
+        var (exit, output, error) = await Run("reset-clock-floor", "--data", directory, "--to", to, "--reason", reason);
+
+        Assert.Equal(64, exit);
+        Assert.Equal("", output);
+        Assert.Contains("Usage", error);
+        Assert.False(Directory.Exists(directory));
+    }
+
+    [Fact]
+    public async Task ResetClockFloor_MissingReason_Exits64()
+    {
+        var (exit, _, error) = await Run("reset-clock-floor", "--data", LocalHost.NewDirectory(), "--to", "2026-12-08T09:30:00Z");
+
+        Assert.Equal(64, exit);
+        Assert.Contains("Usage", error);
+    }
+
     [Fact]
     public async Task MarkRestored_WhileHostRunning_Refused()
     {

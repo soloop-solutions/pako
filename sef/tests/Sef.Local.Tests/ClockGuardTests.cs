@@ -314,6 +314,75 @@ public class ClockGuardTests
     }
 
     [Fact]
+    public async Task Clock_Jump_HealsAfterClockRunsSteadilyForAMinute()
+    {
+        await using var host = await LocalHost.StartAsync();
+        var register = await host.OnboardedRegisterAsync(1, 1);
+        await Issued(host, register, "before");
+
+        host.JumpWall(TimeSpan.FromMinutes(10));
+        await Refused(await Post(host, register, "jumped"), ProblemCodes.ClockRejected);
+        await Refused(await Post(host, register, "immediately-after"), ProblemCodes.ClockRejected);
+
+        host.SetNow(host.Now.AddSeconds(30));
+        await Refused(await Post(host, register, "half-a-minute"), ProblemCodes.ClockRejected);
+
+        host.SetNow(host.Now.AddSeconds(31));
+        await Issued(host, register, "healed");
+        Assert.Single(await ClockAudits(host));
+
+        host.JumpWall(TimeSpan.FromMinutes(10));
+        await Refused(await Post(host, register, "jumped-again"), ProblemCodes.ClockRejected);
+        Assert.Equal(2, (await ClockAudits(host)).Count);
+    }
+
+    [Fact]
+    public async Task Clock_Jump_AnotherChangeRestartsTheSteadyMinute()
+    {
+        await using var host = await LocalHost.StartAsync();
+        var register = await host.OnboardedRegisterAsync(1, 1);
+        await Issued(host, register, "before");
+
+        host.JumpWall(TimeSpan.FromMinutes(10));
+        await Refused(await Post(host, register, "jumped"), ProblemCodes.ClockRejected);
+
+        host.SetNow(host.Now.AddSeconds(40));
+        host.JumpWall(TimeSpan.FromMinutes(-7));
+        await Refused(await Post(host, register, "corrected-partly"), ProblemCodes.ClockRejected);
+
+        host.SetNow(host.Now.AddSeconds(40));
+        await Refused(await Post(host, register, "forty-seconds-steady"), ProblemCodes.ClockRejected);
+
+        host.SetNow(host.Now.AddSeconds(21));
+        await Issued(host, register, "steady-for-a-minute");
+    }
+
+    [Fact]
+    public async Task Clock_BehindLastCoupon_NeverHealsBySteadiness_FloorKept()
+    {
+        await using var host = await LocalHost.StartAsync();
+        var register = await host.OnboardedRegisterAsync(1, 1);
+        var issued = await Issued(host, register, "latest");
+
+        host.JumpWall(TimeSpan.FromMinutes(-10));
+        await Refused(await Post(host, register, "behind"), ProblemCodes.ClockRejected);
+
+        host.SetNow(host.Now.AddMinutes(5));
+        var problem = await Refused(await Post(host, register, "behind-five-minutes-later"), ProblemCodes.ClockRejected);
+        Assert.Contains("earlier than the last fiscal coupon", problem.Message);
+
+        host.SetNow(issued.IssuedAt.AddSeconds(-30));
+        problem = await Refused(await Post(host, register, "still-behind"), ProblemCodes.ClockRejected);
+        Assert.Contains("earlier than the last fiscal coupon", problem.Message);
+
+        host.SetNow(issued.IssuedAt.AddSeconds(5));
+        await Refused(await Post(host, register, "caught-up-but-jumped"), ProblemCodes.ClockRejected);
+        host.SetNow(host.Now.AddSeconds(61));
+        var healed = await Issued(host, register, "caught-up");
+        Assert.True(healed.IssuedAt > issued.IssuedAt);
+    }
+
+    [Fact]
     public async Task Clock_AnchoredAtStartup()
     {
         await using var host = await LocalHost.StartAsync();

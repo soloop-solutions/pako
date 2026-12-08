@@ -369,6 +369,12 @@ namespace Sef.Local.Data.Migrations
                     b.Property<DateTime?>("BoundAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("ClockFloor")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ClockFloorMarks")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("RestoredAt")
                         .HasColumnType("TEXT");
 

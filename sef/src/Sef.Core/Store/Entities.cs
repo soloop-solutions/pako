@@ -118,6 +118,7 @@ public static class AuditKinds
     public const string ClockRefused = "ClockRefused";
     public const string RegistersRestored = "RegistersRestored";
     public const string ClockAcknowledged = "ClockAcknowledged";
+    public const string ClockFloorReset = "ClockFloorReset";
 }
 
 public class SefAuditEvent

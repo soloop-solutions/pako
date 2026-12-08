@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Sef.Core.Store;
@@ -10,18 +11,31 @@ public static class LocalCli
     private const string Snapshot = "snapshot";
     private const string MarkRestored = "mark-restored";
     private const string IsPristine = "is-pristine";
+    private const string ResetClockFloor = "reset-clock-floor";
+    private const int MaxReasonLength = 500;
+    private static readonly TimeSpan AcceptedMargin = TimeSpan.FromMinutes(2);
     private const string Usage =
-        "Usage: Sef.Local snapshot --data <dir> --to <file> | Sef.Local mark-restored --data <dir> | Sef.Local is-pristine --data <dir> [--exclusive] (all paths fully qualified)";
+        "Usage: Sef.Local snapshot --data <dir> --to <file> | Sef.Local mark-restored --data <dir> | Sef.Local is-pristine --data <dir> [--exclusive]"
+        + " | Sef.Local reset-clock-floor --data <dir> --to <ISO-8601 UTC time, e.g. 2026-12-08T09:30:00Z> --reason <text> (all paths fully qualified)";
 
-    public static bool IsCommand(string[] args) => args.Length > 0 && args[0] is Snapshot or MarkRestored or IsPristine;
+    public static bool IsCommand(string[] args) => args.Length > 0 && args[0] is Snapshot or MarkRestored or IsPristine or ResetClockFloor;
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, TimeProvider? clock = null)
     {
         if (!IsCommand(args) || !TryParse(args[1..], out var values, out var exclusive) || !values.TryGetValue("--data", out var data)
-            || (args[0] == Snapshot) != values.ContainsKey("--to") || (exclusive && args[0] != IsPristine)
-            || values.Values.Any(v => !Path.IsPathFullyQualified(v)))
+            || !Path.IsPathFullyQualified(data)
+            || (args[0] is Snapshot or ResetClockFloor) != values.ContainsKey("--to") || (args[0] == ResetClockFloor) != values.ContainsKey("--reason")
+            || (exclusive && args[0] != IsPristine)
+            || (args[0] == Snapshot && !Path.IsPathFullyQualified(values["--to"])))
         {
             await error.WriteLineAsync(Usage);
+            return LocalOptions.ExitUsage;
+        }
+        var floor = default(DateTime);
+        var reason = string.Empty;
+        if (args[0] == ResetClockFloor && !TryParseReset(values["--to"], values["--reason"], out floor, out reason))
+        {
+            await error.WriteLineAsync($"--to must be an ISO-8601 UTC time ending in Z and --reason 1-{MaxReasonLength} characters. {Usage}");
             return LocalOptions.ExitUsage;
         }
         if (args[0] != IsPristine && !File.Exists(DatabasePath(data)))
@@ -35,6 +49,7 @@ public static class LocalCli
             {
                 Snapshot => await SnapshotAsync(data, values["--to"], output, error),
                 IsPristine => await IsPristineAsync(data, exclusive, output, error),
+                ResetClockFloor => await ResetClockFloorAsync(data, floor, reason, output, error, clock ?? TimeProvider.System),
                 _ => await MarkRestoredAsync(data, output, error, clock ?? TimeProvider.System),
             };
         }
@@ -124,6 +139,67 @@ public static class LocalCli
         return 0;
     }
 
+    private static bool TryParseReset(string toText, string reasonText, out DateTime to, out string reason)
+    {
+        reason = reasonText.ReplaceLineEndings(" ").Trim();
+        return DateTime.TryParse(toText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out to) && to.Kind == DateTimeKind.Utc
+            && reason.Length is > 0 and <= MaxReasonLength;
+    }
+
+    private static async Task<int> ResetClockFloorAsync(string data, DateTime to, string reason, TextWriter output, TextWriter error, TimeProvider clock)
+    {
+        using var instanceLock = InstanceLock.TryAcquire(data);
+        if (instanceLock is null)
+        {
+            await error.WriteLineAsync($"Another Sef.Local instance holds {Path.Combine(data, "sef.lock")}; stop it before reset-clock-floor.");
+            return LocalOptions.ExitLocked;
+        }
+        if (await SchemaGuard.CheckAsync(data, CancellationToken.None) is { } newer)
+        {
+            await error.WriteLineAsync(newer);
+            return SchemaGuard.ExitNewerSchema;
+        }
+
+        await using var db = new LocalDbContext(new DbContextOptionsBuilder<LocalDbContext>().UseSqlite(ConnectionString(data)).Options);
+        await using var tx = await db.Dialect.BeginWriteAsync(db, CancellationToken.None);
+        var settings = await db.Settings.SingleAsync();
+        if (settings.TenantId is not { } tenant)
+        {
+            await error.WriteLineAsync("This Sef.Local store is not bound to a company; it has no clock floor.");
+            return 1;
+        }
+        var current = await new LocalClockFloor().HighestAsync(db, tenant, CancellationToken.None);
+        if (current == DateTimeOffset.MinValue || to > current.UtcDateTime)
+        {
+            await error.WriteLineAsync(current == DateTimeOffset.MinValue
+                ? "No fiscal coupon has been issued, so there is no clock floor to lower."
+                : $"The clock floor is {current:O}; reset-clock-floor only lowers it, so --to must not be later.");
+            return LocalOptions.ExitUsage;
+        }
+        var training = Sef.Contracts.CouponKind.Training.ToString();
+        var accepted = await db.Coupons.AsNoTracking()
+            .Where(c => c.TenantId == tenant && c.Kind != training && c.State == CouponState.Accepted)
+            .MaxAsync(c => (DateTime?)c.IssuedAt);
+        if (accepted is { } atk && to < atk - AcceptedMargin)
+        {
+            await error.WriteLineAsync(
+                $"ATK accepted a coupon issued at {atk:O}; --to may be at most {AcceptedMargin.TotalMinutes:0} minutes before it.");
+            return LocalOptions.ExitUsage;
+        }
+
+        settings.ClockFloor = to;
+        settings.ClockFloorMarks = await LocalClockFloor.MarksAsync(db, tenant, CancellationToken.None);
+        db.AuditEvents.Add(new SefAuditEvent
+        {
+            Id = Guid.NewGuid(), TenantId = tenant, Kind = AuditKinds.ClockFloorReset, At = clock.GetUtcNow().UtcDateTime,
+            Detail = $"Clock floor lowered from {current.UtcDateTime:O} to {to:O}. Reason: {reason}",
+        });
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        await output.WriteLineAsync($"Clock floor lowered from {current.UtcDateTime:O} to {to:O}; start PAKO and issue a coupon to confirm.");
+        return 0;
+    }
+
     private static async Task<int> IsPristineAsync(string data, bool exclusive, TextWriter output, TextWriter error)
     {
         using var instanceLock = exclusive ? InstanceLock.TryAcquire(data) : null;
@@ -207,7 +283,7 @@ public static class LocalCli
                 exclusive = true;
                 continue;
             }
-            if (args[i] is not ("--data" or "--to") || i + 1 >= args.Length || values.ContainsKey(args[i])) return false;
+            if (args[i] is not ("--data" or "--to" or "--reason") || i + 1 >= args.Length || values.ContainsKey(args[i])) return false;
             values[args[i]] = args[++i];
         }
         return true;
