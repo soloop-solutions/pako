@@ -18,6 +18,11 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Sef.Conformance" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Sef.Conformance\**\*.cs" />
   </ItemGroup>
 
   <ItemGroup>

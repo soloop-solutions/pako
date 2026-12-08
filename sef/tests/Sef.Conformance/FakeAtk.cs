@@ -3,9 +3,9 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 
-namespace Sef.Tests;
+namespace Sef.Conformance;
 
-internal sealed class MutableClock(DateTimeOffset now) : TimeProvider
+public sealed class MutableClock(DateTimeOffset now) : TimeProvider
 {
     public DateTimeOffset Now { get; set; } = now;
 
@@ -16,7 +16,7 @@ internal sealed class MutableClock(DateTimeOffset now) : TimeProvider
     public static MutableClock StartingNow() => new(new DateTimeOffset(DateTimeOffset.UtcNow.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, TimeSpan.Zero));
 }
 
-internal sealed class FakeAtk : HttpMessageHandler
+public sealed class FakeAtk : HttpMessageHandler
 {
     private readonly ConcurrentDictionary<string, int> _callsByDetails = new();
     private readonly ConcurrentQueue<string> _order = new();
@@ -29,6 +29,8 @@ internal sealed class FakeAtk : HttpMessageHandler
     public TimeSpan Delay { get; set; }
 
     public Func<int, HttpResponseMessage> Respond { get; set; } = Accept;
+
+    public Func<string, int, HttpResponseMessage>? RespondFor { get; set; }
 
     public Func<string, Task>? OnSend { get; set; }
 
@@ -44,7 +46,7 @@ internal sealed class FakeAtk : HttpMessageHandler
         var hook = OnSend;
         if (hook is not null) await hook(details);
         if (Delay > TimeSpan.Zero) await Task.Delay(Delay, cancellationToken);
-        return Respond(n);
+        return RespondFor is { } respondFor ? respondFor(details, n) : Respond(n);
     }
 
     public static HttpResponseMessage Accept(int n) => Json(HttpStatusCode.OK, "{\"message\":\"ok\",\"transaction_id\":" + (5000 + n) + "}");
