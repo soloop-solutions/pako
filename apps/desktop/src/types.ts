@@ -1,5 +1,6 @@
 export interface ChildLike {
   pid?: number
+  stderr?: { on(event: 'data', cb: (chunk: Buffer) => void): void } | null
   on(event: 'exit', cb: (code: number | null) => void): void
   on(event: 'error', cb: (err: Error) => void): void
   kill(signal?: NodeJS.Signals): void

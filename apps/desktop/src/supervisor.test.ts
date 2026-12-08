@@ -465,6 +465,66 @@ describe('supervisor with sef', () => {
     expect(log).toEqual(['stop:api', 'stop:sef:begin', 'stop:sef:end', 'stop:pg'])
   })
 
+  it('pauseSef: a deliberate stop is not a crash, no restart or sef-down; resumeSef starts it again', async () => {
+    const h = sefHarness()
+    await h.s.startAll()
+    h.log.length = 0
+    await h.s.pauseSef()
+    h.sef.crash(0)
+    await tick()
+    h.sef.crash(1)
+    await tick()
+    expect(h.sleeps).toEqual([])
+    expect(h.down).toEqual([])
+    expect(h.sef.starts).toBe(1)
+    await h.s.resumeSef()
+    expect(h.log).toEqual(['stop:sef', 'start:sef', 'healthy:sef'])
+    h.sef.crash(1)
+    await tick()
+    expect(h.sleeps).toEqual([2000])
+    expect(h.sef.starts).toBe(3)
+  })
+
+  it('pauseSef during pending restart backoff: no restart after release', async () => {
+    const log: string[] = []
+    const sef = sefChild(log)
+    let release: () => void = () => {}
+    const s = new Supervisor({
+      pg: fakeChild('pg', log),
+      api: apiChild(log),
+      sef,
+      sleep: () => new Promise<void>((r) => (release = r)),
+    })
+    await s.startAll()
+    sef.crash(1)
+    await tick()
+    await s.pauseSef()
+    release()
+    await tick()
+    expect(sef.starts).toBe(1)
+  })
+
+  it('resumeSef: a start failure emits sef-down once', async () => {
+    const h = sefHarness()
+    await h.s.startAll()
+    await h.s.pauseSef()
+    h.sef.waitHealthy = async () => {
+      throw new ChildExitError('SEF exited with code 78 before it became healthy', 78)
+    }
+    await h.s.resumeSef()
+    expect(h.down.map((d) => d.reason)).toEqual(['newer-schema'])
+  })
+
+  it('pauseSef and resumeSef without a sef dep do nothing', async () => {
+    const log: string[] = []
+    const s = new Supervisor({ pg: fakeChild('pg', log), api: apiChild(log) })
+    await s.startAll()
+    log.length = 0
+    await s.pauseSef()
+    await s.resumeSef()
+    expect(log).toEqual([])
+  })
+
   it('no sef dep: behaviour unchanged', async () => {
     const log: string[] = []
     const s = new Supervisor({ pg: fakeChild('pg', log), api: apiChild(log) })

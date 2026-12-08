@@ -7,9 +7,12 @@ import {
   BACKUP_EXTENSION,
   DUMP_ENTRY,
   MANIFEST_ENTRY,
+  SEF_ENTRY,
   backupFileName,
+  backupStamp,
   canRestore,
   extractDump,
+  extractSef,
   parseBackupTime,
   readManifest,
   type BackupManifest,
@@ -115,12 +118,14 @@ async function exists(p: string): Promise<boolean> {
 async function writeZip(
   zipPath: string,
   dumpPath: string,
+  sefPath: string | null,
   manifest: BackupManifest,
   signal: AbortSignal | undefined,
 ): Promise<void> {
   throwIfAborted(signal)
   const zip = new yazl.ZipFile()
   zip.addFile(dumpPath, DUMP_ENTRY, { compress: false })
+  if (sefPath) zip.addFile(sefPath, SEF_ENTRY)
   zip.addBuffer(Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'), MANIFEST_ENTRY)
   const out = createWriteStream(zipPath, { flags: 'wx' })
   const onAbort = () => {
@@ -172,13 +177,22 @@ export interface CreateBackupOptions extends ToolContext {
   appVersion: string
   schemaVersion: string
   now: Date
+  sef?: { snapshot(to: string): Promise<void> }
 }
 
-export async function createBackup(opts: CreateBackupOptions): Promise<BackupInfo> {
+export type SefSnapshot = 'included' | 'failed' | 'skipped'
+
+export interface CreatedBackup extends BackupInfo {
+  sefSnapshot: SefSnapshot
+}
+
+export async function createBackup(opts: CreateBackupOptions): Promise<CreatedBackup> {
   await fs.mkdir(opts.destDir, { recursive: true })
   const base = path.join(opts.destDir, `${TEMP_PREFIX}${randomBytes(8).toString('hex')}`)
   const dumpTmp = `${base}.dump`
   const zipTmp = `${base}.zip`
+  const sefTmp = `${base}.sef.db`
+  let sefSnapshot: SefSnapshot = 'skipped'
   const manifest: BackupManifest = {
     appVersion: opts.appVersion,
     schemaVersion: opts.schemaVersion,
@@ -187,7 +201,17 @@ export async function createBackup(opts: CreateBackupOptions): Promise<BackupInf
   let renamed = false
   try {
     await runTool(opts, 'pg_dump', ['-d', opts.connection.database, '-Fc', '-f', dumpTmp])
-    await writeZip(zipTmp, dumpTmp, manifest, opts.signal)
+    if (opts.sef) {
+      try {
+        await opts.sef.snapshot(sefTmp)
+        sefSnapshot = 'included'
+      } catch {
+        await fs.rm(sefTmp, { force: true })
+        sefSnapshot = 'failed'
+      }
+      manifest.sefIncluded = sefSnapshot === 'included'
+    }
+    await writeZip(zipTmp, dumpTmp, sefSnapshot === 'included' ? sefTmp : null, manifest, opts.signal)
     await readManifest(zipTmp)
     throwIfAborted(opts.signal)
     const target = await uniqueTarget(opts.destDir, opts.now)
@@ -195,9 +219,10 @@ export async function createBackup(opts: CreateBackupOptions): Promise<BackupInf
     renamed = true
     await syncDir(opts.destDir)
     const { size } = await fs.stat(target)
-    return { file: target, ...manifest, sizeBytes: size }
+    return { file: target, ...manifest, sizeBytes: size, sefSnapshot }
   } finally {
     await fs.rm(dumpTmp, { force: true })
+    await fs.rm(sefTmp, { force: true })
     if (!renamed) await fs.rm(zipTmp, { force: true })
   }
 }
@@ -291,7 +316,18 @@ export interface RestoreOptions extends ToolContext {
   stopApi(): Promise<void>
   startApi(): Promise<void>
   verifyChain(): Promise<VerifyResult>
+  sef?: RestoreSef
 }
+
+export interface RestoreSef {
+  liveDbExists(): Promise<boolean>
+  stop(): Promise<void>
+  start(): Promise<void>
+  markRestored(stagingDir: string): Promise<void>
+  place(from: string): Promise<void>
+}
+
+type SefRestoreOutcome = { sef: 'kept' | 'restored-frozen' | 'none' } | { sef: 'failed'; sefError: string }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
@@ -361,7 +397,7 @@ export async function restoreBackup(opts: RestoreOptions): Promise<RestoreResult
 
     let safety: BackupInfo
     try {
-      safety = await createBackup({ ...opts, destDir: opts.backupDir, schemaVersion: opts.schemaVersion })
+      safety = await createBackup({ ...opts, sef: undefined, destDir: opts.backupDir, schemaVersion: opts.schemaVersion })
     } catch (err) {
       return abort('Could not take a safety backup', err)
     }
@@ -390,10 +426,71 @@ export async function restoreBackup(opts: RestoreOptions): Promise<RestoreResult
     }
 
     if (verify.ok) await dropDatabase(opts, previous).catch(() => {})
-    return { ok: true, verify }
+    if (!opts.sef) return { ok: true, verify }
+    return { ok: true, verify, ...(await restoreSef(opts.file, opts.workDir, opts.sef)) }
   } finally {
     await fs.rm(dump, { force: true })
   }
+}
+
+async function restoreSef(file: string, workDir: string, sef: RestoreSef): Promise<SefRestoreOutcome> {
+  const staging = path.join(workDir, `${TEMP_PREFIX}${randomBytes(8).toString('hex')}`)
+  try {
+    await fs.mkdir(staging)
+    const staged = path.join(staging, SEF_ENTRY)
+    if (!(await extractSef(file, staged))) return { sef: 'none' }
+    if (await sef.liveDbExists()) return { sef: 'kept' }
+    await sef.markRestored(staging)
+    for (const suffix of ['-wal', '-journal']) {
+      if (await exists(`${staged}${suffix}`)) throw new Error(`mark-restored left ${SEF_ENTRY}${suffix} behind, so the restore mark may be missing`)
+    }
+    try {
+      await sef.stop()
+      if (await sef.liveDbExists()) return { sef: 'kept' }
+      await sef.place(staged)
+    } finally {
+      await sef.start()
+    }
+    return { sef: 'restored-frozen' }
+  } catch (err) {
+    return { sef: 'failed', sefError: message(err) }
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true })
+  }
+}
+
+async function setAside(file: string, now: Date): Promise<void> {
+  for (let suffix = 0; ; suffix++) {
+    const target = `${file}.stale-${backupStamp(now)}${suffix > 0 ? `-${suffix}` : ''}`
+    if (await exists(target)) continue
+    await fs.rename(file, target)
+    return
+  }
+}
+
+export async function placeSefDb(from: string, sefDir: string, now: Date): Promise<void> {
+  const live = path.join(sefDir, SEF_ENTRY)
+  const refuse = () => new Error(`${live} already exists; a backup never replaces the fiscal store`)
+  if (await exists(live)) throw refuse()
+  await fs.mkdir(sefDir, { recursive: true })
+  for (const suffix of ['-wal', '-shm', '-journal']) {
+    if (await exists(`${live}${suffix}`)) await setAside(`${live}${suffix}`, now)
+  }
+  const tmp = path.join(sefDir, `${TEMP_PREFIX}${randomBytes(8).toString('hex')}.db`)
+  try {
+    await fs.copyFile(from, tmp, fs.constants.COPYFILE_EXCL)
+    const handle = await fs.open(tmp, 'r+')
+    try {
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
+    if (await exists(live)) throw refuse()
+    await fs.rename(tmp, live)
+  } finally {
+    await fs.rm(tmp, { force: true })
+  }
+  await syncDir(sefDir)
 }
 
 interface ApiControl {

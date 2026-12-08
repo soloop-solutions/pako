@@ -57,6 +57,14 @@ public static class LocalCli
                 command.Parameters.AddWithValue("@target", target);
                 await command.ExecuteNonQueryAsync();
             }
+            var copy = new SqliteConnectionStringBuilder { DataSource = target, Pooling = false, Mode = SqliteOpenMode.ReadWrite };
+            await using (var connection = new SqliteConnection(copy.ToString()))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA journal_mode=WAL";
+                await command.ExecuteNonQueryAsync();
+            }
             await using var written = new FileStream(target, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             written.Flush(true);
         }

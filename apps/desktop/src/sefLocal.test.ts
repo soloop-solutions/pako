@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildApiEnv } from './api'
-import { buildSefLocalEnv, SefLocalProcess } from './sefLocal'
+import { buildSefLocalEnv, markSefRestored, SefCliError, SefLocalProcess, snapshotSef } from './sefLocal'
 import { buildChildEnv } from './spawn'
 import { ChildExitError } from './types'
 import type { ChildLike } from './types'
@@ -139,5 +139,71 @@ describe('sefChildEnv', () => {
     const api = new ApiProcess({ exePath: '/r/Pako.Api', port: 1, env: {}, spawn: (_c, _a, o) => (seen.push(o?.inheritEnv), mk()) })
     await api.start()
     expect(seen).toEqual([false, undefined])
+  })
+})
+
+describe('sef cli wrappers', () => {
+  function cliSpawn(code: number | null, stderr = '', error?: Error) {
+    const calls: { cmd: string; args: string[]; env?: Record<string, string>; cwd?: string; inheritEnv?: boolean }[] = []
+    const spawn = (cmd: string, args: string[], o?: { env?: Record<string, string>; cwd?: string; inheritEnv?: boolean }): ChildLike => {
+      calls.push({ cmd, args, env: o?.env, cwd: o?.cwd, inheritEnv: o?.inheritEnv })
+      const dataCbs: ((chunk: Buffer) => void)[] = []
+      return {
+        pid: 1,
+        stderr: { on: (_e: 'data', cb: (chunk: Buffer) => void) => void dataCbs.push(cb) },
+        on(event: 'exit' | 'error', cb: ((code: number | null) => void) | ((err: Error) => void)) {
+          if (event === 'exit' && !error)
+            queueMicrotask(() => {
+              for (const d of dataCbs) d(Buffer.from(stderr))
+              ;(cb as (code: number | null) => void)(code)
+            })
+          if (event === 'error' && error) queueMicrotask(() => (cb as (err: Error) => void)(error))
+        },
+        kill() {},
+      }
+    }
+    return { calls, spawn }
+  }
+
+  const exe = '/Program Files/PAKO/resources/sef/Sef.Local'
+  const dataDir = '/Users/A B/AppData/PAKO/sef'
+
+  it('snapshotSef: args as an array, paths with spaces intact, isolated env with no key or token', async () => {
+    const { calls, spawn } = cliSpawn(0)
+    await snapshotSef({ exe, dataDir, to: '/Backups/My Folder/.pako-tmp-1.sef.db', spawn })
+    expect(calls).toEqual([
+      {
+        cmd: exe,
+        args: ['snapshot', '--data', dataDir, '--to', '/Backups/My Folder/.pako-tmp-1.sef.db'],
+        env: {},
+        cwd: '/Program Files/PAKO/resources/sef',
+        inheritEnv: false,
+      },
+    ])
+  })
+
+  it('markSefRestored: runs mark-restored against the given data dir', async () => {
+    const { calls, spawn } = cliSpawn(0)
+    await markSefRestored({ exe, dataDir, spawn })
+    expect(calls[0]!.args).toEqual(['mark-restored', '--data', dataDir])
+    expect(calls[0]!.env).toEqual({})
+  })
+
+  it.each([
+    [75, 'running'],
+    [78, 'newer-schema'],
+    [64, 'usage'],
+    [1, 'failed'],
+  ] as const)('exit %i maps to SefCliError %s with the stderr text', async (code, reason) => {
+    const { spawn } = cliSpawn(code, 'Another Sef.Local instance holds sef.lock\n')
+    const err = await markSefRestored({ exe, dataDir, spawn }).catch((e) => e)
+    expect(err).toBeInstanceOf(SefCliError)
+    expect(err).toMatchObject({ code, reason })
+    expect((err as Error).message).toContain('Another Sef.Local instance holds sef.lock')
+  })
+
+  it('a spawn error rejects', async () => {
+    const { spawn } = cliSpawn(null, '', new Error('spawn ENOENT'))
+    await expect(snapshotSef({ exe, dataDir, to: '/t/x.db', spawn })).rejects.toThrow('spawn ENOENT')
   })
 })

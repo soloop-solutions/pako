@@ -14,6 +14,7 @@ import {
   dropPreviousDatabase,
   listBackups,
   newestBackupAt,
+  placeSefDb,
   putBackPrevious,
   readSchemaVersion,
   restoreBackup,
@@ -36,7 +37,7 @@ import {
 import { resolvePaths, type DesktopPaths } from './paths'
 import { readAtkConfig } from './atkConfig'
 import { chooseApiPort, getFreePort, isPortFree } from './ports'
-import { SefLocalProcess } from './sefLocal'
+import { markSefRestored, SefLocalProcess, snapshotSef } from './sefLocal'
 import { loadOrCreateSefSecrets } from './sefSecrets'
 import { prepareSefLocal } from './sefStartup'
 import { pollSefStatus, sefDownMessage, startSefStatusPolling, type SefLanguage, type SefMessageReason } from './sefStatus'
@@ -77,6 +78,7 @@ interface BackupContext {
   config: DesktopConfig
   appVersion: string
   workDir: string
+  sefExe: string
   tools: { pgBinDir: string; connection: PgConnection; spawn: SpawnFn }
 }
 
@@ -322,6 +324,18 @@ function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, t
   const schemaVersion = () =>
     fetchSchemaVersion(apiUrl).catch(() => readSchemaVersion({ ...ctx.tools, workDir: ctx.workDir }))
 
+  const sefDb = nodePath.join(ctx.paths.sefDir, 'sef.db')
+  const sefSnapshot = async () =>
+    (await pathExists(sefDb))
+      ? {
+          snapshot: (to: string) =>
+            snapshotSef({ exe: ctx.sefExe, dataDir: ctx.paths.sefDir, to, spawn: ctx.tools.spawn }).catch((err: unknown) => {
+              console.error(`[backup] fiscal store snapshot failed: ${errorText(err)}`)
+              throw err
+            }),
+        }
+      : undefined
+
   const runBackup = (callerSignal?: AbortSignal): Promise<BackupInfo> =>
     backupQueue.backup(async (signal) => {
       await sweepStaleTemp(config.backupDir, new Date())
@@ -332,7 +346,9 @@ function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, t
         schemaVersion: await schemaVersion(),
         now: new Date(),
         signal,
+        sef: await sefSnapshot(),
       })
+      if (info.sefSnapshot === 'failed') notifySefReason('snapshot-failed')
       await applyRetention(config.backupDir, config.retentionDays, new Date()).catch((err) =>
         console.error(`[backup] retention failed: ${errorText(err)}`),
       )
@@ -375,7 +391,19 @@ function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, t
         now: new Date(),
         ...apiControl,
         verifyChain: () => fetchAuditVerify(apiUrl, launchSecret),
+        sef: {
+          liveDbExists: () => pathExists(sefDb),
+          stop: () => supervisor!.pauseSef(),
+          start: () => supervisor!.resumeSef(),
+          markRestored: (dataDir) => markSefRestored({ exe: ctx.sefExe, dataDir, spawn: ctx.tools.spawn }),
+          place: (from) => placeSefDb(from, ctx.paths.sefDir, new Date()),
+        },
       })
+      if (restored.ok && restored.sef === 'restored-frozen') notifySefReason('restored-frozen')
+      if (restored.ok && restored.sef === 'failed') {
+        console.error(`[sef] fiscal store from the backup was not placed: ${restored.sefError}`)
+        notifySefReason('restore-sef-failed')
+      }
       const result = await settleVerify(restored, {
         confirmKeep,
         keep: () => dropPreviousDatabase(ctx.tools),
@@ -862,6 +890,7 @@ async function start(): Promise<void> {
     config,
     appVersion,
     workDir: nodePath.join(paths.dataDir, 'tmp'),
+    sefExe,
     tools: { pgBinDir: pgBin, connection: { port: pgPort, password: config.pgPassword, database: 'pako' }, spawn },
   }
 

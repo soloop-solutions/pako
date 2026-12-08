@@ -104,3 +104,44 @@ export class SefLocalProcess implements HealthyChild {
     })
   }
 }
+
+export type SefCliFailure = 'running' | 'newer-schema' | 'usage' | 'failed'
+
+const SEF_CLI_FAILURES: Record<number, SefCliFailure> = { 75: 'running', 78: 'newer-schema', 64: 'usage' }
+const MAX_CLI_STDERR = 4096
+
+export class SefCliError extends Error {
+  constructor(
+    message: string,
+    readonly code: number | null,
+    readonly reason: SefCliFailure,
+  ) {
+    super(message)
+    this.name = 'SefCliError'
+  }
+}
+
+function runSefCli(exe: string, args: string[], spawn: SpawnFn): Promise<void> {
+  const child = spawn(exe, args, { env: {}, cwd: nodePath.dirname(exe), inheritEnv: false })
+  let stderr = ''
+  child.stderr?.on('data', (chunk) => {
+    if (stderr.length < MAX_CLI_STDERR) stderr += chunk.toString('utf8')
+  })
+  return new Promise((resolve, reject) => {
+    child.on('error', reject)
+    child.on('exit', (code) => {
+      if (code === 0) return resolve()
+      const detail = stderr.trim().slice(0, MAX_CLI_STDERR)
+      const reason = (code !== null && SEF_CLI_FAILURES[code]) || 'failed'
+      reject(new SefCliError(`Sef.Local ${args[0]} exited with code ${code}${detail ? `: ${detail}` : ''}`, code, reason))
+    })
+  })
+}
+
+export function snapshotSef(ctx: { exe: string; dataDir: string; to: string; spawn?: SpawnFn }): Promise<void> {
+  return runSefCli(ctx.exe, ['snapshot', '--data', ctx.dataDir, '--to', ctx.to], ctx.spawn ?? defaultSpawn)
+}
+
+export function markSefRestored(ctx: { exe: string; dataDir: string; spawn?: SpawnFn }): Promise<void> {
+  return runSefCli(ctx.exe, ['mark-restored', '--data', ctx.dataDir], ctx.spawn ?? defaultSpawn)
+}

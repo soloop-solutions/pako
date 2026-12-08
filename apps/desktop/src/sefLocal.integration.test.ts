@@ -1,10 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import nodePath from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { resolvePaths } from './paths'
 import { getFreePort } from './ports'
-import { SefLocalProcess } from './sefLocal'
+import { placeSefDb } from './backup'
+import { markSefRestored, SefCliError, SefLocalProcess, snapshotSef } from './sefLocal'
+import { createLoggedSpawn } from './spawn'
 import { prepareSefLocal } from './sefStartup'
 import { loadOrCreateSefSecrets } from './sefSecrets'
 import { Supervisor, type SefDownEvent } from './supervisor'
@@ -94,5 +96,48 @@ run('Sef.Local real executable', () => {
     await s.startAll()
     expect(down.map((d) => d.reason)).toEqual(['lock'])
     await s.stopAll()
+  }, 120000)
+
+  it('snapshot while running, then a lost fiscal store is placed frozen and starts healthy', async () => {
+    const root = mkdtempSync(nodePath.join(tmpdir(), 'pako sef it '))
+    roots.push(root)
+    const paths = resolvePaths(root)
+    const spawn = createLoggedSpawn(nodePath.join(root, 'logs'))
+    const p = await plan(root)
+    const first = process_(p)
+    await first.start()
+    await first.waitHealthy(30000)
+
+    const backupDir = nodePath.join(root, 'kopje rezervë')
+    mkdirSync(backupDir)
+    const snap = nodePath.join(backupDir, 'sef snapshot.db')
+    await snapshotSef({ exe: exe!, dataDir: paths.sefDir, to: snap, spawn })
+    expect(readFileSync(snap).subarray(0, 16).toString('latin1')).toBe('SQLite format 3\u0000')
+    const again = await snapshotSef({ exe: exe!, dataDir: paths.sefDir, to: snap, spawn }).catch((e) => e)
+    expect(again).toBeInstanceOf(SefCliError)
+    expect(again).toMatchObject({ code: 1, reason: 'failed' })
+
+    const locked = await markSefRestored({ exe: exe!, dataDir: paths.sefDir, spawn }).catch((e) => e)
+    expect(locked).toBeInstanceOf(SefCliError)
+    expect(locked).toMatchObject({ code: 75, reason: 'running' })
+    expect((locked as Error).message).toMatch(/sef\.lock/)
+
+    await first.stop()
+    for (const name of ['sef.db', 'sef.db-wal', 'sef.db-shm']) rmSync(nodePath.join(paths.sefDir, name), { force: true })
+
+    const staging = nodePath.join(root, 'staging dir')
+    mkdirSync(staging)
+    await placeSefDb(snap, staging, new Date())
+    await markSefRestored({ exe: exe!, dataDir: staging, spawn })
+    expect(existsSync(nodePath.join(staging, 'sef.db-wal'))).toBe(false)
+    expect(existsSync(nodePath.join(staging, 'sef.db-journal'))).toBe(false)
+    await placeSefDb(nodePath.join(staging, 'sef.db'), paths.sefDir, new Date())
+    expect(readdirSync(paths.sefDir)).toContain('sef.db')
+
+    const second = process_(p)
+    await second.start()
+    await second.waitHealthy(30000)
+    expect((await fetch(`${p.url}/healthz`)).status).toBe(200)
+    await second.stop()
   }, 120000)
 })

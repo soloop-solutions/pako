@@ -9,7 +9,17 @@ export interface OutboxStatus {
 
 export type SefLanguage = 'en' | 'sq'
 
-export type SefMessageReason = 'lock' | 'newer-schema' | 'config' | 'unhealthy' | 'crashed' | 'keys-unreadable' | 'encryption'
+export type SefMessageReason =
+  | 'lock'
+  | 'newer-schema'
+  | 'config'
+  | 'unhealthy'
+  | 'crashed'
+  | 'keys-unreadable'
+  | 'encryption'
+  | 'restored-frozen'
+  | 'snapshot-failed'
+  | 'restore-sef-failed'
 
 export const SEF_POLL_INTERVAL_MS = 5 * 60 * 1000
 
@@ -41,6 +51,9 @@ const DOWN_TEXT: Record<SefLanguage, Record<SefMessageReason, string>> = {
     crashed: 'The fiscal service keeps stopping. Sales cannot be fiscalised until it is running. Restart PAKO or check the logs.',
     'keys-unreadable': 'The fiscal keys of this PC cannot be read, so they were replaced. Re-onboard this PC with ATK before issuing fiscal coupons.',
     encryption: 'Secure key storage is not available on this PC, so the fiscal service cannot start. Sales cannot be fiscalised until then.',
+    'restored-frozen': 'Tills from the backup were restored frozen: onboard them under a new till number to keep selling.',
+    'snapshot-failed': 'The backup was saved without the fiscal data of this PC, so it is not complete. Check the logs and make a new backup.',
+    'restore-sef-failed': 'The data was restored, but the fiscal data from the backup could not be put in place. The fiscal data of this PC was not changed. Check the logs.',
   },
   sq: {
     lock: 'Shërbimi fiskal po punon tashmë në një dritare ose proces tjetër të PAKO. Mbyllni dhe rinisni PAKO. Shitjet nuk fiskalizohen deri atëherë.',
@@ -50,6 +63,9 @@ const DOWN_TEXT: Record<SefLanguage, Record<SefMessageReason, string>> = {
     crashed: 'Shërbimi fiskal vazhdon të ndalet. Shitjet nuk fiskalizohen derisa të punojë. Rinisni PAKO ose kontrolloni regjistrat.',
     'keys-unreadable': 'Çelësat fiskalë të këtij kompjuteri nuk lexohen, prandaj u zëvendësuan. Regjistrojeni kompjuterin përsëri te ATK para se të lëshoni kupona fiskalë.',
     encryption: 'Ruajtja e sigurt e çelësave nuk është e disponueshme në këtë kompjuter, ndaj shërbimi fiskal nuk mund të niset. Shitjet nuk fiskalizohen deri atëherë.',
+    'restored-frozen': 'Arkat nga kopja rezervë u rikthyen të ngrira: regjistrojini me një numër të ri arke që të vazhdoni shitjen.',
+    'snapshot-failed': 'Kopja rezervë u ruajt pa të dhënat fiskale të këtij kompjuteri, prandaj nuk është e plotë. Kontrolloni regjistrat dhe bëni një kopje të re rezervë.',
+    'restore-sef-failed': 'Të dhënat u rikthyen, por të dhënat fiskale nga kopja rezervë nuk u vendosën. Të dhënat fiskale të këtij kompjuteri nuk u ndryshuan. Kontrolloni regjistrat.',
   },
 }
 

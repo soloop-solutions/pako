@@ -86,6 +86,37 @@ public class LocalCliTests
     }
 
     [Fact]
+    public async Task Snapshot_IsWal_SchemaGuardAndMarkRestoredAccept()
+    {
+        var target = LocalHost.NewDirectory();
+        Directory.CreateDirectory(target);
+        try
+        {
+            await using (var host = await LocalHost.StartAsync())
+            {
+                await host.OnboardedRegisterAsync(1, 1);
+                var (snapshotExit, _, snapshotError) = await Run("snapshot", "--data", host.Directory, "--to", Path.Combine(target, "sef.db"));
+                Assert.True(snapshotExit == 0, snapshotError);
+            }
+
+            var header = new byte[20];
+            await using (var file = File.OpenRead(Path.Combine(target, "sef.db"))) await file.ReadExactlyAsync(header);
+            Assert.Equal(2, header[18]);
+            Assert.Equal(2, header[19]);
+            Assert.False(File.Exists(Path.Combine(target, "sef.db-wal")));
+            Assert.Null(await SchemaGuard.CheckAsync(target, CancellationToken.None));
+            var (exit, _, error) = await Run("mark-restored", "--data", target);
+            Assert.True(exit == 0, error);
+            Assert.NotNull(await RestoredAt(target));
+        }
+        finally
+        {
+            LocalStore.ClearPool(target);
+            Directory.Delete(target, true);
+        }
+    }
+
+    [Fact]
     public async Task Snapshot_ExistingTarget_Refused()
     {
         await using var host = await LocalHost.StartAsync();

@@ -11,15 +11,18 @@ import {
   newestBackupAt,
   putBackPrevious,
   readSchemaVersion,
+  placeSefDb,
   restoreBackup,
   settleVerify,
   sweepStaleTemp,
+  type RestoreSef,
 } from './backup'
 import { canRestore, readManifest } from './manifest'
 import { getFreePort } from './ports'
 import { PostgresProcess } from './postgres'
 import { defaultSpawn } from './spawn'
 import type { SpawnFn } from './types'
+import yauzl from 'yauzl'
 
 const pgBin = process.env.PAKO_TEST_PG_BIN ?? '/opt/homebrew/bin'
 const hasPg = existsSync(path.join(pgBin, 'initdb')) || existsSync(path.join(pgBin, 'initdb.exe'))
@@ -59,6 +62,26 @@ function killing(tool: string, afterMs = 0, killed?: { at: number }): SpawnFn {
 }
 
 const ok = { ok: true, failures: [] }
+
+function zipEntries(file: string): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    yauzl.open(file, { lazyEntries: true }, (err, zip) => {
+      if (err) return reject(err)
+      const names: string[] = []
+      zip.on('entry', (e: yauzl.Entry) => {
+        names.push(e.fileName)
+        zip.readEntry()
+      })
+      zip.on('end', () => resolve(names.sort()))
+      zip.on('error', reject)
+      zip.readEntry()
+    })
+  })
+}
+
+const SEF_DB = Buffer.from('SQLite format 3\u0000 backup fiscal store')
+const LIVE_SEF_DB = Buffer.from('SQLite format 3\u0000 live fiscal store')
+const MARK = Buffer.from(' marked-restored')
 
 describe.skipIf(!hasPg)('backup and restore against real Postgres', () => {
   let db = ''
@@ -385,6 +408,285 @@ describe.skipIf(!hasPg)('backup and restore against real Postgres', () => {
     expect(result.ok).toBe(true)
     expect(rows()).toBe('1:Fatura Çelik,2:Ëndrra sh.p.k.')
   }, 60000)
+
+  describe('fiscal store', () => {
+    let sefDir = ''
+    let sefCalls: string[] = []
+
+    beforeEach(async () => {
+      sefDir = path.join(root, `sef ${db}`)
+      await fs.mkdir(sefDir, { recursive: true })
+      sefCalls = []
+    })
+
+    const snapshotter = (from = path.join(sefDir, 'sef.db')) => ({
+      snapshot: async (to: string) => {
+        sefCalls.push(`snapshot:${path.dirname(to) === dir}`)
+        await fs.copyFile(from, to, fs.constants.COPYFILE_EXCL)
+      },
+    })
+
+    const backupWithSef = async () => {
+      await fs.writeFile(path.join(sefDir, 'sef.db'), SEF_DB)
+      const info = await createBackup({
+        pgBinDir: pgBin,
+        connection: connection(),
+        destDir: dir,
+        appVersion: '1.0.0',
+        schemaVersion: APP_SCHEMA,
+        now,
+        sef: snapshotter(),
+      })
+      await fs.rm(path.join(sefDir, 'sef.db'))
+      return info
+    }
+
+    const restoreSef = (over: Partial<RestoreSef> = {}): RestoreSef => ({
+      liveDbExists: async () => {
+        sefCalls.push('exists')
+        return existsSync(path.join(sefDir, 'sef.db'))
+      },
+      stop: async () => void sefCalls.push('stop'),
+      start: async () => void sefCalls.push('start'),
+      markRestored: async (stagingDir: string) => {
+        sefCalls.push(`mark:${path.dirname(stagingDir) === work}`)
+        await fs.appendFile(path.join(stagingDir, 'sef.db'), MARK)
+      },
+      place: async (from: string) => {
+        sefCalls.push('place')
+        await placeSefDb(from, sefDir, new Date(2026, 10, 18, 15, 0, 0))
+      },
+      ...over,
+    })
+
+    it('createBackup with sef: zip has sef.db and no secrets', async () => {
+      await fs.writeFile(path.join(sefDir, 'sef.db'), SEF_DB)
+      for (const name of ['sef.db-wal', 'sef.db-shm', 'sef.lock', 'sef-secrets.json', 'sef-secrets.unreadable-20261118', 'atk.json']) {
+        await fs.writeFile(path.join(sefDir, name), `secret ${name}`)
+      }
+
+      const info = await createBackup({
+        pgBinDir: pgBin,
+        connection: connection(),
+        destDir: dir,
+        appVersion: '1.0.0',
+        schemaVersion: APP_SCHEMA,
+        now,
+        sef: snapshotter(),
+      })
+
+      expect(info.sefSnapshot).toBe('included')
+      expect(await zipEntries(info.file)).toEqual(['db.dump', 'manifest.json', 'sef.db'])
+      expect((await readManifest(info.file)).sefIncluded).toBe(true)
+      expect(sefCalls).toEqual(['snapshot:true'])
+      expect(await fs.readdir(dir)).toEqual([path.basename(info.file)])
+      const raw = await fs.readFile(info.file)
+      for (const name of ['sef.db-wal', 'sef.db-shm', 'sef.lock', 'sef-secrets', 'atk.json']) {
+        expect(raw.includes(Buffer.from(`secret ${name}`))).toBe(false)
+      }
+    }, 60000)
+
+    it('createBackup sef snapshot fails: backup succeeds, sefIncluded false', async () => {
+      const info = await createBackup({
+        pgBinDir: pgBin,
+        connection: connection(),
+        destDir: dir,
+        appVersion: '1.0.0',
+        schemaVersion: APP_SCHEMA,
+        now,
+        sef: {
+          snapshot: async (to) => {
+            await fs.writeFile(to, 'partial')
+            throw new Error('Sef.Local snapshot exited with code 1')
+          },
+        },
+      })
+
+      expect(info.sefSnapshot).toBe('failed')
+      expect(await zipEntries(info.file)).toEqual(['db.dump', 'manifest.json'])
+      expect((await readManifest(info.file)).sefIncluded).toBe(false)
+      expect(await fs.readdir(dir)).toEqual([path.basename(info.file)])
+    }, 60000)
+
+    it('createBackup without sef: skipped, manifest unchanged', async () => {
+      const info = await backup()
+      expect(info.sefSnapshot).toBe('skipped')
+      expect('sefIncluded' in (await readManifest(info.file))).toBe(false)
+    }, 60000)
+
+    it('restore: live sef.db present -> kept, never overwritten', async () => {
+      const info = await backupWithSef()
+      await fs.writeFile(path.join(sefDir, 'sef.db'), LIVE_SEF_DB)
+      sefCalls = []
+
+      const result = await restore(info.file, { sef: restoreSef() })
+
+      expect(result).toEqual({ ok: true, verify: ok, sef: 'kept' })
+      expect(sefCalls).toEqual(['exists'])
+      expect((await fs.readFile(path.join(sefDir, 'sef.db'))).equals(LIVE_SEF_DB)).toBe(true)
+      expect(rows()).toBe('1:Fatura Çelik,2:Ëndrra sh.p.k.')
+      expect(await fs.readdir(work)).toEqual([])
+    }, 60000)
+
+    it('restore: no live sef.db, backup has one -> placed and marked restored', async () => {
+      const info = await backupWithSef()
+      sefCalls = []
+
+      const result = await restore(info.file, { sef: restoreSef() })
+
+      expect(result).toEqual({ ok: true, verify: ok, sef: 'restored-frozen' })
+      expect(calls).toEqual(['stopApi', 'startApi', 'verify'])
+      expect(sefCalls).toEqual(['exists', 'mark:true', 'stop', 'exists', 'place', 'start'])
+      expect((await fs.readFile(path.join(sefDir, 'sef.db'))).equals(Buffer.concat([SEF_DB, MARK]))).toBe(true)
+      expect((await fs.readdir(sefDir)).sort()).toEqual(['sef.db'])
+      expect(await fs.readdir(work)).toEqual([])
+    }, 60000)
+
+    it('restore: placing sets aside a stale WAL and SHM of the live dir', async () => {
+      const info = await backupWithSef()
+      await fs.writeFile(path.join(sefDir, 'sef.db-wal'), 'stale wal')
+      await fs.writeFile(path.join(sefDir, 'sef.db-shm'), 'stale shm')
+
+      const result = await restore(info.file, { sef: restoreSef() })
+
+      expect(result).toMatchObject({ ok: true, sef: 'restored-frozen' })
+      const names = (await fs.readdir(sefDir)).sort()
+      expect(names).toEqual(['sef.db', 'sef.db-shm.stale-20261118-150000', 'sef.db-wal.stale-20261118-150000'])
+      expect(await fs.readFile(path.join(sefDir, 'sef.db-wal.stale-20261118-150000'), 'utf8')).toBe('stale wal')
+    }, 60000)
+
+    it('restore: live sef.db appears after Sef.Local stopped -> kept, started again', async () => {
+      const info = await backupWithSef()
+      sefCalls = []
+      const sef = restoreSef({
+        stop: async () => {
+          sefCalls.push('stop')
+          await fs.writeFile(path.join(sefDir, 'sef.db'), LIVE_SEF_DB)
+        },
+      })
+
+      const result = await restore(info.file, { sef })
+
+      expect(result).toMatchObject({ ok: true, sef: 'kept' })
+      expect(sefCalls).toEqual(['exists', 'mark:true', 'stop', 'exists', 'start'])
+      expect((await fs.readFile(path.join(sefDir, 'sef.db'))).equals(LIVE_SEF_DB)).toBe(true)
+    }, 60000)
+
+    it('restore: markRestored fails -> nothing placed, Sef.Local untouched, PAKO restore stands', async () => {
+      const info = await backupWithSef()
+      sql(db, "UPDATE ledger SET memo = 'current' WHERE id = 1")
+      sefCalls = []
+      const sef = restoreSef({
+        markRestored: async () => {
+          sefCalls.push('mark')
+          throw new Error('Sef.Local mark-restored exited with code 78: newer schema')
+        },
+      })
+
+      const result = await restore(info.file, { sef })
+
+      expect(result).toMatchObject({ ok: true, verify: ok, sef: 'failed' })
+      if (result.ok) expect(result.sefError).toMatch(/code 78/)
+      expect(sefCalls).toEqual(['exists', 'mark'])
+      expect(await fs.readdir(sefDir)).toEqual([])
+      expect(rows()).toBe('1:Fatura Çelik,2:Ëndrra sh.p.k.')
+      expect(await fs.readdir(work)).toEqual([])
+    }, 60000)
+
+    it('restore: markRestored leaves a WAL behind -> not placed, the mark could be lost', async () => {
+      const info = await backupWithSef()
+      sefCalls = []
+      const sef = restoreSef({
+        markRestored: async (stagingDir) => {
+          sefCalls.push('mark')
+          await fs.writeFile(path.join(stagingDir, 'sef.db-wal'), 'pending mark')
+        },
+      })
+
+      const result = await restore(info.file, { sef })
+
+      expect(result).toMatchObject({ ok: true, sef: 'failed' })
+      expect(sefCalls).toEqual(['exists', 'mark'])
+      expect(await fs.readdir(sefDir)).toEqual([])
+      expect(await fs.readdir(work)).toEqual([])
+    }, 60000)
+
+    it('restore: place fails -> Sef.Local started again, failure reported', async () => {
+      const info = await backupWithSef()
+      sefCalls = []
+      const sef = restoreSef({
+        place: async () => {
+          sefCalls.push('place')
+          throw new Error('EACCES')
+        },
+      })
+
+      const result = await restore(info.file, { sef })
+
+      expect(result).toMatchObject({ ok: true, sef: 'failed', sefError: 'EACCES' })
+      expect(sefCalls).toEqual(['exists', 'mark:true', 'stop', 'exists', 'place', 'start'])
+      expect(await fs.readdir(work)).toEqual([])
+    }, 60000)
+
+    it('restore: backup without sef.db -> none', async () => {
+      const info = await backup()
+      const result = await restore(info.file, { sef: restoreSef() })
+      expect(result).toEqual({ ok: true, verify: ok, sef: 'none' })
+      expect(sefCalls).toEqual([])
+    }, 60000)
+
+    it('restore failure before swap leaves sef untouched', async () => {
+      const info = await backupWithSef()
+      sql(db, "UPDATE ledger SET memo = 'current' WHERE id = 1")
+      sefCalls = []
+
+      const result = await restore(info.file, { spawn: killing('pg_restore'), sef: restoreSef() })
+
+      expect(result.ok).toBe(false)
+      expect(sefCalls).toEqual([])
+      expect(await fs.readdir(sefDir)).toEqual([])
+      expect(rows()).toBe('1:current,2:Ëndrra sh.p.k.')
+    }, 60000)
+
+    it('restore: api fails after swap -> rolled back, sef untouched', async () => {
+      const info = await backupWithSef()
+      sefCalls = []
+      let starts = 0
+
+      const result = await restore(info.file, {
+        startApi: async () => {
+          if (++starts === 1) throw new Error('migration failed')
+        },
+        sef: restoreSef(),
+      })
+
+      expect(result.ok).toBe(false)
+      expect(sefCalls).toEqual([])
+    }, 60000)
+
+    it('old backup without sefIncluded still restores', async () => {
+      const old = await backup()
+      const manifest = await readManifest(old.file)
+      expect(manifest).toEqual({ appVersion: '1.0.0', schemaVersion: APP_SCHEMA, createdAt: now.toISOString() })
+      sql(db, 'DELETE FROM ledger')
+
+      expect(await restore(old.file)).toEqual({ ok: true, verify: ok })
+      expect(rows()).toBe('1:Fatura Çelik,2:Ëndrra sh.p.k.')
+      sql(db, 'DELETE FROM ledger')
+      expect(await restore(old.file, { sef: restoreSef() })).toEqual({ ok: true, verify: ok, sef: 'none' })
+      expect(rows()).toBe('1:Fatura Çelik,2:Ëndrra sh.p.k.')
+    }, 60000)
+
+    it('placeSefDb refuses to replace a live sef.db', async () => {
+      await fs.writeFile(path.join(sefDir, 'sef.db'), LIVE_SEF_DB)
+      const from = path.join(work, 'incoming.db')
+      await fs.writeFile(from, SEF_DB)
+      await expect(placeSefDb(from, sefDir, now)).rejects.toThrow(/already exists/)
+      expect((await fs.readFile(path.join(sefDir, 'sef.db'))).equals(LIVE_SEF_DB)).toBe(true)
+      expect((await fs.readdir(sefDir)).sort()).toEqual(['sef.db'])
+      await fs.rm(from)
+    })
+  })
 
   it('ReadSchemaVersion_IsEmpty_WhenNoMigrationsTable', async () => {
     sql(db, 'DROP TABLE "__EFMigrationsHistory"')

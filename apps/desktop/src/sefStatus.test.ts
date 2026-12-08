@@ -28,7 +28,18 @@ describe('statusAlerts', () => {
 
 describe('sefDownMessage', () => {
   it('has English and Albanian text for every reason', () => {
-    for (const reason of ['lock', 'newer-schema', 'config', 'unhealthy', 'crashed', 'keys-unreadable', 'encryption'] as const) {
+    for (const reason of [
+      'lock',
+      'newer-schema',
+      'config',
+      'unhealthy',
+      'crashed',
+      'keys-unreadable',
+      'encryption',
+      'restored-frozen',
+      'snapshot-failed',
+      'restore-sef-failed',
+    ] as const) {
       expect(sefDownMessage(reason, 'en').length).toBeGreaterThan(5)
       expect(sefDownMessage(reason, 'sq')).not.toBe(sefDownMessage(reason, 'en'))
     }

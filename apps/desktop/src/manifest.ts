@@ -7,9 +7,11 @@ export interface BackupManifest {
   appVersion: string
   schemaVersion: string
   createdAt: string
+  sefIncluded?: boolean
 }
 
 export const DUMP_ENTRY = 'db.dump'
+export const SEF_ENTRY = 'sef.db'
 export const MANIFEST_ENTRY = 'manifest.json'
 export const BACKUP_EXTENSION = '.pako-backup'
 
@@ -98,7 +100,9 @@ export function readManifest(file: string): Promise<BackupManifest> {
     for await (const chunk of await entryStream(zip, entry)) chunks.push(chunk as Buffer)
     const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     if (!isManifest(parsed)) throw new Error('Backup manifest is invalid')
-    return { appVersion: parsed.appVersion, schemaVersion: parsed.schemaVersion, createdAt: parsed.createdAt }
+    const manifest: BackupManifest = { appVersion: parsed.appVersion, schemaVersion: parsed.schemaVersion, createdAt: parsed.createdAt }
+    if (typeof parsed.sefIncluded === 'boolean') manifest.sefIncluded = parsed.sefIncluded
+    return manifest
   })
 }
 
@@ -107,5 +111,14 @@ export function extractDump(file: string, dest: string): Promise<void> {
     const entry = entries.get(DUMP_ENTRY)
     if (!entry) throw new Error('Not a PAKO backup')
     await pipeline(await entryStream(zip, entry), createWriteStream(dest, { flags: 'wx' }))
+  })
+}
+
+export function extractSef(file: string, dest: string): Promise<boolean> {
+  return withEntries(file, async (zip, entries) => {
+    const entry = entries.get(SEF_ENTRY)
+    if (!entry) return false
+    await pipeline(await entryStream(zip, entry), createWriteStream(dest, { flags: 'wx' }))
+    return true
   })
 }

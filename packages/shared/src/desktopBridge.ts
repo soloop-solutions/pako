@@ -9,7 +9,12 @@ export interface BackupInfo {
 export type BackupResult = { ok: true; info: BackupInfo } | { ok: false; error: string }
 
 export type RestoreResult =
-  | { ok: true; verify: { ok: boolean; failures: { companyId: string; reason: string }[] } }
+  | {
+      ok: true
+      verify: { ok: boolean; failures: { companyId: string; reason: string }[] }
+      sef?: 'kept' | 'restored-frozen' | 'none' | 'failed'
+      sefError?: string
+    }
   | { ok: false; error: string }
 
 export interface DesktopBridge {

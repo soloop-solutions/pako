@@ -61,6 +61,8 @@ export class Supervisor {
   private sefHealthySince: number | null = null
   private sefRecovering = false
   private sefDead = false
+  private sefPaused = false
+  private sefEpoch = 0
   private readonly sleep: (ms: number) => Promise<void>
   private readonly now: () => number
 
@@ -94,6 +96,7 @@ export class Supervisor {
     this.sefHealthySince = null
     this.sefRecovering = false
     this.sefDead = false
+    this.sefPaused = false
     await StartError.tag('pg', () => this.deps.pg.start())
     await this.startSef()
     await StartError.tag('api-start', () => this.deps.api.start())
@@ -132,7 +135,7 @@ export class Supervisor {
   }
 
   private async handleSefExit(code: number | null): Promise<void> {
-    if (this.stopping || this.sefDead || this.sefRecovering) return
+    if (this.stopping || this.sefPaused || this.sefDead || this.sefRecovering) return
     if (!this.started && this.sefHealthySince === null) return
     const fatal = code !== null ? SEF_FATAL_EXIT_REASONS[code] : undefined
     if (fatal) {
@@ -142,6 +145,7 @@ export class Supervisor {
     if (this.sefHealthySince !== null && this.now() - this.sefHealthySince >= SEF_HEALTHY_RESET_MS) this.sefFailures = 0
     this.sefHealthySince = null
     this.sefRecovering = true
+    const epoch = this.sefEpoch
     try {
       for (;;) {
         if (this.sefFailures >= SEF_RESTART_DELAYS_MS.length) {
@@ -149,7 +153,7 @@ export class Supervisor {
           return
         }
         await this.sleep(SEF_RESTART_DELAYS_MS[this.sefFailures]!)
-        if (this.stopping) return
+        if (this.stopping || this.sefPaused || this.sefEpoch !== epoch) return
         this.sefFailures++
         try {
           await this.deps.sef!.start()
@@ -164,6 +168,27 @@ export class Supervisor {
           }
         }
       }
+    } finally {
+      if (this.sefEpoch === epoch) this.sefRecovering = false
+    }
+  }
+
+  async pauseSef(): Promise<void> {
+    if (!this.deps.sef) return
+    this.sefPaused = true
+    this.sefEpoch++
+    await this.deps.sef.stop()
+  }
+
+  async resumeSef(): Promise<void> {
+    if (!this.deps.sef) return
+    this.sefPaused = false
+    this.sefDead = false
+    this.sefFailures = 0
+    this.sefHealthySince = null
+    this.sefRecovering = true
+    try {
+      await this.startSef()
     } finally {
       this.sefRecovering = false
     }
