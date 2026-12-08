@@ -79,6 +79,45 @@ public class SefSchemaTests
         Assert.NotNull(stored.NextRetryAt);
     }
 
+    [Theory]
+    [InlineData("ReferenceCouponId", "42")]
+    [InlineData("SendBy", "now()")]
+    public async Task Migration_WriteOnceTrigger_RefusesNullToValueUpdate(string column, string value)
+    {
+        await using var database = await SefDatabase.CreateAsync();
+        await using var db = database.CreateContext();
+        var tenantId = Guid.NewGuid();
+        var register = await AddRegister(db, tenantId);
+        var coupon = Coupon(tenantId, register.Id, "key-1", 1);
+        coupon.SendBy = null;
+        db.Coupons.Add(coupon);
+        await db.SaveChangesAsync();
+
+        var sql = "UPDATE sef.coupons SET \"" + column + "\" = " + value + " WHERE \"Id\" = {0}";
+        var tamper = () => db.Database.ExecuteSqlRawAsync(sql, coupon.Id);
+        var refused = await Assert.ThrowsAsync<PostgresException>(tamper);
+
+        Assert.Equal(PostgresErrorCodes.IntegrityConstraintViolation, refused.SqlState);
+        Assert.Contains("write-once", refused.MessageText);
+    }
+
+    [Fact]
+    public async Task Migration_TruncateCoupons_IsRefused()
+    {
+        await using var database = await SefDatabase.CreateAsync();
+        await using var db = database.CreateContext();
+        var tenantId = Guid.NewGuid();
+        var register = await AddRegister(db, tenantId);
+        db.Coupons.Add(Coupon(tenantId, register.Id, "key-1", 1));
+        await db.SaveChangesAsync();
+
+        var refused = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlRawAsync("TRUNCATE sef.coupons"));
+
+        Assert.Equal(PostgresErrorCodes.IntegrityConstraintViolation, refused.SqlState);
+        Assert.Contains("TRUNCATE is not allowed", refused.MessageText);
+        Assert.Equal(1, await db.Coupons.CountAsync());
+    }
+
     [Fact]
     public async Task Schema_UniqueIdempotencyKeyPerTenant()
     {
