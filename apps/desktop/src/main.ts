@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, powerSaveBlocker, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, powerSaveBlocker, safeStorage, session, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -34,14 +34,19 @@ import {
   isExternalHttps,
 } from './navPolicy'
 import { resolvePaths, type DesktopPaths } from './paths'
+import { readAtkConfig } from './atkConfig'
 import { chooseApiPort, getFreePort, isPortFree } from './ports'
+import { SefLocalProcess } from './sefLocal'
+import { loadOrCreateSefSecrets } from './sefSecrets'
+import { prepareSefLocal } from './sefStartup'
+import { pollSefStatus, sefDownMessage, startSefStatusPolling, type SefLanguage, type SefMessageReason } from './sefStatus'
 import { PostgresProcess } from './postgres'
 import { CATCH_UP_DELAY_MS, startScheduler, type Scheduler } from './scheduler'
 import { BackupQueue } from './backupQueue'
 import { BusyGate, SHUTDOWN_TIMEOUT_MS, ShutdownController, stopAfterCloseBackup } from './shutdown'
 import { setupSingleInstance } from './singleInstance'
 import { createLoggedSpawn } from './spawn'
-import { Supervisor } from './supervisor'
+import { Supervisor, type SefDownEvent } from './supervisor'
 import { ensureFirewallRule, lanAddresses, portTakenMessage, TillNetworkController, type ExecFn } from './tillNetwork'
 import {
   discoverServers,
@@ -65,6 +70,7 @@ let splashWindow: BrowserWindow | undefined
 let supervisor: Supervisor | undefined
 let scheduler: Scheduler | undefined
 let logDir = ''
+let stopSefPolling: (() => void) | undefined
 
 interface BackupContext {
   paths: DesktopPaths
@@ -124,9 +130,28 @@ function devOverride(name: string): string | undefined {
   return app.isPackaged ? undefined : process.env[name]
 }
 
-function resolveBinaries(): { apiExe: string; pgBin: string } {
+function sefLanguage(): SefLanguage {
+  return app.getLocale().toLowerCase().startsWith('sq') ? 'sq' : 'en'
+}
+
+function notifyUser(body: string): void {
+  try {
+    if (Notification.isSupported()) new Notification({ title: 'PAKO', body }).show()
+  } catch (err) {
+    console.error(`[sef] notification failed: ${errorText(err)}`)
+  }
+}
+
+function notifySefReason(reason: SefMessageReason): void {
+  notifyUser(sefDownMessage(reason, sefLanguage()))
+}
+
+function resolveBinaries(): { apiExe: string; pgBin: string; sefExe: string; sefAtkFile: string } {
   const exe = process.platform === 'win32' ? 'Pako.Api.exe' : 'Pako.Api'
+  const sefExe = process.platform === 'win32' ? 'Sef.Local.exe' : 'Sef.Local'
   return {
+    sefExe: devOverride('PAKO_DESKTOP_SEF_EXE') ?? nodePath.join(process.resourcesPath, 'sef', sefExe),
+    sefAtkFile: devOverride('PAKO_DESKTOP_ATK_CONFIG') ?? nodePath.join(process.resourcesPath, 'sef', 'atk.json'),
     apiExe: devOverride('PAKO_DESKTOP_API_EXE') ?? nodePath.join(process.resourcesPath, 'api', exe),
     pgBin: devOverride('PAKO_DESKTOP_PG_BIN') ?? nodePath.join(process.resourcesPath, 'pg', 'bin'),
   }
@@ -239,6 +264,8 @@ const shutdown = new ShutdownController({
         await scheduler.onClose()
       },
       stopAll: async () => {
+        stopSefPolling?.()
+        stopSefPolling = undefined
         if (supervisor) await supervisor.stopAll()
       },
       log: (message) => console.error(`[backup] ${message}`),
@@ -771,7 +798,7 @@ async function start(): Promise<void> {
   const launchSecret = randomBytes(32).toString('hex')
   const appVersion = app.getVersion()
 
-  const { apiExe, pgBin } = resolveBinaries()
+  const { apiExe, pgBin, sefExe, sefAtkFile } = resolveBinaries()
   const spawn = createLoggedSpawn(paths.logDir)
   const apiPort = await chooseApiPort({
     saved: config.apiPort,
@@ -791,6 +818,21 @@ async function start(): Promise<void> {
     else tillError = portTakenMessage(config.tillPort)
   }
 
+  const sefPlan = await prepareSefLocal(paths, {
+    atkFile: sefAtkFile,
+    readAtk: (file) => readAtkConfig(file),
+    loadSecrets: () => loadOrCreateSefSecrets(paths, { safeStorage }),
+    pathExists,
+    getFreePort,
+    reservedPorts: [apiPort, pgPort, config.tillPort],
+    onKeysUnreadable: () => {
+      const text = sefDownMessage('keys-unreadable', sefLanguage())
+      void dialog.showMessageBox({ type: 'warning', title: 'PAKO', message: text, buttons: ['OK'] })
+    },
+    onConfigError: () => notifySefReason('config'),
+    log: (message) => console.error(`[sef] ${message}`),
+  })
+
   const pg = new PostgresProcess({
     binDir: pgBin,
     dataDir: paths.pgData,
@@ -807,6 +849,7 @@ async function start(): Promise<void> {
       launchSecret,
       dataDir: paths.dataDir,
       tillPort: till,
+      sef: sefPlan ? { url: sefPlan.url, token: sefPlan.token } : undefined,
     })
   const api = new ApiProcess({
     exePath: apiExe,
@@ -851,7 +894,16 @@ async function start(): Promise<void> {
       }),
   })
 
-  supervisor = new Supervisor({ pg, api })
+  const sef = sefPlan ? new SefLocalProcess({ exePath: sefExe, port: sefPlan.port, env: sefPlan.env, spawn }) : undefined
+  supervisor = new Supervisor({ pg, api, sef })
+  let sefDown = false
+  supervisor.on('sef-down', (e: SefDownEvent) => {
+    console.error(`[sef] down (${e.reason}): ${e.message}`)
+    sefDown = true
+    stopSefPolling?.()
+    stopSefPolling = undefined
+    notifySefReason(e.reason)
+  })
   supervisor.on('child-exited', (e) => {
     void shutdown.fail(`The ${e.name === 'pg' ? 'database' : 'API'} process stopped unexpectedly.`)
   })
@@ -872,6 +924,14 @@ async function start(): Promise<void> {
     throw err
   }
   await markVersion(paths.dataDir, appVersion)
+  if (sefPlan && sef && !sefDown) {
+    stopSefPolling = startSefStatusPolling({
+      poll: () => pollSefStatus({ url: sefPlan.url, token: sefPlan.token }),
+      notify: notifyUser,
+      log: (message) => console.error(`[sef] ${message}`),
+      language: sefLanguage,
+    })
+  }
   const tills = new TillNetworkController({
     initial: { enabled: config.tillNetwork, port: config.tillPort },
     startedPort: tillPort,

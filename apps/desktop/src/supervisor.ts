@@ -16,7 +16,17 @@ export interface ChildExitedEvent {
   code: number | null
 }
 
+export type SefDownReason = 'lock' | 'newer-schema' | 'config' | 'unhealthy' | 'crashed'
+
+export interface SefDownEvent {
+  reason: SefDownReason
+  message: string
+}
+
 const HEALTH_TIMEOUT_MS = 60000
+const SEF_RESTART_DELAYS_MS = [2000, 4000, 8000, 16000, 32000]
+const SEF_HEALTHY_RESET_MS = 10 * 60 * 1000
+const SEF_FATAL_EXIT_REASONS: Record<number, SefDownReason> = { 75: 'lock', 78: 'newer-schema', 64: 'config' }
 
 export const NEWER_SCHEMA_EXIT_CODE = 78
 
@@ -46,20 +56,46 @@ export class Supervisor {
   private apiPaused = false
   private restarts = { pg: 0, api: 0 }
   private listeners: ((e: ChildExitedEvent) => void)[] = []
+  private sefListeners: ((e: SefDownEvent) => void)[] = []
+  private sefFailures = 0
+  private sefHealthySince: number | null = null
+  private sefRecovering = false
+  private sefDead = false
+  private readonly sleep: (ms: number) => Promise<void>
+  private readonly now: () => number
 
-  constructor(private readonly deps: { pg: ManagedChild; api: HealthyChild }) {
+  constructor(
+    private readonly deps: {
+      pg: ManagedChild
+      api: HealthyChild
+      sef?: HealthyChild
+      sleep?: (ms: number) => Promise<void>
+      now?: () => number
+    },
+  ) {
+    this.sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
+    this.now = deps.now ?? Date.now
     deps.pg.onExit((code) => void this.handleExit('pg', code))
     deps.api.onExit((code) => void this.handleExit('api', code))
+    deps.sef?.onExit((code) => void this.handleSefExit(code))
   }
 
-  on(_event: 'child-exited', cb: (e: ChildExitedEvent) => void): void {
-    this.listeners.push(cb)
+  on(event: 'child-exited', cb: (e: ChildExitedEvent) => void): void
+  on(event: 'sef-down', cb: (e: SefDownEvent) => void): void
+  on(event: 'child-exited' | 'sef-down', cb: ((e: ChildExitedEvent) => void) | ((e: SefDownEvent) => void)): void {
+    if (event === 'sef-down') this.sefListeners.push(cb as (e: SefDownEvent) => void)
+    else this.listeners.push(cb as (e: ChildExitedEvent) => void)
   }
 
   async startAll(): Promise<{ apiUrl: string }> {
     this.stopping = false
     this.started = false
+    this.sefFailures = 0
+    this.sefHealthySince = null
+    this.sefRecovering = false
+    this.sefDead = false
     await StartError.tag('pg', () => this.deps.pg.start())
+    await this.startSef()
     await StartError.tag('api-start', () => this.deps.api.start())
     try {
       await this.deps.api.waitHealthy(HEALTH_TIMEOUT_MS)
@@ -69,6 +105,67 @@ export class Supervisor {
     }
     this.started = true
     return { apiUrl: this.deps.api.url }
+  }
+
+  private async startSef(): Promise<void> {
+    const sef = this.deps.sef
+    if (!sef) return
+    try {
+      await sef.start()
+      await sef.waitHealthy(HEALTH_TIMEOUT_MS)
+      this.sefHealthySince = this.now()
+    } catch (err) {
+      this.markSefDown(err)
+    }
+  }
+
+  private markSefDown(err: unknown, fallback: SefDownReason = 'unhealthy'): void {
+    const code = err instanceof ChildExitError ? err.code : null
+    const reason = (code !== null && SEF_FATAL_EXIT_REASONS[code]) || fallback
+    this.emitSefDown({ reason, message: err instanceof Error ? err.message : String(err) })
+  }
+
+  private emitSefDown(e: SefDownEvent): void {
+    if (this.sefDead) return
+    this.sefDead = true
+    for (const cb of this.sefListeners) cb(e)
+  }
+
+  private async handleSefExit(code: number | null): Promise<void> {
+    if (!this.started || this.stopping || this.sefDead || this.sefRecovering) return
+    const fatal = code !== null ? SEF_FATAL_EXIT_REASONS[code] : undefined
+    if (fatal) {
+      this.emitSefDown({ reason: fatal, message: `SEF exited with code ${code}` })
+      return
+    }
+    if (this.sefHealthySince !== null && this.now() - this.sefHealthySince >= SEF_HEALTHY_RESET_MS) this.sefFailures = 0
+    this.sefHealthySince = null
+    this.sefRecovering = true
+    try {
+      for (;;) {
+        if (this.sefFailures >= SEF_RESTART_DELAYS_MS.length) {
+          this.emitSefDown({ reason: 'crashed', message: `SEF stopped unexpectedly (last exit code ${code})` })
+          return
+        }
+        await this.sleep(SEF_RESTART_DELAYS_MS[this.sefFailures]!)
+        if (this.stopping) return
+        this.sefFailures++
+        try {
+          await this.deps.sef!.start()
+          await this.deps.sef!.waitHealthy(HEALTH_TIMEOUT_MS)
+          this.sefHealthySince = this.now()
+          return
+        } catch (err) {
+          const exit = err instanceof ChildExitError && err.code !== null ? SEF_FATAL_EXIT_REASONS[err.code] : undefined
+          if (exit) {
+            this.markSefDown(err)
+            return
+          }
+        }
+      }
+    } finally {
+      this.sefRecovering = false
+    }
   }
 
   async stopApi(): Promise<void> {
@@ -92,6 +189,14 @@ export class Supervisor {
     } catch (err) {
       failed = true
       first = err
+    }
+    try {
+      await this.deps.sef?.stop()
+    } catch (err) {
+      if (!failed) {
+        failed = true
+        first = err
+      }
     }
     try {
       await this.deps.pg.stop()

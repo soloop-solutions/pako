@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiProcess } from './api'
-import { NEWER_SCHEMA_EXIT_CODE, StartError, Supervisor, type ManagedChild } from './supervisor'
+import { ChildExitError } from './types'
+import { NEWER_SCHEMA_EXIT_CODE, StartError, Supervisor, type HealthyChild, type ManagedChild, type SefDownEvent } from './supervisor'
 import type { ChildLike } from './types'
 import { decideAfterStartFailure } from './upgrade'
 
@@ -239,5 +240,189 @@ describe('supervisor', () => {
     await tick()
     expect(pg.starts).toBe(1)
     expect(events).toEqual([])
+  })
+})
+
+type FakeSef = HealthyChild & { crash(code: number): void; starts: number }
+
+function sefChild(log: string[]): FakeSef {
+  const base = fakeChild('sef', log)
+  return Object.assign(base, {
+    url: 'http://127.0.0.1:6100',
+    async waitHealthy(_timeoutMs: number) {
+      log.push('healthy:sef')
+    },
+  })
+}
+
+function sefHarness(opts?: { sef?: FakeSef }) {
+  const log: string[] = []
+  const sef = opts?.sef ?? sefChild(log)
+  const sleeps: number[] = []
+  let clock = 0
+  const s = new Supervisor({
+    pg: fakeChild('pg', log),
+    api: apiChild(log),
+    sef,
+    sleep: async (ms) => {
+      sleeps.push(ms)
+      clock += ms
+    },
+    now: () => clock,
+  })
+  const down: SefDownEvent[] = []
+  const exited: unknown[] = []
+  s.on('sef-down', (e) => down.push(e))
+  s.on('child-exited', (e) => exited.push(e))
+  return { log, sef, s, sleeps, down, exited, advance: (ms: number) => (clock += ms) }
+}
+
+describe('supervisor with sef', () => {
+  it('startAll: sef started between pg and api', async () => {
+    const { log, s } = sefHarness()
+    await s.startAll()
+    expect(log).toEqual(['start:pg', 'start:sef', 'healthy:sef', 'start:api', 'healthy:api'])
+  })
+
+  it('startAll: sef health failure emits sef-down, api still started', async () => {
+    const log: string[] = []
+    const sef = sefChild(log)
+    sef.waitHealthy = async () => {
+      throw new Error('SEF did not become healthy in time')
+    }
+    const h = sefHarness({ sef })
+    const r = await h.s.startAll()
+    expect(r.apiUrl).toBe('http://127.0.0.1:6000')
+    expect(h.log).toContain('start:api')
+    expect(h.down).toEqual([{ reason: 'unhealthy', message: 'SEF did not become healthy in time' }])
+    expect(h.exited).toEqual([])
+  })
+
+  it('startAll: sef start throwing emits sef-down, api still started', async () => {
+    const log: string[] = []
+    const sef = sefChild(log)
+    sef.start = async () => {
+      throw new Error('spawn ENOENT')
+    }
+    const h = sefHarness({ sef })
+    await h.s.startAll()
+    expect(h.log).toContain('start:api')
+    expect(h.down).toEqual([{ reason: 'unhealthy', message: 'spawn ENOENT' }])
+  })
+
+  it.each([
+    [75, 'lock'],
+    [78, 'newer-schema'],
+    [64, 'config'],
+  ])('startAll: sef exit code %i emits sef-down %s immediately', async (code, reason) => {
+    const log: string[] = []
+    const sef = sefChild(log)
+    sef.waitHealthy = async () => {
+      throw new ChildExitError(`SEF exited with code ${code} before it became healthy`, code)
+    }
+    const h = sefHarness({ sef })
+    await h.s.startAll()
+    expect(h.down.map((d) => d.reason)).toEqual([reason])
+    expect(sef.starts).toBe(1)
+  })
+
+  it.each([
+    [75, 'lock'],
+    [78, 'newer-schema'],
+    [64, 'config'],
+  ])('sef exit %i while running: sef-down %s, no restart', async (code, reason) => {
+    const h = sefHarness()
+    await h.s.startAll()
+    h.sef.crash(code)
+    await tick()
+    expect(h.down.map((d) => d.reason)).toEqual([reason])
+    expect(h.sef.starts).toBe(1)
+    expect(h.sleeps).toEqual([])
+  })
+
+  it('sef exit: restarts with 2/4/8/16/32 s, then sef-down', async () => {
+    const h = sefHarness()
+    await h.s.startAll()
+    for (let i = 0; i < 5; i++) {
+      h.sef.crash(1)
+      await tick()
+      expect(h.sef.starts).toBe(i + 2)
+      expect(h.down).toEqual([])
+    }
+    expect(h.sleeps).toEqual([2000, 4000, 8000, 16000, 32000])
+    h.sef.crash(1)
+    await tick()
+    expect(h.sef.starts).toBe(6)
+    expect(h.down).toHaveLength(1)
+    expect(h.down[0]?.reason).toBe('crashed')
+    expect(h.exited).toEqual([])
+  })
+
+  it('sef exit: counter resets after 10 min healthy', async () => {
+    const h = sefHarness()
+    await h.s.startAll()
+    h.sef.crash(1)
+    await tick()
+    h.sef.crash(1)
+    await tick()
+    expect(h.sleeps).toEqual([2000, 4000])
+    h.advance(10 * 60 * 1000)
+    h.sef.crash(1)
+    await tick()
+    expect(h.sleeps).toEqual([2000, 4000, 2000])
+    expect(h.down).toEqual([])
+  })
+
+  it('sef exit: restart that fails health counts as a failure and continues', async () => {
+    const h = sefHarness()
+    await h.s.startAll()
+    let calls = 0
+    h.sef.waitHealthy = async () => {
+      calls++
+      throw new Error('SEF did not become healthy in time')
+    }
+    h.sef.crash(1)
+    await tick()
+    await tick()
+    expect(calls).toBe(5)
+    expect(h.sleeps).toEqual([2000, 4000, 8000, 16000, 32000])
+    expect(h.down.map((d) => d.reason)).toEqual(['crashed'])
+  })
+
+  it('stopAll: api, sef, pg', async () => {
+    const h = sefHarness()
+    await h.s.startAll()
+    h.log.length = 0
+    await h.s.stopAll()
+    expect(h.log).toEqual(['stop:api', 'stop:sef', 'stop:pg'])
+  })
+
+  it('stopAll: stops pg even when sef stop throws', async () => {
+    const h = sefHarness()
+    h.sef.stop = async () => {
+      throw new Error('sef stop failed')
+    }
+    await h.s.startAll()
+    h.log.length = 0
+    await expect(h.s.stopAll()).rejects.toThrow('sef stop failed')
+    expect(h.log).toEqual(['stop:api', 'stop:pg'])
+  })
+
+  it('stopAll: sef exit during stop does not restart or report', async () => {
+    const h = sefHarness()
+    await h.s.startAll()
+    await h.s.stopAll()
+    h.sef.crash(0)
+    await tick()
+    expect(h.sef.starts).toBe(1)
+    expect(h.down).toEqual([])
+  })
+
+  it('no sef dep: behaviour unchanged', async () => {
+    const log: string[] = []
+    const s = new Supervisor({ pg: fakeChild('pg', log), api: apiChild(log) })
+    await s.startAll()
+    await s.stopAll()
+    expect(log).toEqual(['start:pg', 'start:api', 'healthy:api', 'stop:api', 'stop:pg'])
   })
 })
