@@ -507,8 +507,11 @@ public class PosController : ControllerBase
         {
             return StatusCode(503, _localizer["PosFiscalKeyUnavailable"].Value);
         }
-        var start = new DateTimeOffset((from ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30))).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-        var end = new DateTimeOffset((to ?? DateOnly.FromDateTime(DateTime.UtcNow)).AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var first = from ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30));
+        var last = to ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        if (last < first || last.DayNumber - first.DayNumber > 400) return BadRequest(_localizer["PosReportPeriodInvalid"].Value);
+        var start = new DateTimeOffset(first.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var end = new DateTimeOffset(last.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         var coupons = new List<Sef.Contracts.CouponListItem>();
         try
         {

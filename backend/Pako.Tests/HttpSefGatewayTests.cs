@@ -28,7 +28,7 @@ namespace Pako.Tests;
 
 public partial class PosTests
 {
-    private static readonly DateTimeOffset SefNow = new(TillNow.AddSeconds(3), TimeSpan.Zero);
+    private static DateTimeOffset SefNow => new(TillNow.AddSeconds(3), TimeSpan.Zero);
     private static readonly Guid LinkedSefRegister = Guid.Parse("5ef00000-0000-0000-0000-000000000001");
 
     private sealed class FakeSef : HttpMessageHandler
@@ -101,7 +101,7 @@ public partial class PosTests
             {
                 var query = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
                 var (from, to) = (DateTimeOffset.Parse(query["from"]!, CultureInfo.InvariantCulture), DateTimeOffset.Parse(query["to"]!, CultureInfo.InvariantCulture));
-                var (page, size) = (int.Parse(query["page"]!, CultureInfo.InvariantCulture), int.Parse(query["pageSize"]!, CultureInfo.InvariantCulture));
+                var (page, size) = (int.Parse(query["page"]!, CultureInfo.InvariantCulture), Math.Min(ListPageSize, int.Parse(query["pageSize"]!, CultureInfo.InvariantCulture)));
                 if (to - from > TimeSpan.FromDays(31)) return Reply(HttpStatusCode.BadRequest, new ProblemResponse(ProblemCodes.Validation, "too wide"));
                 ListWindows.Add((from, to));
                 var all = Stored.Values.Where(s => s.Coupon.IssuedAt >= from && s.Coupon.IssuedAt < to)
@@ -115,6 +115,8 @@ public partial class PosTests
         }
 
         public List<(DateTimeOffset From, DateTimeOffset To)> ListWindows { get; } = [];
+
+        public int ListPageSize { get; set; } = 500;
 
         private static HttpResponseMessage Reply<T>(HttpStatusCode status, T body) => new(status) { Content = JsonContent.Create(body, options: Json) };
     }

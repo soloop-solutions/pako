@@ -280,6 +280,11 @@ public partial class PosTests
     {
         public List<(string Category, string Message)> Entries { get; } = [];
 
+        public List<(string Category, string Message)> Snapshot()
+        {
+            lock (Entries) return Entries.ToList();
+        }
+
         public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
 
         public void Dispose()
@@ -327,12 +332,13 @@ public partial class PosTests
 
         Assert.Equal(2, sef.Authorizations.Count);
         Assert.All(sef.Authorizations, a => Assert.Equal("Bearer " + token, a));
-        Assert.Contains(capture.Entries, e => e.Category.StartsWith("System.Net.Http.HttpClient.sef", StringComparison.Ordinal) && e.Message.Contains("Authorization"));
-        Assert.Contains(capture.Entries, e => e.Category.Contains(nameof(SefCredentialController)));
-        Assert.Contains(capture.Entries, e => e.Category.Contains(nameof(HttpSefGateway)));
+        var entries = capture.Snapshot();
+        Assert.Contains(entries, e => e.Category.StartsWith("System.Net.Http.HttpClient.sef", StringComparison.Ordinal) && e.Message.Contains("Authorization"));
+        Assert.Contains(entries, e => e.Category.Contains(nameof(SefCredentialController)));
+        Assert.Contains(entries, e => e.Category.Contains(nameof(HttpSefGateway)));
         var secret = token[(token.LastIndexOf('_') + 1)..];
-        Assert.All(capture.Entries, e => Assert.DoesNotContain(secret, e.Message));
-        Assert.All(capture.Entries, e => Assert.DoesNotContain(token[4..36], e.Message));
+        Assert.All(entries, e => Assert.DoesNotContain(secret, e.Message));
+        Assert.All(entries, e => Assert.DoesNotContain(token[4..36], e.Message));
     }
 
     private sealed class ByPath(HttpMessageHandler tenants, HttpMessageHandler coupons) : DelegatingHandler

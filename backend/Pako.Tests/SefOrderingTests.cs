@@ -27,19 +27,22 @@ public partial class PosTests
             new PriceListService(c.Db, new StockService(c.Db, new NullStringLocalizer<ErrorMessages>()), new NumberSeriesService(c.Db), new NullStringLocalizer<ErrorMessages>()),
             new NullStringLocalizer<ErrorMessages>(), CompanyAccessContext.Unrestricted(), Operators(c), logger), c.UserId);
 
-    private static async Task AssertRefusedBeforeSef(Co c, FakeSef fake, PosOrderRequest request)
+    private static async Task AssertRefusedBeforeSef(Co c, FakeSef fake, PosOrderRequest request, string expected)
     {
         var result = await PosWith(c, Remote(c, fake), new ThrowingKeys()).SubmitOrder(c.Id, request);
 
-        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(expected, Assert.IsType<BadRequestObjectResult>(result.Result).Value);
         Assert.Empty(fake.Issued);
         Assert.DoesNotContain(fake.Paths, p => p.StartsWith("POST", StringComparison.Ordinal));
         Assert.Empty(await c.Db.PosOrders.AsNoTracking().Where(o => o.ClientUuid == request.ClientUuid).ToListAsync());
         Assert.Empty(await c.Db.FiscalDocuments.AsNoTracking().ToListAsync());
     }
 
-    private static PosOrderRequest RemoteSale(Guid sessionId, List<PosOrderLineRequest> lines, List<PosPaymentRequest> payments, string? loyaltyCard = null) =>
-        new(Guid.NewGuid(), sessionId, PosOrderKind.Sale, TillNow, lines, payments, LoyaltyCardNumber: loyaltyCard);
+    private static PosOrderRequest RemoteSale(Guid sessionId, List<PosOrderLineRequest> lines, List<PosPaymentRequest> payments, string? loyaltyCard = null,
+        decimal redeemPoints = 0m) =>
+        new(Guid.NewGuid(), sessionId, PosOrderKind.Sale, TillNow, lines, payments, LoyaltyCardNumber: loyaltyCard, RedeemPoints: redeemPoints);
+
+    private static string Text(string key, params object[] args) => string.Format(Text(key), args);
 
     [Fact]
     public async Task Remote_GiftCardRefusal_NoSefCall()
@@ -50,7 +53,10 @@ public partial class PosTests
         c.Db.GiftCards.Add(new GiftCard { Id = Guid.NewGuid(), CompanyId = c.Id, Number = "GC-1", Kind = GiftCardKind.GiftCard, Balance = 10m });
         await c.Db.SaveChangesAsync();
 
-        await AssertRefusedBeforeSef(c, new FakeSef(), RemoteSale(session.Id, [new(c.Laptop, "Laptop", 1m, 236m, null)], [new(tender.Id, 236m, Reference: "GC-1")]));
+        var balance = (await c.Db.GiftCards.AsNoTracking().SingleAsync()).Balance;
+
+        await AssertRefusedBeforeSef(c, new FakeSef(), RemoteSale(session.Id, [new(c.Laptop, "Laptop", 1m, 236m, null)], [new(tender.Id, 236m, Reference: "GC-1")]),
+            Text("PosGiftCardBalance", "GC-1", balance));
     }
 
     [Fact]
@@ -63,15 +69,20 @@ public partial class PosTests
         await c.Db.SaveChangesAsync();
 
         await AssertRefusedBeforeSef(c, new FakeSef(),
-            RemoteSale(session.Id, [new(c.Laptop, "Laptop", 1m, 236m, null, SerialNumber: "IMEI-1")], [new(c.Cash, 236m)]));
+            RemoteSale(session.Id, [new(c.Laptop, "Laptop", 1m, 236m, null, SerialNumber: "IMEI-1")], [new(c.Cash, 236m)]), Text("PosSerialSold", "IMEI-1"));
     }
 
     [Fact]
     public async Task Remote_LoyaltyRefusal_NoSefCall()
     {
         var (c, _, session) = await RemoteRegisterAsync();
+        Assert.IsAssignableFrom<ObjectResult>((await Programs(c).CreateProgram(c.Id, new SaveProgramRequest("Pikë", ProgramKind.Loyalty,
+            ProgramRewardKind.BasketDiscount, PointsPerEuro: 1m, PointValue: 0.01m))).Result);
+        Assert.IsAssignableFrom<ObjectResult>((await Programs(c).CreateLoyaltyCard(c.Id, new SaveLoyaltyCardRequest("L-1", "Arben"))).Result);
+        var points = (await c.Db.LoyaltyCards.AsNoTracking().SingleAsync()).Points;
 
-        await AssertRefusedBeforeSef(c, new FakeSef(), RemoteSale(session.Id, [new(c.Laptop, "Laptop", 1m, 236m, null)], [new(c.Cash, 236m)], "L-NONE"));
+        await AssertRefusedBeforeSef(c, new FakeSef(), RemoteSale(session.Id, [new(c.Laptop, "Laptop", 1m, 236m, null)], [new(c.Cash, 235m)], "L-1", 100m),
+            Text("PosLoyaltyPointsShort", points));
     }
 
     [Fact]
@@ -84,7 +95,8 @@ public partial class PosTests
         Ok(await HotelApi(c).CreateTicketedEvent(c.Id, new SaveTicketedEventRequest(register.StoreId, "Koncert", DateTime.UtcNow.AddDays(10), 1,
             [new SaveEventTicketTypeRequest(ticketItem.Id)])));
 
-        await AssertRefusedBeforeSef(c, new FakeSef(), RemoteSale(session.Id, [new(ticketItem.Id, "Biletë", 2m, 15m, null)], [new(c.Cash, 30m)]));
+        await AssertRefusedBeforeSef(c, new FakeSef(), RemoteSale(session.Id, [new(ticketItem.Id, "Biletë", 2m, 15m, null)], [new(c.Cash, 30m)]),
+            Text("PosTicketsSoldOut", "Koncert"));
     }
 
     [Fact]
@@ -97,7 +109,7 @@ public partial class PosTests
         await c.Db.SaveChangesAsync();
 
         await AssertRefusedBeforeSef(c, new FakeSef(),
-            RemoteSale(session.Id, [new(gym.Id, "Palestër", 1m, 25m, null, MembershipNumber: "MB-99999")], [new(c.Cash, 25m)]));
+            RemoteSale(session.Id, [new(gym.Id, "Palestër", 1m, 25m, null, MembershipNumber: "MB-99999")], [new(c.Cash, 25m)]), Text("PosMembershipNotFound", "MB-99999"));
     }
 
     [Fact]
@@ -116,7 +128,8 @@ public partial class PosTests
 
         var late = new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale, new DateTime(2026, 10, 31, 10, 0, 0, DateTimeKind.Utc),
             [new(service.Id, "Servis", 1m, 20m, null)], [new(c.Cash, 20m)], CreatedOffline: true);
-        await AssertRefusedBeforeSef(c, new FakeSef(), late);
+        await AssertRefusedBeforeSef(c, new FakeSef(), late,
+            new Pako.Domain.Ledger.AccountingLockDateViolationException(Guid.Empty, new DateOnly(2026, 10, 31), new DateOnly(2026, 10, 31)).Message);
     }
 
     [Fact]
@@ -162,9 +175,7 @@ public partial class PosTests
         var fake = new FakeSef();
         var sold = await PosWith(c, Remote(c, fake), new ThrowingKeys()).SubmitOrder(c.Id, OneLaptop(c, session.Id, Guid.NewGuid()));
         Assert.Equal(201, Assert.IsAssignableFrom<ObjectResult>(sold.Result).StatusCode);
-        var at = new DateTimeOffset(TillNow, TimeSpan.Zero);
-        var (soldRequest, soldCoupon) = fake.Stored[fake.Issued[0].IdempotencyKey];
-        fake.Stored[fake.Issued[0].IdempotencyKey] = (soldRequest, soldCoupon with { IssuedAt = at });
+        var at = SefNow;
         var lostKey = PosService.SefIdempotencyKey(register.Id, Guid.NewGuid(), "Sale");
         var lost = fake.Store(fake.Issued[0] with { IdempotencyKey = lostKey }, at.AddMinutes(1));
         fake.Store(fake.Issued[0] with { IdempotencyKey = "outside-the-window" }, at.AddDays(-3));
@@ -204,7 +215,7 @@ public partial class PosTests
         var training = await c.Db.FiscalDocuments.AsNoTracking().SingleAsync();
         Assert.Equal(FiscalDocumentType.Training, training.Type);
 
-        var at = new DateTimeOffset(TillNow, TimeSpan.Zero);
+        var at = SefNow;
         var template = new IssueCouponRequest("x", LinkedSefRegister, CouponKind.Sale, at, "op",
             [new IssueLine("Laptop", 1m, 236m, 236m, "E", "TT", null)], [new IssuePayment(PaymentKind.Cash, 236m)], null, 0m);
         var sale = fake.Store(template with { IdempotencyKey = "sef-sale" }, at);
@@ -271,5 +282,82 @@ public partial class PosTests
         var docB = await a.Db.FiscalDocuments.AsNoTracking().SingleAsync(d => d.CompanyId == b.Id);
         Assert.Equal((AtkStatus.SefManaged, (DateTime?)null, (ulong?)null), (docB.AtkStatus, docB.NextRetryAt, docB.AtkTransactionNo));
         Assert.Equal(AtkStatus.Accepted, (await a.Db.FiscalDocuments.AsNoTracking().SingleAsync(d => d.CompanyId == a.Id)).AtkStatus);
+    }
+
+    private static PosOrderRequest TooLongReturn(Co c, Guid sessionId, PosOrderResponse sale) =>
+        new(Guid.NewGuid(), sessionId, PosOrderKind.Return, TillNow, [new(c.Laptop, "Laptop", 1m, 236m, null, OriginalLineId: sale.Lines[0].Id)],
+            [new(c.Cash, 236m)], OriginalOrderId: sale.Id, Reason: new string('r', 300));
+
+    private static PosOrderRequest TooLongSale(Co c, Guid sessionId) =>
+        new(Guid.NewGuid(), sessionId, PosOrderKind.Sale, TillNow, [new(c.Laptop, new string('d', 300), 1m, 236m, null)], [new(c.Cash, 236m)]);
+
+    [Fact]
+    public async Task Remote_FieldTooLong_NoSefCall()
+    {
+        var (c, _, session) = await RemoteRegisterAsync();
+        var fake = new FakeSef();
+        var created = Assert.IsAssignableFrom<ObjectResult>((await PosWith(c, Remote(c, fake), new ThrowingKeys()).SubmitOrder(c.Id, OneLaptop(c, session.Id))).Result);
+        var sale = (PosOrderResponse)created.Value!;
+        c.Db.ChangeTracker.Clear();
+
+        var reason = await Assert.ThrowsAsync<Pako.Infrastructure.FieldTooLongException>(() =>
+            PosWith(c, Remote(c, fake), new ThrowingKeys()).SubmitOrder(c.Id, TooLongReturn(c, session.Id, sale)));
+        c.Db.ChangeTracker.Clear();
+        var description = await Assert.ThrowsAsync<Pako.Infrastructure.FieldTooLongException>(() =>
+            PosWith(c, Remote(c, fake), new ThrowingKeys()).SubmitOrder(c.Id, TooLongSale(c, session.Id)));
+        c.Db.ChangeTracker.Clear();
+
+        Assert.Equal(("Reason", 256), (reason.Field, reason.MaxLength));
+        Assert.Equal(("Description", 256), (description.Field, description.MaxLength));
+        Assert.Single(fake.Issued);
+        Assert.Single(await c.Db.PosOrders.AsNoTracking().ToListAsync());
+        Assert.Single(await c.Db.FiscalDocuments.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task InProcess_FieldTooLong_SameErrorAsBefore()
+    {
+        var (c, _, session) = await SignedRegisterAsync();
+        var created = Assert.IsAssignableFrom<ObjectResult>((await PosWith(c, InProcess(c), Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id))).Result);
+        var sale = (PosOrderResponse)created.Value!;
+        c.Db.ChangeTracker.Clear();
+
+        var reason = await Assert.ThrowsAsync<Pako.Infrastructure.FieldTooLongException>(() =>
+            PosWith(c, InProcess(c), Keys).SubmitOrder(c.Id, TooLongReturn(c, session.Id, sale)));
+        c.Db.ChangeTracker.Clear();
+        var description = await Assert.ThrowsAsync<Pako.Infrastructure.FieldTooLongException>(() =>
+            PosWith(c, InProcess(c), Keys).SubmitOrder(c.Id, TooLongSale(c, session.Id)));
+        c.Db.ChangeTracker.Clear();
+
+        Assert.Equal(("Reason", 256), (reason.Field, reason.MaxLength));
+        Assert.Equal(("Description", 256), (description.Field, description.MaxLength));
+        Assert.Single(await c.Db.FiscalDocuments.AsNoTracking().ToListAsync());
+        var next = Assert.IsAssignableFrom<ObjectResult>((await PosWith(c, InProcess(c), Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id))).Result);
+        Assert.Equal(PosService.CouponIdFor(1, 1, 2), ((PosOrderResponse)next.Value!).Fiscal!.CouponId);
+    }
+
+    [Fact]
+    public async Task OrphanReport_RefusesBadPeriod_AndWalksEveryPage()
+    {
+        var (c, register, _) = await RemoteRegisterAsync();
+        var fake = new FakeSef { ListPageSize = 2 };
+        var template = new IssueCouponRequest("x", LinkedSefRegister, CouponKind.Sale, SefNow, "op",
+            [new IssueLine("Laptop", 1m, 236m, 236m, "E", "TT", null)], [new IssuePayment(PaymentKind.Cash, 236m)], null, 0m);
+        var keys = Enumerable.Range(0, 5).Select(i => PosService.SefIdempotencyKey(register.Id, Guid.NewGuid(), "Sale")).ToList();
+        foreach (var key in keys) fake.Store(template with { IdempotencyKey = key }, SefNow);
+        var day = new DateOnly(2026, 10, 31);
+
+        var orphans = Ok(await Pos(c).SefOrphans(c.Id, day, day, SefOver(c, fake)));
+
+        Assert.Equal(keys, orphans.Select(o => o.IdempotencyKey).ToList());
+        Assert.Equal(3, fake.ListWindows.Count);
+
+        foreach (var (from, to) in new[] { (day, day.AddDays(-1)), (day.AddDays(-401), day) })
+        {
+            var refused = Assert.IsType<BadRequestObjectResult>((await Pos(c).SefOrphans(c.Id, from, to, SefOver(c, fake))).Result);
+            Assert.Equal(Text("PosReportPeriodInvalid"), refused.Value);
+        }
+        Assert.Equal(3, fake.ListWindows.Count);
+        Assert.IsType<OkObjectResult>((await Pos(c).SefOrphans(c.Id, day.AddDays(-400), day, SefOver(c, fake))).Result);
     }
 }

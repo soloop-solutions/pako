@@ -22,7 +22,7 @@ namespace Pako.Tests;
 
 public partial class PosTests
 {
-    private static readonly DateTime SyncNow = TillNow.AddMinutes(10);
+    private static DateTime SyncNow => TillNow.AddMinutes(10);
 
     private sealed class SlowSef(HttpMessageHandler inner) : DelegatingHandler(inner)
     {

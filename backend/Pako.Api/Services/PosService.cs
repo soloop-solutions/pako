@@ -402,6 +402,7 @@ public class PosService
             await PostOrdersAsync(company, session, register, new[] { order.Id }, userId, adjustment: true);
         }
 
+        await _db.SaveChangesAsync();
         var fiscal = await FiscalizeAsync(company, register, store, order, original, request.Fiscal, methods, userId);
         _db.FiscalDocuments.Add(fiscal);
         return new SubmitResult(order, fiscal, false);
