@@ -7,7 +7,7 @@ using Sef.Client;
 using Sef.Contracts;
 using Sef.Core.Keys;
 using Sef.Fiscal.Xk.Issuing;
-using SefAtkOptions = Sef.Cloud.Services.SefAtkOptions;
+using SefAtkOptions = Sef.Core.Atk.SefAtkOptions;
 using SefProblemException = Sef.Client.SefProblemException;
 
 namespace Sef.Tests;

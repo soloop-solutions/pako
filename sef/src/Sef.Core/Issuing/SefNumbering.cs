@@ -1,11 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using Sef.Cloud.Data;
 using Sef.Core.Store;
 using Sef.Fiscal.Xk.Issuing;
 
-namespace Sef.Cloud.Services;
+namespace Sef.Core.Issuing;
 
-public sealed class SefNumbering(SefDbContext db) : IFiscalNumbering
+public sealed class SefNumbering(SefStoreContext db) : IFiscalNumbering
 {
     public async Task<(ulong CouponId, int DailyNumber)> ReserveNextAsync(Guid companyId, Guid registerId, int branch, int pos, DateTimeOffset time, CancellationToken ct)
     {
@@ -42,10 +41,10 @@ public sealed class SefNumbering(SefDbContext db) : IFiscalNumbering
         return ((ulong)couponId, daily);
     }
 
-    public static Task LockRangeAsync(SefDbContext db, Guid tenantId, int branch, int pos, CancellationToken ct) =>
+    public static Task LockRangeAsync(SefStoreContext db, Guid tenantId, int branch, int pos, CancellationToken ct) =>
         db.Dialect.LockNumberingAsync(db, tenantId, branch, pos, ct);
 
-    public static Task<long?> RangeMaxAsync(SefDbContext db, Guid tenantId, int branch, int pos, CancellationToken ct)
+    public static Task<long?> RangeMaxAsync(SefStoreContext db, Guid tenantId, int branch, int pos, CancellationToken ct)
     {
         var first = CouponIds.CouponIdFor(branch, pos, 1);
         var last = CouponIds.CouponIdFor(branch, pos, CouponIds.LastSequence);

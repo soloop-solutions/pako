@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Sef.Cloud.Auth;
-using Sef.Cloud.Services;
+using Sef.Core.Atk;
 using Sef.Contracts;
 using Sef.Core.Store;
 using Sef.Fiscal.Xk;

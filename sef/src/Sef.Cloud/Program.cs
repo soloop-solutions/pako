@@ -1,15 +1,12 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Sef.Cloud;
 using Sef.Cloud.Auth;
 using Sef.Cloud.Data;
-using Sef.Cloud.Services;
-using Sef.Contracts;
+using Sef.Core.Atk;
 using Sef.Core.Keys;
-using Sef.Fiscal.Xk;
-using Sef.Fiscal.Xk.Issuing;
+using Sef.Core.Store;
+using Sef.Hosting;
 
 if (CredentialCli.IsCommand(args))
 {
@@ -36,47 +33,14 @@ if (environment.IsProduction() && string.IsNullOrWhiteSpace(builder.Configuratio
 
 builder.Services.AddDbContext<SefDbContext>((sp, options) =>
     options.UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Sef")));
-builder.Services.AddControllers();
-builder.Services.Configure<ApiBehaviorOptions>(o => o.InvalidModelStateResponseFactory = context =>
-{
-    var first = context.ModelState.Where(e => e.Value?.Errors.Count > 0)
-        .Select(e => $"{e.Key}: {e.Value!.Errors[0].ErrorMessage}").FirstOrDefault();
-    return new BadRequestObjectResult(new ProblemResponse(ProblemCodes.Validation, first ?? "The request is invalid."));
-});
+builder.Services.AddScoped<SefStoreContext>(sp => sp.GetRequiredService<SefDbContext>());
+builder.Services.AddSefV1Controllers();
 builder.Services.AddOpenApi();
 
-builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<FailedAuthLimiter>();
 builder.Services.AddSingleton<IKeyStore>(keyStore);
-builder.Services.AddScoped<IFiscalNumbering, SefNumbering>();
-builder.Services.AddScoped(sp => new CouponIssuer(sp.GetRequiredService<IFiscalNumbering>(),
-    sp.GetRequiredService<IConfiguration>().GetValue("Sef:SignatureEncoding", SignatureEncoding.Der)));
-builder.Services.AddScoped<RegisterStore>();
-builder.Services.AddScoped<CouponService>();
-
 var atkOptions = SefAtkOptions.From(builder.Configuration, builder.Environment.IsProduction());
-builder.Services.AddSingleton(atkOptions);
-builder.Services.AddHttpClient<AtkFiscalClient>(client =>
-{
-    client.BaseAddress = atkOptions.BaseUrl;
-    client.Timeout = SefAtkOptions.Timeout;
-}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-{
-    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-    AllowAutoRedirect = false,
-    SslOptions = new System.Net.Security.SslClientAuthenticationOptions
-    {
-        EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13,
-    },
-});
-builder.Services.AddScoped<CouponDispatcher>();
-builder.Services.AddScoped<OnboardingService>();
-builder.Services.AddSingleton<CouponSendJob>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<CouponSendJob>());
-builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<HttpTenantAccessor>();
-builder.Services.AddScoped<ITenantAccessor>(sp => sp.GetRequiredService<HttpTenantAccessor>());
-builder.Services.AddScoped<ICredentialScope>(sp => sp.GetRequiredService<HttpTenantAccessor>());
+builder.Services.AddSefEngine(builder.Configuration, atkOptions, out _);
 builder.Services.AddAuthentication(ApiKeyAuthenticationHandler.Scheme)
     .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.Scheme, null);
 builder.Services.AddAuthorizationBuilder()

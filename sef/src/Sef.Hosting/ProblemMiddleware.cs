@@ -1,7 +1,9 @@
-using Sef.Cloud.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Sef.Contracts;
+using Sef.Core;
 
-namespace Sef.Cloud;
+namespace Sef.Hosting;
 
 public sealed class ProblemMiddleware(RequestDelegate next, ILogger<ProblemMiddleware> logger)
 {

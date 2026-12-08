@@ -1,7 +1,8 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Sef.Cloud.Data;
-using Sef.Cloud.Services;
+using Sef.Core;
+using Sef.Core.Issuing;
 using Sef.Contracts;
 using Sef.Core.Keys;
 using Sef.Core.Store;

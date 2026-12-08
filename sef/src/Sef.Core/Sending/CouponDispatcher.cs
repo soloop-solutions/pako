@@ -2,17 +2,17 @@ using System.Diagnostics;
 using System.Text.Json;
 using Google.Protobuf;
 using Microsoft.EntityFrameworkCore;
-using Sef.Cloud.Data;
+using Microsoft.Extensions.Logging;
 using Sef.Contracts;
-using Sef.Core.Sending;
+using Sef.Core.Issuing;
 using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Atk;
 using CouponState = Sef.Core.Store.CouponState;
 
-namespace Sef.Cloud.Services;
+namespace Sef.Core.Sending;
 
-public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeProvider clock, ICredentialScope caller, ILogger<CouponDispatcher> logger)
+public sealed class CouponDispatcher(SefStoreContext db, AtkFiscalClient atk, TimeProvider clock, ICredentialScope caller, ILogger<CouponDispatcher> logger)
 {
     public Task<IAsyncDisposable?> TryBeginSendAsync(Guid tenantId, Guid couponId, CancellationToken ct = default) =>
         db.Dialect.TryAcquireAsync(db, SendLockKey(tenantId, couponId), ct);

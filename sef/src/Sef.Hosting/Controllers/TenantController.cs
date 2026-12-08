@@ -1,7 +1,9 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Sef.Contracts;
+using Sef.Core;
 
-namespace Sef.Cloud.Controllers;
+namespace Sef.Hosting.Controllers;
 
 [ApiController]
 [Route("v1")]

@@ -6,20 +6,9 @@ using Microsoft.Extensions.Options;
 using Sef.Cloud.Data;
 using Sef.Contracts;
 using Sef.Core.Store;
+using Sef.Hosting;
 
 namespace Sef.Cloud.Auth;
-
-public static class SefClaims
-{
-    public const string Tenant = "sef:tenant";
-    public const string Register = "sef:register";
-    public const string Credential = "sef:credential";
-}
-
-public static class SefPolicies
-{
-    public const string TenantWide = "SefTenantWide";
-}
 
 public sealed class ApiKeyAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,

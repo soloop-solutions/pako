@@ -1,12 +1,11 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
-using Sef.Cloud.Data;
 using Sef.Contracts;
 using Sef.Core.Keys;
 using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 
-namespace Sef.Cloud.Services;
+namespace Sef.Core.Issuing;
 
 public sealed class UsableRegister(SefRegister register, string privateKeyPem, string certificateThumbprint)
 {
@@ -17,7 +16,7 @@ public sealed class UsableRegister(SefRegister register, string privateKeyPem, s
     public override string ToString() => $"UsableRegister {{ Register = {Register.Id} }}";
 }
 
-public sealed class RegisterStore(SefDbContext db, IKeyStore keys)
+public sealed class RegisterStore(SefStoreContext db, IKeyStore keys)
 {
     public async Task<SefRegister> GetActiveAsync(Guid tenantId, Guid registerId, CancellationToken ct) =>
         await db.Registers.AsNoTracking().SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == registerId && r.IsActive, ct)

@@ -1,7 +1,8 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Microsoft.Extensions.Configuration;
 
-namespace Sef.Cloud.Services;
+namespace Sef.Core.Atk;
 
 public sealed class SefAtkOptions
 {

@@ -1,20 +1,8 @@
-using Sef.Cloud.Auth;
-using Sef.Cloud.Services;
+using Microsoft.AspNetCore.Http;
 using Sef.Contracts;
+using Sef.Core;
 
-namespace Sef.Cloud;
-
-public interface ITenantAccessor
-{
-    Guid TenantId { get; }
-}
-
-public interface ICredentialScope : ITenantAccessor
-{
-    Guid? RegisterId { get; }
-    Guid? CredentialId { get; }
-    void RequireRegister(Guid registerId);
-}
+namespace Sef.Hosting;
 
 public sealed class HttpTenantAccessor(IHttpContextAccessor http) : ICredentialScope
 {

@@ -1,4 +1,4 @@
-namespace Sef.Cloud.Services;
+namespace Sef.Core;
 
 public sealed class SefProblemException(string code, int status, string? message = null) : Exception(message ?? code)
 {

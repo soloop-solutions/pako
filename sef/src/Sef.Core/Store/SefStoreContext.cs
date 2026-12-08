@@ -102,7 +102,7 @@ public abstract class SefStoreContext : DbContext
         var pending = PendingAuditEvents();
         if (pending.Count == 0) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
 
-        await using var transaction = Database.CurrentTransaction is null ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        await using var transaction = Database.CurrentTransaction is null ? await Dialect.BeginWriteAsync(this, cancellationToken) : null;
         await AuditChain.ChainAsync(this, pending, cancellationToken);
         var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);

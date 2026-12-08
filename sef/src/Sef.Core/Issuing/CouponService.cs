@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Sef.Cloud.Data;
 using Sef.Contracts;
 using Sef.Core.Sending;
 using Sef.Core.Store;
@@ -11,9 +10,9 @@ using Sef.Fiscal.Xk.Issuing;
 using ContractState = Sef.Contracts.CouponState;
 using DataState = Sef.Core.Store.CouponState;
 
-namespace Sef.Cloud.Services;
+namespace Sef.Core.Issuing;
 
-public sealed class CouponService(SefDbContext db, RegisterStore registers, CouponIssuer issuer, TimeProvider clock)
+public sealed class CouponService(SefStoreContext db, RegisterStore registers, CouponIssuer issuer, TimeProvider clock)
 {
     public static readonly TimeSpan FutureSkew = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan MaxAge = SendPolicy.OfflineDeadline + FutureSkew;
@@ -65,7 +64,7 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
         if (request.Lines is null || request.Payments is null) throw Invalid("Lines and payments are required.");
         var hash = RequestHash(request);
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await db.Dialect.BeginWriteAsync(db, ct);
         var existing = await FindByKeyAsync(tenantId, request.IdempotencyKey, ct);
         if (existing is not null) return (Replay(existing, hash), true);
 

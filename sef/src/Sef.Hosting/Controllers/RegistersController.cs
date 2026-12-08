@@ -1,13 +1,15 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Sef.Cloud.Auth;
-using Sef.Cloud.Services;
 using Sef.Contracts;
+using Sef.Core;
+using Sef.Core.Issuing;
+using Sef.Core.Onboarding;
 using Sef.Core.Store;
 
-namespace Sef.Cloud.Controllers;
+namespace Sef.Hosting.Controllers;
 
 [ApiController]
 [Route("v1")]

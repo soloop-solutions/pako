@@ -1,18 +1,19 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
-using Sef.Cloud.Data;
+using Microsoft.Extensions.Logging;
 using Sef.Contracts;
+using Sef.Core.Atk;
+using Sef.Core.Issuing;
 using Sef.Core.Keys;
 using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Issuing;
 
-namespace Sef.Cloud.Services;
+namespace Sef.Core.Onboarding;
 
 public sealed class OnboardingService(
-    SefDbContext db,
+    SefStoreContext db,
     IKeyStore keys,
     AtkFiscalClient atk,
     SefAtkOptions options,
@@ -48,7 +49,7 @@ public sealed class OnboardingService(
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException ex) when (db.Dialect.IsUniqueViolation(ex, "IX_registers_TenantId_Branch_Pos"))
         {
             throw new SefProblemException(ProblemCodes.RegisterExists, 409, "A register with this branch and POS number already exists.");
         }
@@ -59,7 +60,7 @@ public sealed class OnboardingService(
 
     public async Task<SefRegister> SetNumberingFloorAsync(Guid tenantId, Guid registerId, NumberingFloorRequest request, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await db.Dialect.BeginWriteAsync(db, ct);
         var register = await FindAsync(tenantId, registerId, ct);
         await SefNumbering.LockRangeAsync(db, tenantId, register.Branch, register.Pos, ct);
         await db.Entry(register).ReloadAsync(ct);

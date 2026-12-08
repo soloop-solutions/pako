@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
-using Sef.Cloud.Data;
-using Sef.Core.Sending;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Sef.Core.Store;
 
-namespace Sef.Cloud.Services;
+namespace Sef.Core.Sending;
 
 public sealed class CouponSendJob(IServiceScopeFactory scopes, IConfiguration config, ILogger<CouponSendJob> logger) : BackgroundService
 {
@@ -30,7 +32,7 @@ public sealed class CouponSendJob(IServiceScopeFactory scopes, IConfiguration co
     public async Task RunOnceAsync(CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<SefDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<SefStoreContext>();
         var dispatcher = scope.ServiceProvider.GetRequiredService<CouponDispatcher>();
         var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
         var lease = now + SendPolicy.Lease;
