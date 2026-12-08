@@ -78,7 +78,7 @@ public class SefModeOptionsTests
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseEnvironment("Testing");
+            b.UsePakoTesting();
             b.UseSetting("ConnectionStrings:Default", "Host=localhost;Database=pako_unused");
             b.UseSetting("Jwt:Key", new string('k', 48));
             b.UseSetting("Sef:ApiKey", ApiKey);
@@ -123,7 +123,7 @@ public class SefModeOptionsTests
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseEnvironment("Testing");
+            b.UsePakoTesting();
             b.UseSetting("ConnectionStrings:Default", "Host=localhost;Database=pako_unused");
             b.UseSetting("Jwt:Key", new string('k', 48));
             b.UseSetting("Sef:Mode", "Remote");

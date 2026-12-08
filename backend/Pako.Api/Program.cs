@@ -160,7 +160,12 @@ builder.Services.AddScoped<Pako.Api.Services.InvoiceDocumentService>();
 // ATK endpoint, application id and fiscal key; docs/ATK_CERTIFICATION_AUDIT.md "Security".
 var strictFiscalConfig = builder.Environment.IsProduction() && !desktop.Enabled;
 var atkOptions = Pako.Api.Services.Fiscal.AtkOptions.From(builder.Configuration, strictFiscalConfig);
-var fiscalKeyProtector = Pako.Api.Services.Fiscal.FiscalKeyProtector.From(builder.Configuration, allowDevFallback: builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"));
+var allowDevFiscalKey = builder.Configuration.GetValue("Pako:AllowDevFiscalKey", false);
+if (allowDevFiscalKey && !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+{
+    throw new InvalidOperationException("Pako:AllowDevFiscalKey is only allowed in Development and Testing. Remove it and set PAKO_FISCAL_KEY.");
+}
+var fiscalKeyProtector = Pako.Api.Services.Fiscal.FiscalKeyProtector.From(builder.Configuration, allowDevFallback: builder.Environment.IsDevelopment() || allowDevFiscalKey);
 if (strictFiscalConfig && !fiscalKeyProtector.HasKey)
 {
     throw new InvalidOperationException("PAKO_FISCAL_KEY is required in Production: a base64-encoded 32-byte key that encrypts the fiscal private keys at rest.");
