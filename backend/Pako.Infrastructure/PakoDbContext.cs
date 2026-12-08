@@ -213,6 +213,23 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
     // Two-step payments
     public DbSet<Pako.Domain.Payments.Payment> Payments => Set<Pako.Domain.Payments.Payment>();
 
+    public DbSet<Pako.Domain.Sync.SyncHome> SyncHomes => Set<Pako.Domain.Sync.SyncHome>();
+    public DbSet<Pako.Domain.Sync.SyncHomeCredential> SyncHomeCredentials => Set<Pako.Domain.Sync.SyncHomeCredential>();
+    public DbSet<Pako.Domain.Sync.SyncPairingCode> SyncPairingCodes => Set<Pako.Domain.Sync.SyncPairingCode>();
+    public DbSet<Pako.Domain.Sync.WarehouseHome> WarehouseHomes => Set<Pako.Domain.Sync.WarehouseHome>();
+    public DbSet<Pako.Domain.Sync.SyncHomeEpoch> SyncHomeEpochs => Set<Pako.Domain.Sync.SyncHomeEpoch>();
+    public DbSet<Pako.Domain.Sync.SyncReceivedEvent> SyncReceivedEvents => Set<Pako.Domain.Sync.SyncReceivedEvent>();
+    public DbSet<Pako.Domain.Sync.MirrorStockMove> MirrorStockMoves => Set<Pako.Domain.Sync.MirrorStockMove>();
+    public DbSet<Pako.Domain.Sync.MirrorStockBalance> MirrorStockBalances => Set<Pako.Domain.Sync.MirrorStockBalance>();
+    public DbSet<Pako.Domain.Sync.MirrorFiscalCoupon> MirrorFiscalCoupons => Set<Pako.Domain.Sync.MirrorFiscalCoupon>();
+    public DbSet<Pako.Domain.Sync.SyncDiscrepancy> SyncDiscrepancies => Set<Pako.Domain.Sync.SyncDiscrepancy>();
+    public DbSet<Pako.Domain.Sync.HomeTransfer> HomeTransfers => Set<Pako.Domain.Sync.HomeTransfer>();
+    public DbSet<Pako.Domain.Sync.HomeTransferLine> HomeTransferLines => Set<Pako.Domain.Sync.HomeTransferLine>();
+    public DbSet<Pako.Domain.Sync.SyncMasterChange> SyncMasterChanges => Set<Pako.Domain.Sync.SyncMasterChange>();
+    public DbSet<Pako.Domain.Sync.SyncLink> SyncLinks => Set<Pako.Domain.Sync.SyncLink>();
+    public DbSet<Pako.Domain.Sync.SyncOutboxRow> SyncOutbox => Set<Pako.Domain.Sync.SyncOutboxRow>();
+    public DbSet<Pako.Domain.Sync.SyncIdMap> SyncIdMaps => Set<Pako.Domain.Sync.SyncIdMap>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

@@ -96,6 +96,7 @@ pnpm --filter web build
   queries of `InventoryController`; tests assert the two agree, so change both together.
 - The stock module itself (`Inventory*`, purchase orders, price lists, lots, GRNI) is owned by another
   developer and merged into this branch; plan in `docs/INVENTORY_PLAN.md`. Do not rework it from here.
+- **Stock sync schema** (`Pako.Domain/Sync`, `SyncConfigurations.cs`, migration `AddStockSync`): one schema serves both sides. Cloud-only tables (`sync_homes`, `mirror_*`, `sync_received_events`, `sync_discrepancies`, `home_transfers`) carry `CompanyId` with a cascade FK like every other table (there is no global query filter in this repo: scope every query by `CompanyId`). Home-local tables (`sync_link` single row `CK Id = 1`, `sync_outbox`, `sync_id_map`) live in the desktop database. `warehouse_homes.HomeId` has no FK on purpose (desktops hold no `sync_homes`). `mirror_stock_moves` key is `(MoveId, WarehouseId, LotKey)`, `LotKey` `''` for none. `mirror_fiscal_coupons` is write-once by trigger `trg_mirror_fiscal_coupons_write_once` (DELETE and signed-field UPDATE refused; only `AtkStatus`, `AtkTransactionNo`, `AtkError`, `SentAt`, `UpdatedAt` change). `sync_master_changes.Xid` is `xid8` defaulted to `pg_current_xact_id()`.
 - Report money math: pure calculators in `Pako.Domain/Reporting`; shared services
   `LedgerAggregator`, `TaxReportService`, `VendorLedgerService`, `ExportLabels` in
   `Pako.Api/Services`. Controllers only orchestrate.
