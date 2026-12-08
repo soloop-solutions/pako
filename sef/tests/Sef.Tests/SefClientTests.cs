@@ -34,6 +34,21 @@ public class SefClientTests
     }
 
     [Fact]
+    public async Task SefClient_GetOutboxStatus()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var tenant = Guid.NewGuid();
+        var register = await api.AddRegisterAsync(tenant);
+        await api.AddCouponAsync(register, DateTime.UtcNow.AddHours(-30), DateTime.UtcNow);
+        var client = new SefClient(api.ClientFor(tenant));
+
+        var status = await client.GetOutboxStatusAsync(CancellationToken.None);
+
+        Assert.Equal((1, 1, 0, 0, 0), (status.Pending, status.Past24h, status.Past36h, status.Overdue, status.Rejected));
+        Assert.NotNull(status.OldestPendingIssuedAt);
+    }
+
+    [Fact]
     public async Task Issue_ReturnsCouponAndReplayedFlag()
     {
         await using var api = await SefApi.CreateAsync();

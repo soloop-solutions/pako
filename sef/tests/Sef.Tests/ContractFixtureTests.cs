@@ -28,6 +28,9 @@ public class ContractFixtureTests
     public void IssueRequestFixture_RoundTrips() => RoundTrips<IssueCouponRequest>("issue-sale-request.json");
 
     [Fact]
+    public void OutboxStatusFixture_RoundTrips() => RoundTrips<OutboxStatusResponse>("outbox-status-response.json");
+
+    [Fact]
     public void RegisterFixture_RoundTrips() => RoundTrips<RegisterResponse>("register-response.json");
 
     [Fact]

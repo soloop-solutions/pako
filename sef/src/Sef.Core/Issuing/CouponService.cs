@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Sef.Contracts;
 using Sef.Core.Sending;
+using Sef.Core.Signing;
 using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Issuing;
@@ -12,7 +13,7 @@ using DataState = Sef.Core.Store.CouponState;
 
 namespace Sef.Core.Issuing;
 
-public sealed class CouponService(SefStoreContext db, RegisterStore registers, CouponIssuer issuer, TimeProvider clock)
+public sealed class CouponService(SefStoreContext db, RegisterStore registers, CouponIssuer issuer, TimeProvider clock, ISigningGuard guard)
 {
     public static readonly TimeSpan FutureSkew = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan MaxAge = SendPolicy.OfflineDeadline + FutureSkew;
@@ -84,6 +85,7 @@ public sealed class CouponService(SefStoreContext db, RegisterStore registers, C
             return (Replay(winner, hash), true);
         }
 
+        if (row.State == DataState.Pending) guard.Signed(new DateTimeOffset(DateTime.SpecifyKind(row.IssuedAt, DateTimeKind.Utc)));
         var committed = await db.Coupons.AsNoTracking().SingleAsync(c => c.TenantId == tenantId && c.Id == row.Id, ct);
         return (ToResponse(committed), false);
     }
@@ -142,6 +144,7 @@ public sealed class CouponService(SefStoreContext db, RegisterStore registers, C
                 throw new SefProblemException(ProblemCodes.KeyUnavailable, 503, "The register's signing key is unavailable.");
             }
             time = now;
+            await guard.EnsureCanSignAsync(db, register, now, ct);
         }
 
         var issuerFields = new FiscalIssuer(register.BusinessId == 0 ? 1 : register.BusinessId, (ulong)register.Branch, (ulong)register.Pos,

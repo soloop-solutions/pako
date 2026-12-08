@@ -44,6 +44,9 @@ public sealed class SefClient(HttpClient http, string? bearerToken = null)
     public async Task<CouponResponse> RetryCouponAsync(Guid id, CancellationToken ct) =>
         (await SendAsync<CouponResponse>(HttpMethod.Post, $"v1/coupons/{id}/retry", null, ct)).Body;
 
+    public async Task<OutboxStatusResponse> GetOutboxStatusAsync(CancellationToken ct) =>
+        (await SendAsync<OutboxStatusResponse>(HttpMethod.Get, "v1/outbox/status", null, ct)).Body;
+
     public async Task<TenantResponse> GetTenantAsync(CancellationToken ct) =>
         (await SendAsync<TenantResponse>(HttpMethod.Get, "v1/tenant", null, ct)).Body;
 

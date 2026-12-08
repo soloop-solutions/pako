@@ -334,4 +334,43 @@ public abstract class SefHostConformance
         var row = Assert.Single(await Rows(host));
         Assert.Equal((DataState.NotSent, 0), (row.State, row.Attempts));
     }
+
+    private static SefCoupon Seeded(ISefHost host, Guid registerId, long couponId, DateTime issuedAt, DataState state, string kind = "Sale") => new()
+    {
+        Id = Guid.NewGuid(), TenantId = host.TenantId, RegisterId = registerId, IdempotencyKey = $"seed-{couponId}", RequestHash = "h", Kind = kind,
+        CouponId = couponId, DailyNumber = (int)couponId, VerificationNo = "V", IssuedAt = issuedAt, PosCouponDetails = "d", Signature = "s", QrCode = "q",
+        State = state, SendBy = state == DataState.Pending ? issuedAt + SendPolicy.OfflineDeadline : null,
+    };
+
+    [Fact]
+    public async Task OutboxStatus_BandsAt24h_36h_48h()
+    {
+        await using var host = await StartAsync();
+        var register = await host.OnboardedRegisterAsync(1, 1);
+        var now = host.Now.UtcDateTime;
+        await host.WithStoreAsync(async db =>
+        {
+            db.Coupons.AddRange(
+                Seeded(host, register, 9001, now.AddHours(-23), DataState.Pending),
+                Seeded(host, register, 9002, now.AddHours(-25), DataState.Pending),
+                Seeded(host, register, 9003, now.AddHours(-37), DataState.Pending),
+                Seeded(host, register, 9004, now.AddHours(-49), DataState.Pending),
+                Seeded(host, register, 9005, now.AddHours(-30), DataState.Rejected),
+                Seeded(host, register, 9006, now.AddHours(-60), DataState.NotSent, "Training"),
+                Seeded(host, register, 9007, now.AddHours(-60), DataState.Accepted));
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        var response = await host.Client.GetAsync("/v1/outbox/status");
+        var status = await response.Content.ReadFromJsonAsync<OutboxStatusResponse>(Json);
+        var body = await response.Content.ReadAsStringAsync();
+        var audits = await host.WithStoreAsync(db => db.AuditEvents.AsNoTracking().CountAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(new OutboxStatusResponse(4, new DateTimeOffset(now.AddHours(-49), TimeSpan.Zero), 1, 1, 1, 1), status);
+        Assert.DoesNotContain("signature", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("details", body, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, audits);
+    }
 }

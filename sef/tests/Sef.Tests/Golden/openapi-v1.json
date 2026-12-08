@@ -498,6 +498,35 @@
         }
       }
     },
+    "/v1/outbox/status": {
+      "get": {
+        "tags": [
+          "Outbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutboxStatusResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutboxStatusResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutboxStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/registers": {
       "get": {
         "tags": [
@@ -1692,6 +1721,66 @@
           }
         }
       },
+      "OutboxStatusResponse": {
+        "required": [
+          "pending",
+          "oldestPendingIssuedAt",
+          "past24h",
+          "past36h",
+          "overdue",
+          "rejected"
+        ],
+        "type": "object",
+        "properties": {
+          "pending": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "oldestPendingIssuedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "past24h": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "past36h": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "overdue": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "rejected": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "PaymentKind": {
         "enum": [
           "Cash",
@@ -1881,6 +1970,9 @@
   "tags": [
     {
       "name": "Coupons"
+    },
+    {
+      "name": "Outbox"
     },
     {
       "name": "Registers"

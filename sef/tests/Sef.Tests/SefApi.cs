@@ -47,6 +47,7 @@ internal sealed class SefApi : IAsyncDisposable
             b.UseEnvironment("Testing");
             b.UseSetting("ConnectionStrings:Sef", database.ConnectionString);
             b.UseSetting("Sef:Jobs:Send:Enabled", "false");
+            b.UseSetting("Sef:Jobs:Deadline:Enabled", "false");
             b.UseSetting("Sef:AllowDevKey", "true");
             if (clock is not null) b.ConfigureTestServices(s => s.AddSingleton(clock));
             if (atk is not null) b.ConfigureTestServices(s => s.AddHttpClient<AtkFiscalClient>().ConfigurePrimaryHttpMessageHandler(() => atk));

@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Sef.Core.Signing;
 using Sef.Contracts;
 using Sef.Core;
 using Sef.Core.Atk;
@@ -39,6 +41,9 @@ public static class SefHosting
         });
         s.AddScoped<CouponDispatcher>();
         s.AddScoped<OnboardingService>();
+        s.TryAddSingleton<ISigningGuard, NoSigningGuard>();
+        s.AddSingleton<DeadlineWatchJob>();
+        s.AddHostedService(sp => sp.GetRequiredService<DeadlineWatchJob>());
         s.AddSingleton<CouponSendJob>();
         s.AddHostedService(sp => sp.GetRequiredService<CouponSendJob>());
         return s;
