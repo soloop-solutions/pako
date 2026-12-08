@@ -418,6 +418,53 @@ describe('supervisor with sef', () => {
     expect(h.down).toEqual([])
   })
 
+  it('sef exit between sef healthy and api healthy is restarted', async () => {
+    const h = sefHarness()
+    h.s.on('child-exited', () => {})
+    const api = (h.s as unknown as { deps: { api: HealthyChild } }).deps.api
+    api.waitHealthy = async () => {
+      h.sef.crash(1)
+      await tick()
+    }
+    await h.s.startAll()
+    expect(h.sef.starts).toBe(2)
+    expect(h.sleeps).toEqual([2000])
+  })
+
+  it('stopAll during pending restart backoff: no restart after release', async () => {
+    const log: string[] = []
+    const sef = sefChild(log)
+    let release: () => void = () => {}
+    const s = new Supervisor({
+      pg: fakeChild('pg', log),
+      api: apiChild(log),
+      sef,
+      sleep: () => new Promise<void>((r) => (release = r)),
+    })
+    await s.startAll()
+    sef.crash(1)
+    await tick()
+    await s.stopAll()
+    release()
+    await tick()
+    expect(sef.starts).toBe(1)
+  })
+
+  it('stopAll: sef stop completes before pg stop starts', async () => {
+    const log: string[] = []
+    const sef = sefChild(log)
+    sef.stop = async () => {
+      log.push('stop:sef:begin')
+      await new Promise((r) => setTimeout(r, 20))
+      log.push('stop:sef:end')
+    }
+    const s = new Supervisor({ pg: fakeChild('pg', log), api: apiChild(log), sef })
+    await s.startAll()
+    log.length = 0
+    await s.stopAll()
+    expect(log).toEqual(['stop:api', 'stop:sef:begin', 'stop:sef:end', 'stop:pg'])
+  })
+
   it('no sef dep: behaviour unchanged', async () => {
     const log: string[] = []
     const s = new Supervisor({ pg: fakeChild('pg', log), api: apiChild(log) })

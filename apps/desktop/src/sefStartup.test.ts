@@ -18,6 +18,7 @@ function deps(over: Partial<SefStartupDeps> = {}): SefStartupDeps {
     onConfigError: vi.fn(),
     log: vi.fn(),
     ensureDir: async () => {},
+    randomBytes: (n: number) => Buffer.alloc(n, 7),
     ...over,
   }
 }
@@ -28,19 +29,37 @@ describe('prepareSefLocal', () => {
     expect(await prepareSefLocal(paths, d)).toBeNull()
   })
 
-  it('encryption unavailable: no sef', async () => {
-    const d = deps({ loadSecrets: async () => ({ ok: false, reason: 'encryption-unavailable' }) })
-    expect(await prepareSefLocal(paths, d)).toBeNull()
-  })
-
-  it('invalid atk config: no sef, reported without throwing', async () => {
+  it('invalid atk config: attempted-but-dead, api still gets sef url and token, no process env', async () => {
     const d = deps({
       readAtk: async () => {
         throw new Error('ATK config baseUrl must be an https URL')
       },
     })
-    expect(await prepareSefLocal(paths, d)).toBeNull()
+    const plan = await prepareSefLocal(paths, d)
+    expect(plan).toMatchObject({ url: 'http://127.0.0.1:7001', token: 'tok', env: null, dead: 'config' })
     expect(d.onConfigError).toHaveBeenCalledWith('ATK config baseUrl must be an https URL')
+  })
+
+  it('encryption unavailable with atk.json: dead plan with an in-memory token and no secrets file', async () => {
+    const loadSecrets = vi.fn(async () => ({ ok: false as const, reason: 'encryption-unavailable' as const }))
+    const plan = await prepareSefLocal(paths, deps({ loadSecrets }))
+    expect(plan?.env).toBeNull()
+    expect(plan?.dead).toBe('encryption')
+    expect(plan?.token).toMatch(/^sef_[0-9a-f]{32}_[A-Za-z0-9_-]{43}$/)
+    expect(plan?.token).not.toBe('tok')
+  })
+
+  it.each(['loadSecrets', 'ensureDir', 'getFreePort'] as const)('%s throwing: dead plan, never throws', async (which) => {
+    const d = deps({
+      [which]: async () => {
+        throw new Error('EACCES')
+      },
+    })
+    const plan = await prepareSefLocal(paths, d)
+    expect(plan?.env).toBeNull()
+    expect(plan?.dead).toBe('unhealthy')
+    expect(plan?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+    expect(plan?.token).toBeTruthy()
   })
 
   it('enabled: free port in env, api sef url and token', async () => {
@@ -49,10 +68,10 @@ describe('prepareSefLocal', () => {
     expect(plan?.url).toBe('http://127.0.0.1:7001')
     expect(plan?.token).toBe('tok')
     expect(plan?.port).toBe(7001)
-    expect(plan?.env.ASPNETCORE_URLS).toBe('http://127.0.0.1:7001')
-    expect(plan?.env.SEF_LOCAL_DATA).toBe(paths.sefDir)
-    expect(plan?.env.SEF_KEY).toBe('mk')
-    expect(plan?.env.ASPNETCORE_ENVIRONMENT).toBe('Staging')
+    expect(plan?.env?.ASPNETCORE_URLS).toBe('http://127.0.0.1:7001')
+    expect(plan?.env?.SEF_LOCAL_DATA).toBe(paths.sefDir)
+    expect(plan?.env?.SEF_KEY).toBe('mk')
+    expect(plan?.env?.ASPNETCORE_ENVIRONMENT).toBe('Staging')
     expect(d.onKeysUnreadable).not.toHaveBeenCalled()
   })
 

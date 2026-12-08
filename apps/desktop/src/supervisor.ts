@@ -132,7 +132,8 @@ export class Supervisor {
   }
 
   private async handleSefExit(code: number | null): Promise<void> {
-    if (!this.started || this.stopping || this.sefDead || this.sefRecovering) return
+    if (this.stopping || this.sefDead || this.sefRecovering) return
+    if (!this.started && this.sefHealthySince === null) return
     const fatal = code !== null ? SEF_FATAL_EXIT_REASONS[code] : undefined
     if (fatal) {
       this.emitSefDown({ reason: fatal, message: `SEF exited with code ${code}` })

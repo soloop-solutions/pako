@@ -46,7 +46,7 @@ run('Sef.Local real executable', () => {
   }
 
   function process_(p: Awaited<ReturnType<typeof plan>>) {
-    const proc = new SefLocalProcess({ exePath: exe!, port: p.port, env: p.env })
+    const proc = new SefLocalProcess({ exePath: exe!, port: p.port, env: p.env! })
     live.push(proc)
     return proc
   }

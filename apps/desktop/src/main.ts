@@ -829,7 +829,7 @@ async function start(): Promise<void> {
       const text = sefDownMessage('keys-unreadable', sefLanguage())
       void dialog.showMessageBox({ type: 'warning', title: 'PAKO', message: text, buttons: ['OK'] })
     },
-    onConfigError: () => notifySefReason('config'),
+    onConfigError: () => {},
     log: (message) => console.error(`[sef] ${message}`),
   })
 
@@ -894,9 +894,13 @@ async function start(): Promise<void> {
       }),
   })
 
-  const sef = sefPlan ? new SefLocalProcess({ exePath: sefExe, port: sefPlan.port, env: sefPlan.env, spawn }) : undefined
+  const sef = sefPlan?.env ? new SefLocalProcess({ exePath: sefExe, port: sefPlan.port, env: sefPlan.env, spawn }) : undefined
   supervisor = new Supervisor({ pg, api, sef })
   let sefDown = false
+  if (sefPlan?.dead) {
+    sefDown = true
+    notifySefReason(sefPlan.dead)
+  }
   supervisor.on('sef-down', (e: SefDownEvent) => {
     console.error(`[sef] down (${e.reason}): ${e.message}`)
     sefDown = true
