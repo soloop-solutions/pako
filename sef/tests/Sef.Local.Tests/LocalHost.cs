@@ -65,6 +65,7 @@ internal sealed class LocalHost : ISefHost
             b.UseEnvironment("Testing");
             b.UseSetting("SEF_LOCAL_DATA", directory);
             b.UseSetting("SEF_LOCAL_TOKEN", token);
+            b.UseSetting("urls", "http://127.0.0.1:0");
             b.UseSetting("Sef:Jobs:Send:Enabled", "false");
             b.UseSetting("Sef:Jobs:Deadline:Enabled", "false");
             b.UseSetting("Sef:AllowDevKey", "true");

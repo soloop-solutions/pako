@@ -4,7 +4,10 @@ using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Sef.Client;
 using Sef.Contracts;
@@ -80,6 +83,13 @@ public class LocalHostTests
         Assert.True(checkedRoutes >= 13);
         Assert.Contains(document["paths"]!.AsObject(), p => p.Key == "/v1/local/tenant");
         Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/healthz")).StatusCode);
+
+        var endpoints = host.Services.GetServices<EndpointDataSource>().SelectMany(d => d.Endpoints).OfType<RouteEndpoint>().ToList();
+        var open = endpoints.Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null).Select(e => e.RoutePattern.RawText).Order().ToList();
+        Assert.Equal(["/healthz", "/openapi/{documentName}.json"], open);
+        var mapped = endpoints.Select(e => "/" + e.RoutePattern.RawText!.TrimStart('/')).Where(t => t.StartsWith("/v1", StringComparison.Ordinal))
+            .Select(t => System.Text.RegularExpressions.Regex.Replace(t, @"\{(\w+)[:?][^}]*\}", "{$1}")).ToHashSet();
+        Assert.Equal(mapped, document["paths"]!.AsObject().Select(p => p.Key).ToHashSet());
     }
 
     [Fact]
@@ -157,9 +167,161 @@ public class LocalHostTests
     }
 
     [Fact]
-    public async Task NoUrls_OutsideTesting_RefusesToStart()
+    public async Task NoUrls_RefusesToStart()
     {
-        var exit = await LocalProgram.Main(["--environment", "Development", $"--SEF_LOCAL_DATA={TempDirectory()}", $"--SEF_LOCAL_TOKEN={LocalHost.NewToken()}"]);
+        var exit = await LocalProgram.Main(["--environment", "Testing", $"--SEF_LOCAL_DATA={TempDirectory()}", $"--SEF_LOCAL_TOKEN={LocalHost.NewToken()}"]);
+
+        Assert.Equal(64, exit);
+    }
+
+    [Fact]
+    public async Task Kestrel_EndpointOverride_Refused()
+    {
+        var directory = TempDirectory();
+
+        var exit = await LocalProgram.Main(Args(directory, LocalHost.NewToken(), "--urls", "http://127.0.0.1:5099", "--Kestrel:Endpoints:Http:Url=http://0.0.0.0:0"));
+
+        Assert.Equal(64, exit);
+        Assert.False(File.Exists(Path.Combine(directory, "sef.lock")));
+    }
+
+    [Theory]
+    [InlineData("HTTP_PORTS")]
+    [InlineData("HTTPS_PORTS")]
+    [InlineData("ASPNETCORE_HTTP_PORTS")]
+    [InlineData("ASPNETCORE_HTTPS_PORTS")]
+    [InlineData("DOTNET_HTTP_PORTS")]
+    [InlineData("DOTNET_HTTPS_PORTS")]
+    public async Task HttpPorts_Env_Refused(string key)
+    {
+        var exit = await LocalProgram.Main(Args(TempDirectory(), LocalHost.NewToken(), "--urls", "http://127.0.0.1:5099", $"--{key}=5000"));
+
+        Assert.Equal(64, exit);
+    }
+
+    [Fact]
+    public async Task HttpPorts_RealProcessEnvironment_Refused()
+    {
+        var token = LocalHost.NewToken();
+        using var process = StartProcess(typeof(LocalProgram).Assembly.Location, TempDirectory(), token, ("ASPNETCORE_HTTP_PORTS", "5000"));
+        var stderr = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(true);
+        }
+
+        Assert.Equal(64, process.ExitCode);
+        Assert.DoesNotContain(token, await stderr);
+    }
+
+    [Fact]
+    public async Task RealProcess_ListensOnlyOnLoopback()
+    {
+        var directory = TempDirectory();
+        using var process = StartProcess(typeof(LocalProgram).Assembly.Location, directory, LocalHost.NewToken());
+        var addresses = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var listening = new TaskCompletionSource();
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is null || !e.Data.Contains("Now listening on:")) return;
+            addresses.Enqueue(e.Data[(e.Data.IndexOf("on:", StringComparison.Ordinal) + 3)..].Trim());
+            listening.TrySetResult();
+        };
+        process.BeginOutputReadLine();
+        try
+        {
+            Assert.Same(listening.Task, await Task.WhenAny(listening.Task, Task.Delay(TimeSpan.FromSeconds(60))));
+            await Task.Delay(500);
+
+            Assert.NotEmpty(addresses);
+            Assert.All(addresses, a => Assert.StartsWith("http://127.0.0.1:", a));
+            var port = new Uri(addresses.First()).Port;
+            using var http = new HttpClient();
+            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync($"http://127.0.0.1:{port}/healthz")).StatusCode);
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(true);
+            await process.WaitForExitAsync();
+        }
+    }
+
+    [Fact]
+    public async Task RelativeDataDirectory_RefusesToStart()
+    {
+        var exit = await LocalProgram.Main(["--environment", "Testing", "--SEF_LOCAL_DATA=relative/dir", $"--SEF_LOCAL_TOKEN={LocalHost.NewToken()}", "--urls", "http://127.0.0.1:5099"]);
+
+        Assert.Equal(64, exit);
+    }
+
+    [Fact]
+    public async Task DataDirectoryIsAFile_RefusesToStart()
+    {
+        var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        await File.WriteAllTextAsync(file, "x");
+        try
+        {
+            Assert.Equal(64, await LocalProgram.Main(Args(file, LocalHost.NewToken(), "--urls", "http://127.0.0.1:5099")));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void DataDirectoryWithInvalidCharacter_RefusesToStart()
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Add(new Microsoft.Extensions.Configuration.Memory.MemoryConfigurationSource
+        {
+            InitialData = new Dictionary<string, string?> { ["SEF_LOCAL_DATA"] = "/tmp/bad\0dir", ["SEF_LOCAL_TOKEN"] = LocalHost.NewToken(), ["urls"] = "http://127.0.0.1:5099" },
+        }).Build();
+
+        Assert.Equal(64, LocalStartupResult.Validate(config).ExitCode);
+    }
+
+    [Fact]
+    public async Task MissingKey_Production_RefusesToStart_ExitsWithoutStackTrace()
+    {
+        var directory = TempDirectory();
+        var writer = new StringWriter();
+        var original = Console.Error;
+        Console.SetError(writer);
+        try
+        {
+            var exit = await LocalProgram.Main(["--environment", "Production", $"--SEF_LOCAL_DATA={directory}", $"--SEF_LOCAL_TOKEN={LocalHost.NewToken()}", "--urls", "http://127.0.0.1:5099"]);
+
+            Assert.Equal(64, exit);
+        }
+        finally
+        {
+            Console.SetError(original);
+        }
+        Assert.Contains("SEF_KEY", writer.ToString());
+        Assert.DoesNotContain(" at ", writer.ToString());
+        using var released = InstanceLock.TryAcquire(directory);
+        Assert.NotNull(released);
+    }
+
+    [Fact]
+    public async Task DevKeyOutsideDevelopment_RefusesToStart()
+    {
+        var exit = await LocalProgram.Main(["--environment", "Production", "--Sef:AllowDevKey=true", $"--SEF_LOCAL_DATA={TempDirectory()}", $"--SEF_LOCAL_TOKEN={LocalHost.NewToken()}", "--urls", "http://127.0.0.1:5099"]);
+
+        Assert.Equal(64, exit);
+    }
+
+    [Theory]
+    [InlineData("--SEF_ATK_APPLICATION_ID=abc")]
+    [InlineData("--SEF_ATK_BASE_URL=not a url")]
+    public async Task BadAtkOptions_RefuseToStart(string option)
+    {
+        var exit = await LocalProgram.Main(Args(TempDirectory(), LocalHost.NewToken(), "--urls", "http://127.0.0.1:5099", "--Sef:AllowDevKey=true", option));
 
         Assert.Equal(64, exit);
     }
@@ -220,6 +382,7 @@ public class LocalHostTests
         var token = LocalHost.NewToken();
         var dll = typeof(LocalProgram).Assembly.Location;
         using var first = StartProcess(dll, directory, token);
+        Process? second = null;
         try
         {
             var listening = new TaskCompletionSource();
@@ -230,16 +393,18 @@ public class LocalHostTests
             first.BeginOutputReadLine();
             Assert.Same(listening.Task, await Task.WhenAny(listening.Task, Task.Delay(TimeSpan.FromSeconds(60))));
 
-            using var second = StartProcess(dll, directory, token);
-            var stderr = await second.StandardError.ReadToEndAsync();
+            second = StartProcess(dll, directory, token);
+            var stderr = second.StandardError.ReadToEndAsync();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await second.WaitForExitAsync(timeout.Token);
 
             Assert.Equal(75, second.ExitCode);
-            Assert.DoesNotContain(token, stderr);
+            Assert.DoesNotContain(token, await stderr);
         }
         finally
         {
+            if (second is { HasExited: false }) second.Kill(true);
+            second?.Dispose();
             if (!first.HasExited) first.Kill(true);
             await first.WaitForExitAsync();
         }
@@ -247,7 +412,7 @@ public class LocalHostTests
         Assert.NotNull(after);
     }
 
-    private static Process StartProcess(string dll, string directory, string token)
+    private static Process StartProcess(string dll, string directory, string token, params (string Key, string Value)[] environment)
     {
         var info = new ProcessStartInfo("dotnet", $"\"{dll}\" --urls http://127.0.0.1:0")
         {
@@ -256,6 +421,7 @@ public class LocalHostTests
         info.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
         info.Environment["SEF_LOCAL_DATA"] = directory;
         info.Environment["SEF_LOCAL_TOKEN"] = token;
+        foreach (var (key, value) in environment) info.Environment[key] = value;
         return Process.Start(info)!;
     }
 
@@ -295,8 +461,8 @@ public class LocalHostTests
         await host.Client.GetAsync("/v1/registers");
         var malformed = LocalStartupResult.Validate(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Add(new Microsoft.Extensions.Configuration.Memory.MemoryConfigurationSource
         {
-            InitialData = new Dictionary<string, string?> { ["SEF_LOCAL_DATA"] = TempDirectory(), ["SEF_LOCAL_TOKEN"] = "sef_secret_malformed" },
-        }).Build(), requireUrls: false);
+            InitialData = new Dictionary<string, string?> { ["SEF_LOCAL_DATA"] = TempDirectory(), ["SEF_LOCAL_TOKEN"] = "sef_secret_malformed", ["urls"] = "http://127.0.0.1:5099" },
+        }).Build());
 
         Assert.NotEmpty(capture.Messages);
         Assert.DoesNotContain(capture.Messages, m => m.Contains(host.Token) || m.Contains(wrong) || m.Contains(host.Token[^43..]));

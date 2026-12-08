@@ -1,5 +1,9 @@
+using System.Net;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.EntityFrameworkCore;
 using Sef.Core.Atk;
 using Sef.Core.Keys;
@@ -17,23 +21,42 @@ public sealed class LocalProgram
         var builder = WebApplication.CreateBuilder(args);
         var environment = builder.Environment;
 
-        var startup = LocalStartupResult.Validate(builder.Configuration, requireUrls: !environment.IsEnvironment("Testing"));
+        var startup = LocalStartupResult.Validate(builder.Configuration);
         if (startup.Options is not { } local || startup.Lock is not { } instanceLock)
         {
             await Console.Error.WriteLineAsync(startup.Message);
             return startup.ExitCode;
         }
 
-        var allowDevKey = builder.Configuration.GetValue("Sef:AllowDevKey", false);
-        if (allowDevKey && !environment.IsDevelopment() && !environment.IsEnvironment("Testing"))
+        SefAtkOptions atkOptions;
+        AesGcmKeyStore keyStore;
+        try
         {
-            throw new InvalidOperationException("Sef:AllowDevKey is only allowed in Development and Testing.");
+            var allowDevKey = builder.Configuration.GetValue("Sef:AllowDevKey", false);
+            if (allowDevKey && !environment.IsDevelopment() && !environment.IsEnvironment("Testing"))
+            {
+                throw new InvalidOperationException("Sef:AllowDevKey is only allowed in Development and Testing.");
+            }
+            keyStore = AesGcmKeyStore.From(builder.Configuration, allowDevFallback: environment.IsDevelopment() || allowDevKey, envPrefix: "SEF_KEY");
+            if (!keyStore.HasKey && !environment.IsDevelopment())
+            {
+                throw new InvalidOperationException("SEF_KEY (or SEF_KEY_<ID> with SEF_KEY_ACTIVE) is required outside Development.");
+            }
+            atkOptions = SefAtkOptions.From(builder.Configuration, environment.IsProduction());
         }
-        var keyStore = AesGcmKeyStore.From(builder.Configuration, allowDevFallback: environment.IsDevelopment() || allowDevKey, envPrefix: "SEF_KEY");
-        if (!keyStore.HasKey && !environment.IsDevelopment())
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException or CryptographicException)
         {
-            throw new InvalidOperationException("SEF_KEY (or SEF_KEY_<ID> with SEF_KEY_ACTIVE) is required outside Development.");
+            instanceLock.Dispose();
+            await Console.Error.WriteLineAsync(ex.Message.ReplaceLineEndings(" "));
+            return LocalOptions.ExitUsage;
         }
+
+        var ports = builder.Configuration["urls"]!.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(u => new Uri(u).Port).Distinct().ToList();
+        builder.WebHost.ConfigureKestrel(o =>
+        {
+            foreach (var port in ports) o.Listen(IPAddress.Loopback, port);
+        });
 
         builder.Services.AddSingleton(instanceLock);
         builder.Services.AddSingleton(local);
@@ -44,7 +67,6 @@ public sealed class LocalProgram
         builder.Services.AddOpenApi();
 
         builder.Services.AddSingleton<IKeyStore>(keyStore);
-        var atkOptions = SefAtkOptions.From(builder.Configuration, environment.IsProduction());
         builder.Services.AddSefEngine(builder.Configuration, atkOptions, out _);
         builder.Services.AddAuthentication(LocalTokenAuthenticationHandler.Scheme)
             .AddScheme<AuthenticationSchemeOptions, LocalTokenAuthenticationHandler>(LocalTokenAuthenticationHandler.Scheme, null);
@@ -63,7 +85,19 @@ public sealed class LocalProgram
         app.MapGet("/healthz", () => Results.Text("ok")).AllowAnonymous().ExcludeFromDescription();
         app.MapControllers();
 
+        var exitCode = 0;
+        app.Lifetime.ApplicationStarted.Register(() =>
+        {
+            var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses ?? [];
+            if (addresses.Any(a => !LocalOptions.IsLoopbackUrls(a)))
+            {
+                exitCode = LocalOptions.ExitUsage;
+                Console.Error.WriteLine("Sef.Local is listening on a non-loopback address; stopping.");
+                app.Lifetime.StopApplication();
+            }
+        });
+
         await app.RunAsync();
-        return 0;
+        return exitCode;
     }
 }

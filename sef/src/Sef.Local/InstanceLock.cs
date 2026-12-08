@@ -16,7 +16,7 @@ public sealed class InstanceLock : IDisposable
         {
             return new InstanceLock(new FileStream(Path.Combine(dataDirectory, "sef.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
         }
-        catch (IOException)
+        catch (IOException ex) when (ex is not (DirectoryNotFoundException or PathTooLongException))
         {
             return null;
         }
