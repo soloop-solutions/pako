@@ -9,10 +9,11 @@ public static class LocalCli
 {
     private const string Snapshot = "snapshot";
     private const string MarkRestored = "mark-restored";
+    private const string IsPristine = "is-pristine";
     private const string Usage =
-        "Usage: Sef.Local snapshot --data <dir> --to <file> | Sef.Local mark-restored --data <dir> (both paths fully qualified)";
+        "Usage: Sef.Local snapshot --data <dir> --to <file> | Sef.Local mark-restored --data <dir> | Sef.Local is-pristine --data <dir> (all paths fully qualified)";
 
-    public static bool IsCommand(string[] args) => args.Length > 0 && args[0] is Snapshot or MarkRestored;
+    public static bool IsCommand(string[] args) => args.Length > 0 && args[0] is Snapshot or MarkRestored or IsPristine;
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, TimeProvider? clock = null)
     {
@@ -22,6 +23,11 @@ public static class LocalCli
             await error.WriteLineAsync(Usage);
             return LocalOptions.ExitUsage;
         }
+        if (args[0] == IsPristine && !File.Exists(DatabasePath(data)))
+        {
+            await output.WriteLineAsync("pristine");
+            return 0;
+        }
         if (!File.Exists(DatabasePath(data)))
         {
             await error.WriteLineAsync($"{DatabasePath(data)} does not exist.");
@@ -29,9 +35,12 @@ public static class LocalCli
         }
         try
         {
-            return args[0] == Snapshot
-                ? await SnapshotAsync(data, values["--to"], output, error)
-                : await MarkRestoredAsync(data, output, error, clock ?? TimeProvider.System);
+            return args[0] switch
+            {
+                Snapshot => await SnapshotAsync(data, values["--to"], output, error),
+                IsPristine => await IsPristineAsync(data, output, error),
+                _ => await MarkRestoredAsync(data, output, error, clock ?? TimeProvider.System),
+            };
         }
         catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -117,6 +126,32 @@ public static class LocalCli
         await output.WriteLineAsync(
             $"Marked as restored at {effective:O}: {registers} register(s) can no longer issue; sending continues. Onboard a new POS number to sell.{again}");
         return 0;
+    }
+
+    private static async Task<int> IsPristineAsync(string data, TextWriter output, TextWriter error)
+    {
+        if (await SchemaGuard.CheckAsync(data, CancellationToken.None) is { } newer)
+        {
+            await error.WriteLineAsync(newer);
+            return SchemaGuard.ExitNewerSchema;
+        }
+        var readOnly = new SqliteConnectionStringBuilder(LocalDbContext.ConnectionString(data)) { Pooling = false, Mode = SqliteOpenMode.ReadOnly };
+        await using var connection = new SqliteConnection(readOnly.ToString());
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT (SELECT count(*) FROM coupons), (SELECT count(*) FROM registers), (SELECT count(*) FROM register_certificates), (SELECT count(*) FROM transmission_log)";
+        await using var reader = await command.ExecuteReaderAsync();
+        await reader.ReadAsync();
+        long coupons = reader.GetInt64(0), registers = reader.GetInt64(1), certificates = reader.GetInt64(2), transmissions = reader.GetInt64(3);
+        if (coupons + registers + certificates + transmissions == 0)
+        {
+            await output.WriteLineAsync("pristine");
+            return 0;
+        }
+        await output.WriteLineAsync(
+            $"not-pristine: coupons={coupons} registers={registers} register_certificates={certificates} transmission_log={transmissions}");
+        return 1;
     }
 
     private static string DatabasePath(string data) => Path.Combine(data, "sef.db");

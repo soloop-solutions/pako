@@ -300,4 +300,122 @@ public class LocalCliTests
             Directory.Delete(directory, true);
         }
     }
+
+    private static async Task WithDirectory(Func<string, Task> body)
+    {
+        var directory = LocalHost.NewDirectory();
+        Directory.CreateDirectory(directory);
+        try
+        {
+            await body(directory);
+        }
+        finally
+        {
+            LocalStore.ClearPool(directory);
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public Task IsPristine_NoDatabase_Pristine() => WithDirectory(async directory =>
+    {
+        var (exit, output, error) = await Run("is-pristine", "--data", directory);
+
+        Assert.True(exit == 0, error);
+        Assert.Equal("pristine", output.Trim());
+        Assert.False(File.Exists(Path.Combine(directory, "sef.db")));
+    });
+
+    [Fact]
+    public Task IsPristine_EmptyMigratedDatabase_Pristine() => WithDirectory(async directory =>
+    {
+        await using (var db = Open(directory)) await db.Database.MigrateAsync();
+        LocalStore.ClearPool(directory);
+        var before = await File.ReadAllBytesAsync(Path.Combine(directory, "sef.db"));
+
+        var (exit, output, error) = await Run("is-pristine", "--data", directory);
+
+        Assert.True(exit == 0, error);
+        Assert.Equal("pristine", output.Trim());
+        Assert.Equal(before, await File.ReadAllBytesAsync(Path.Combine(directory, "sef.db")));
+    });
+
+    [Fact]
+    public Task IsPristine_TenantBoundOnly_Pristine_EvenWhileHostRuns() => WithDirectory(async directory =>
+    {
+        await using var host = await LocalHost.StartAsync(directory: directory);
+        Assert.NotNull(await host.WithStoreAsync(async db => (await ((LocalDbContext)db).Settings.AsNoTracking().SingleAsync()).TenantId));
+
+        var (exit, output, error) = await Run("is-pristine", "--data", directory);
+
+        Assert.True(exit == 0, error);
+        Assert.Equal("pristine", output.Trim());
+    });
+
+    [Fact]
+    public Task IsPristine_WithRegister_NotPristine() => WithDirectory(async directory =>
+    {
+        await using (var host = await LocalHost.StartAsync(directory: directory)) await host.OnboardedRegisterAsync(1, 1);
+        LocalStore.ClearPool(directory);
+
+        var (exit, output, _) = await Run("is-pristine", "--data", directory);
+
+        Assert.Equal(1, exit);
+        Assert.StartsWith("not-pristine:", output.Trim());
+        Assert.Contains("registers=1", output);
+        Assert.Contains("coupons=0", output);
+    });
+
+    [Fact]
+    public Task IsPristine_WithCoupon_NotPristine() => WithDirectory(async directory =>
+    {
+        await using (var host = await LocalHost.StartAsync(directory: directory))
+        {
+            var register = await host.OnboardedRegisterAsync(1, 1);
+            await ClockGuardTests.Issued(host, register, "pristine-check");
+        }
+        LocalStore.ClearPool(directory);
+
+        var (exit, output, _) = await Run("is-pristine", "--data", directory);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("coupons=1", output);
+    });
+
+    [Fact]
+    public Task IsPristine_NewerSchema_Exits78() => WithDirectory(async directory =>
+    {
+        await using (var db = Open(directory))
+        {
+            await db.Database.MigrateAsync();
+            await db.Database.ExecuteSqlRawAsync(
+                "INSERT INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ('20991231000000_FromANewerBuild', '10.0.11')");
+        }
+        LocalStore.ClearPool(directory);
+
+        var (exit, _, error) = await Run("is-pristine", "--data", directory);
+
+        Assert.Equal(78, exit);
+        Assert.Contains("20991231000000_FromANewerBuild", error);
+    });
+
+    [Fact]
+    public Task IsPristine_GarbageFile_Exits78() => WithDirectory(async directory =>
+    {
+        await File.WriteAllTextAsync(Path.Combine(directory, "sef.db"), "this is not a database file at all, just text padding it out....");
+
+        var (exit, output, error) = await Run("is-pristine", "--data", directory);
+
+        Assert.Equal(78, exit);
+        Assert.Equal("", output);
+        Assert.DoesNotContain('\n', error.TrimEnd());
+    });
+
+    [Fact]
+    public async Task IsPristine_Usage_Exits64()
+    {
+        Assert.Equal(64, (await Run("is-pristine")).Exit);
+        Assert.Equal(64, (await Run("is-pristine", "--data", "relative/dir")).Exit);
+        Assert.Equal(64, (await Run("is-pristine", "--data", Path.GetTempPath(), "--to", Path.Combine(Path.GetTempPath(), "x.db"))).Exit);
+    }
 }
