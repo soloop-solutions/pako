@@ -6,6 +6,7 @@ import type { DesktopPaths } from './paths'
 
 export interface SefSecretsFs extends ConfigFs {
   rename(from: string, to: string): Promise<void>
+  rm(path: string): Promise<void>
 }
 
 export interface SefSecretsDeps {
@@ -35,11 +36,20 @@ const realFs: SefSecretsFs = {
     }
   },
   readFile: (p) => nodeFs.readFile(p, 'utf8'),
-  writeFile: (p, d) => nodeFs.writeFile(p, d, { encoding: 'utf8', mode: 0o600 }),
+  writeFile: async (p, d) => {
+    const handle = await nodeFs.open(p, 'w', 0o600)
+    try {
+      await handle.writeFile(d, 'utf8')
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
+  },
   mkdir: async (p) => {
     await nodeFs.mkdir(p, { recursive: true })
   },
   rename: (from, to) => nodeFs.rename(from, to),
+  rm: (p) => nodeFs.rm(p, { force: true }),
 }
 
 const TOKEN_SHAPE = /^sef_[0-9a-f]{32}_[A-Za-z0-9_-]{43}$/
@@ -55,7 +65,9 @@ export async function loadOrCreateSefSecrets(paths: DesktopPaths, deps: SefSecre
     const opened = await tryOpen(paths.sefSecretsFile, fs, safe)
     if (opened) return { ok: true, ...opened, created: false }
     const stamp = now().toISOString().replace(/[:.]/g, '-')
-    const aside = nodePath.join(nodePath.dirname(paths.sefSecretsFile), `sef-secrets.unreadable-${stamp}.json`)
+    const dir = nodePath.dirname(paths.sefSecretsFile)
+    let aside = nodePath.join(dir, `sef-secrets.unreadable-${stamp}.json`)
+    for (let n = 1; await fs.exists(aside); n++) aside = nodePath.join(dir, `sef-secrets.unreadable-${stamp}-${n}.json`)
     await fs.rename(paths.sefSecretsFile, aside)
   }
 
@@ -67,7 +79,14 @@ export async function loadOrCreateSefSecrets(paths: DesktopPaths, deps: SefSecre
     sealedToken: safe.encryptString(token).toString('base64'),
   }
   await fs.mkdir(paths.dataDir)
-  await fs.writeFile(paths.sefSecretsFile, JSON.stringify(stored, null, 2))
+  const tmp = `${paths.sefSecretsFile}.${randomBytes(6).toString('hex')}.tmp`
+  try {
+    await fs.writeFile(tmp, JSON.stringify(stored, null, 2))
+    await fs.rename(tmp, paths.sefSecretsFile)
+  } catch (error) {
+    await fs.rm(tmp).catch(() => {})
+    throw error
+  }
   return { ok: true, masterKey, token, created: true }
 }
 
@@ -76,8 +95,9 @@ async function tryOpen(
   fs: SefSecretsFs,
   safe: SafeStorageLike,
 ): Promise<{ masterKey: string; token: string } | null> {
+  const text = await fs.readFile(file)
   try {
-    const stored = JSON.parse(await fs.readFile(file)) as Partial<StoredSefSecrets>
+    const stored = JSON.parse(text) as Partial<StoredSefSecrets>
     if (stored.version !== 1 || typeof stored.sealedMasterKey !== 'string' || typeof stored.sealedToken !== 'string') return null
     const masterKey = safe.decryptString(Buffer.from(stored.sealedMasterKey, 'base64'))
     const token = safe.decryptString(Buffer.from(stored.sealedToken, 'base64'))

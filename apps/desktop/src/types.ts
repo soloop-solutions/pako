@@ -8,6 +8,7 @@ export interface ChildLike {
 export interface SpawnOptions {
   env?: Record<string, string>
   cwd?: string
+  inheritEnv?: boolean
 }
 
 export type SpawnFn = (command: string, args: string[], options?: SpawnOptions) => ChildLike

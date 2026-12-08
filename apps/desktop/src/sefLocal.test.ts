@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { buildApiEnv } from './api'
 import { buildSefLocalEnv, SefLocalProcess } from './sefLocal'
+import { buildChildEnv } from './spawn'
 import { ChildExitError } from './types'
 import type { ChildLike } from './types'
 
 const token = `sef_${'a'.repeat(32)}_${'B'.repeat(43)}`
 const masterKey = Buffer.alloc(32, 7).toString('base64')
-const atk = { applicationId: 'app-1', baseUrl: 'https://fiskalizimi.atk-ks.org' }
+const atk = { applicationId: '12345', baseUrl: 'https://fiskalizimi.atk-ks.org' }
 
 describe('sefEnv', () => {
   it('sefEnv: loopback url, test host -> Staging, real host -> Production', () => {
@@ -14,7 +15,7 @@ describe('sefEnv', () => {
     expect(real.ASPNETCORE_URLS).toBe('http://127.0.0.1:6100')
     expect(real.ASPNETCORE_ENVIRONMENT).toBe('Production')
     expect(real.SEF_LOCAL_DATA).toBe('/d/sef')
-    expect(real.SEF_ATK_APPLICATION_ID).toBe('app-1')
+    expect(real.SEF_ATK_APPLICATION_ID).toBe('12345')
     expect(real.SEF_ATK_BASE_URL).toBe('https://fiskalizimi.atk-ks.org')
     expect('SEF_ATK_CA_ROOT_PEM' in real).toBe(false)
     const test = buildSefLocalEnv({
@@ -22,10 +23,10 @@ describe('sefEnv', () => {
       dataDir: '/d/sef',
       token,
       masterKey,
-      atk: { applicationId: 'a', baseUrl: 'https://fiskalizimi-test.atk-ks.org/api', caRootPem: 'PEM' },
+      atk: { applicationId: '7', baseUrl: 'https://fiskalizimi-test.atk-ks.org/api', caRootPem: '-----BEGIN CERTIFICATE-----\nX' },
     })
     expect(test.ASPNETCORE_ENVIRONMENT).toBe('Staging')
-    expect(test.SEF_ATK_CA_ROOT_PEM).toBe('PEM')
+    expect(test.SEF_ATK_CA_ROOT_PEM).toBe('-----BEGIN CERTIFICATE-----\nX')
   })
 
   it('sefEnv: key and token only in the sef child env, never in buildApiEnv\'s master key', () => {
@@ -97,5 +98,46 @@ describe('SefLocalProcess', () => {
     const err = await locked.waitHealthy(5000).catch((e) => e)
     expect(err).toBeInstanceOf(ChildExitError)
     expect(err).toMatchObject({ code: 75 })
+  })
+})
+
+describe('sefChildEnv', () => {
+  const parent = {
+    PATH: '/bin',
+    SystemRoot: 'C:\\Windows',
+    HTTP_PORTS: '80',
+    HTTPS_PORTS: '443',
+    ASPNETCORE_HTTP_PORTS: '80',
+    ASPNETCORE_HTTPS_PORTS: '443',
+    DOTNET_HTTP_PORTS: '80',
+    DOTNET_HTTPS_PORTS: '443',
+    Kestrel__Endpoints__Http__Url: 'http://0.0.0.0:80',
+    URLS: 'http://0.0.0.0:80',
+    ASPNETCORE_URLS: 'http://0.0.0.0:80',
+    SEF_KEY_OLD: 'k',
+    Sef__AllowDevKey: 'true',
+    Jwt__Key: 'secret',
+  }
+
+  it('sefChildEnv: refused variables never reach the sef child, allowlisted do', () => {
+    const env = buildChildEnv(parent, { env: { SEF_KEY: 'k' }, inheritEnv: false })
+    expect(Object.keys(env).sort()).toEqual(['PATH', 'SEF_KEY', 'SystemRoot'])
+  })
+
+  it('sefChildEnv: default spawn still inherits the parent env', () => {
+    const env = buildChildEnv(parent, { env: { A: '1' } })
+    expect(env.Jwt__Key).toBe('secret')
+    expect(env.A).toBe('1')
+  })
+
+  it('sefChildEnv: SefLocalProcess asks for an isolated env, ApiProcess does not', async () => {
+    const seen: (boolean | undefined)[] = []
+    const mk = (): ChildLike => ({ pid: 1, on() {}, kill() {} })
+    const sef = new SefLocalProcess({ exePath: '/r/Sef.Local', port: 1, env: {}, spawn: (_c, _a, o) => (seen.push(o?.inheritEnv), mk()) })
+    await sef.start()
+    const { ApiProcess } = await import('./api')
+    const api = new ApiProcess({ exePath: '/r/Pako.Api', port: 1, env: {}, spawn: (_c, _a, o) => (seen.push(o?.inheritEnv), mk()) })
+    await api.start()
+    expect(seen).toEqual([false, undefined])
   })
 })

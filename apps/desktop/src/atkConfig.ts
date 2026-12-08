@@ -30,16 +30,17 @@ export async function readAtkConfig(file: string, fs: AtkConfigFs = realFs): Pro
     throw new Error('ATK config must be a JSON object')
   }
   const raw = parsed as Record<string, unknown>
-  if (typeof raw.applicationId !== 'string' || raw.applicationId.trim().length === 0) {
-    throw new Error('ATK config applicationId is required')
+  const applicationId = typeof raw.applicationId === 'number' && Number.isSafeInteger(raw.applicationId) ? String(raw.applicationId) : raw.applicationId
+  if (typeof applicationId !== 'string' || !/^[0-9]+$/.test(applicationId) || /^0+$/.test(applicationId)) {
+    throw new Error('ATK config applicationId must be a positive number')
   }
   if (typeof raw.baseUrl !== 'string' || !isHttpsUrl(raw.baseUrl)) {
     throw new Error('ATK config baseUrl must be an https URL')
   }
-  if (raw.caRootPem !== undefined && (typeof raw.caRootPem !== 'string' || raw.caRootPem.length === 0)) {
-    throw new Error('ATK config caRootPem must be a non-empty string')
+  if (raw.caRootPem !== undefined && (typeof raw.caRootPem !== 'string' || !raw.caRootPem.includes('-----BEGIN CERTIFICATE-----'))) {
+    throw new Error('ATK config caRootPem must be a PEM certificate')
   }
-  const config: AtkConfig = { applicationId: raw.applicationId, baseUrl: raw.baseUrl }
+  const config: AtkConfig = { applicationId, baseUrl: raw.baseUrl }
   if (raw.caRootPem !== undefined) config.caRootPem = raw.caRootPem
   return config
 }

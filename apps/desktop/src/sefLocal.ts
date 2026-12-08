@@ -1,6 +1,7 @@
 import nodePath from 'node:path'
 import type { AtkConfig } from './atkConfig'
 import { defaultSpawn } from './spawn'
+import type { HealthyChild } from './supervisor'
 import { ChildExitError, type ChildLike, type SpawnFn } from './types'
 
 export const ATK_TEST_HOST = 'fiskalizimi-test.atk-ks.org'
@@ -37,7 +38,7 @@ export function buildSefLocalEnv(input: SefLocalEnvInput): Record<string, string
   return env
 }
 
-export class SefLocalProcess {
+export class SefLocalProcess implements HealthyChild {
   private readonly spawn: SpawnFn
   private readonly fetchFn: (url: string) => Promise<{ status: number }>
   private readonly now: () => number
@@ -66,7 +67,7 @@ export class SefLocalProcess {
   }
 
   async start(): Promise<void> {
-    const child = this.spawn(this.opts.exePath, [], { env: this.opts.env, cwd: nodePath.dirname(this.opts.exePath) })
+    const child = this.spawn(this.opts.exePath, [], { env: this.opts.env, cwd: nodePath.dirname(this.opts.exePath), inheritEnv: false })
     this.child = child
     child.on('exit', (code) => {
       if (this.child === child) {
