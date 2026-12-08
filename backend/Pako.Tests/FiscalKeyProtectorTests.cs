@@ -27,6 +27,20 @@ public class FiscalKeyProtectorTests
     }
 
     [Fact]
+    public void FrozenFiscalKeyBlob_StillUnprotects_AndOtherPurposesCannotReadIt()
+    {
+        var key = Convert.ToBase64String(Enumerable.Range(0, 32).Select(i => (byte)i).ToArray());
+        const string blob = "fk1.v1.KDhAoGsH3CmDTbuJ.eE8Vz2XwaEILrJrpJPcvxsEMcfpn44c82L5WEktRC+wDk/qHgb96rhsOg8JCQV0tvRbDEa7DB6mJr/M6pkkCH5/JJVg=.ITzHtaGSIPECPGX1g1OZrQ==";
+        var register = Guid.Parse("3f2b8c1e-5d4a-4e7b-9a6c-1b2d3e4f5a6b");
+        var protector = FiscalKeyProtector.From(Config(("PAKO_FISCAL_KEY", key)), allowDevFallback: false);
+        Assert.Equal(Pem, protector.Unprotect(blob, register));
+        Assert.Throws<FiscalKeyUnreadableException>(() => protector.Unprotect(blob, Pako.Api.Services.Sef.SefCredentialStore.Purpose, register));
+        var credential = protector.Protect("token", Pako.Api.Services.Sef.SefCredentialStore.Purpose, register);
+        Assert.Throws<FiscalKeyUnreadableException>(() => protector.Unprotect(credential, register));
+        Assert.Equal("token", protector.Unprotect(credential, Pako.Api.Services.Sef.SefCredentialStore.Purpose, register));
+    }
+
+    [Fact]
     public void Unprotect_RefusesABlobMovedToAnotherRegister_Neni25_5()
     {
         var protector = FiscalKeyProtector.From(Config(("PAKO_FISCAL_KEY", NewKey())), allowDevFallback: false);

@@ -2181,4 +2181,10 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="PosSefAtkRejected" xml:space="preserve">
     <value>ATK refused the onboarding request. Check the verification code and the business details, then try again.</value>
   </data>
+  <data name="PosSefCredentialMissing" xml:space="preserve">
+    <value>No fiscal service credential is set for this company.</value>
+  </data>
+  <data name="PosSefCredentialTenantMismatch" xml:space="preserve">
+    <value>This credential belongs to another company.</value>
+  </data>
 </root>

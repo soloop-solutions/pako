@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Localization;
+using Pako.Api.Services.Fiscal;
 using Sef.Client;
 using Sef.Contracts;
 using Sef.Fiscal.Xk;
@@ -7,7 +8,7 @@ using Sef.Fiscal.Xk.Issuing;
 
 namespace Pako.Api.Services.Sef;
 
-public sealed class HttpSefGateway(SefClient client, InProcessSefGateway training, IStringLocalizer<ErrorMessages> localizer, ILogger<HttpSefGateway> logger)
+public sealed class HttpSefGateway(SefClientFactory clients, InProcessSefGateway training, IStringLocalizer<ErrorMessages> localizer, ILogger<HttpSefGateway> logger)
     : ISefGateway
 {
     public bool HoldsKeysLocally => false;
@@ -20,10 +21,11 @@ public sealed class HttpSefGateway(SefClient client, InProcessSefGateway trainin
             logger.LogError("Order {OrderId} cannot be issued: register {RegisterId} is not linked to the SEF", issue.OrderId, issue.Request.RegisterId);
             throw new PosSefRefusedException(localizer["PosSefRegisterNotLinked"].Value);
         }
+        var client = await ClientForAsync(issue, ct);
         var request = ToContract(issue.Request, sefRegisterId, issue.IdempotencyKey, Kind(issue.Request.Type), issue.Request.ReferenceNo);
         try
         {
-            return ToIssued(await IssueOrAdoptAsync(issue, request, ct));
+            return ToIssued(await IssueOrAdoptAsync(client, issue, request, ct));
         }
         catch (SefProblemException ex) when (ex.Code == ProblemCodes.KeyUnavailable)
         {
@@ -54,7 +56,25 @@ public sealed class HttpSefGateway(SefClient client, InProcessSefGateway trainin
         }
     }
 
-    private async Task<CouponResponse> IssueOrAdoptAsync(SefIssue issue, IssueCouponRequest request, CancellationToken ct)
+    private async Task<SefClient> ClientForAsync(SefIssue issue, CancellationToken ct)
+    {
+        try
+        {
+            return await clients.ForCompanyAsync(issue.Request.CompanyId, ct);
+        }
+        catch (SefCredentialMissingException)
+        {
+            logger.LogError("Order {OrderId} cannot be issued: company {CompanyId} has no SEF credential", issue.OrderId, issue.Request.CompanyId);
+            throw new PosSefRefusedException(localizer["PosSefCredentialMissing"].Value);
+        }
+        catch (Exception ex) when (ex is FiscalKeyNotConfiguredException or FiscalKeyUnreadableException)
+        {
+            logger.LogError("Order {OrderId} cannot be issued: the SEF credential of company {CompanyId} cannot be decrypted", issue.OrderId, issue.Request.CompanyId);
+            throw new PosFiscalKeyUnavailableException(localizer["PosFiscalKeyUnavailable"].Value);
+        }
+    }
+
+    private async Task<CouponResponse> IssueOrAdoptAsync(SefClient client, SefIssue issue, IssueCouponRequest request, CancellationToken ct)
     {
         try
         {

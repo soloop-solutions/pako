@@ -2181,4 +2181,10 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="PosSefAtkRejected" xml:space="preserve">
     <value>ATK e refuzoi kërkesën për regjistrim. Kontrolloni kodin e verifikimit dhe të dhënat e biznesit, pastaj provoni përsëri.</value>
   </data>
+  <data name="PosSefCredentialMissing" xml:space="preserve">
+    <value>Nuk është vendosur kredenciali i shërbimit fiskal për këtë kompani.</value>
+  </data>
+  <data name="PosSefCredentialTenantMismatch" xml:space="preserve">
+    <value>Ky kredencial i përket një kompanie tjetër.</value>
+  </data>
 </root>

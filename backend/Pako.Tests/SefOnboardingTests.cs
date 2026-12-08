@@ -28,6 +28,7 @@ public partial class PosTests
 
         public Guid SefId { get; } = Guid.NewGuid();
         public List<string> Paths { get; } = [];
+        public List<string?> Authorizations { get; } = [];
         public List<CreateRegisterRequest> Created { get; } = [];
         public List<OnboardRegisterRequest> Onboarded { get; } = [];
         public List<UploadCertificateRequest> Uploaded { get; } = [];
@@ -49,6 +50,7 @@ public partial class PosTests
         {
             var path = request.RequestUri!.AbsolutePath;
             var route = $"{request.Method} {path}";
+            Authorizations.Add(request.Headers.Authorization?.ToString());
             Paths.Add(route);
             if (Down) throw new HttpRequestException("the SEF is down in this test");
             if (Problem is { } problem && ProblemOn is not null && route.EndsWith(ProblemOn, StringComparison.Ordinal)) return Reply(ProblemStatus, problem);
@@ -90,8 +92,6 @@ public partial class PosTests
         }
     }
 
-    private static SefClient SefOver(FakeSefRegisters fake) => new(new HttpClient(fake) { BaseAddress = new Uri("https://sef.test/") });
-
     private static AtkFiscalClient AtkOver(CountingAtkHandler atk) => new(new HttpClient(atk) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) });
 
     private async Task<(Co C, RegisterResponse Register)> UnlinkedRegisterAsync(string? fiscalizationNumber = "FN-1")
@@ -114,7 +114,7 @@ public partial class PosTests
         var atk = new CountingAtkHandler();
 
         var result = await Pos(c).AtkOnboard(c.Id, register.Id, new AtkOnboardRequest("123456", "Market Co"), AtkOver(atk), new AtkOptions { ApplicationId = 77 },
-            new ThrowingKeys(), RemoteMode, SefOver(fake));
+            new ThrowingKeys(), RemoteMode, SefOver(c, fake));
 
         Assert.IsType<OkObjectResult>(result.Result);
         Assert.Equal(["POST /v1/registers", $"POST /v1/registers/{fake.SefId}/onboard"], fake.Paths);
@@ -134,7 +134,7 @@ public partial class PosTests
         var expected = fake.Onboard(fake.CertificatePem);
 
         var result = await Pos(c).AtkOnboard(c.Id, register.Id, new AtkOnboardRequest("123456", "Market Co"), AtkOver(new CountingAtkHandler()),
-            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(fake));
+            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(c, fake));
 
         var response = (AtkOnboardResponse)Assert.IsType<OkObjectResult>(result.Result).Value!;
         Assert.Equal((expected.CertificateNotAfter!.Value.UtcDateTime, expected.CertificateThumbprint), (response.CertificateExpiry, response.Thumbprint));
@@ -147,7 +147,7 @@ public partial class PosTests
 
         fake.CertificatePem = TillCertificate(811234567).CertificatePem;
         var again = await Pos(c).AtkOnboard(c.Id, register.Id, new AtkOnboardRequest("123456", "Market Co"), AtkOver(new CountingAtkHandler()),
-            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(fake));
+            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(c, fake));
 
         Assert.IsType<OkObjectResult>(again.Result);
         Assert.Single(fake.Created);
@@ -166,8 +166,8 @@ public partial class PosTests
         fake.Existing.Add(new SefRegisterResponse(fake.SefId, 1, 1, null, null, true, true));
 
         var onboard = await Pos(c).AtkOnboard(c.Id, register.Id, new AtkOnboardRequest("123456", "Market Co"), AtkOver(new CountingAtkHandler()),
-            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(fake));
-        var verify = await Pos(c).AtkVerify(c.Id, register.Id, AtkOver(new CountingAtkHandler()), new AtkOptions { ApplicationId = 77 }, RemoteMode, SefOver(fake));
+            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(c, fake));
+        var verify = await Pos(c).AtkVerify(c.Id, register.Id, AtkOver(new CountingAtkHandler()), new AtkOptions { ApplicationId = 77 }, RemoteMode, SefOver(c, fake));
 
         foreach (var result in new[] { onboard.Result, verify.Result })
         {
@@ -196,7 +196,7 @@ public partial class PosTests
         var fake = new FakeSefRegisters();
 
         var result = await Pos(c).AtkOnboard(c.Id, register.Id, new AtkOnboardRequest("123456", "Market Co"), AtkOver(new CountingAtkHandler()),
-            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(fake));
+            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(c, fake));
 
         Assert.Equal(Text("PosReonboardPendingCoupons"), Assert.IsType<BadRequestObjectResult>(result.Result).Value);
         Assert.Empty(fake.Paths);
@@ -232,7 +232,7 @@ public partial class PosTests
         var fake = new FakeSefRegisters();
         var atk = new CountingAtkHandler();
 
-        var result = await Pos(c).AtkVerify(c.Id, register.Id, AtkOver(atk), new AtkOptions { ApplicationId = 77 }, RemoteMode, SefOver(fake));
+        var result = await Pos(c).AtkVerify(c.Id, register.Id, AtkOver(atk), new AtkOptions { ApplicationId = 77 }, RemoteMode, SefOver(c, fake));
 
         Assert.IsType<OkObjectResult>(result.Result);
         Assert.Equal(["POST /v1/registers", $"POST /v1/registers/{fake.SefId}/verify"], fake.Paths);
@@ -257,7 +257,7 @@ public partial class PosTests
         var fake = new FakeSefRegisters { ProblemOn = "/onboard", Problem = new ProblemResponse(code, "sef says no"), ProblemStatus = status };
 
         var result = await Pos(c).AtkOnboard(c.Id, register.Id, new AtkOnboardRequest("123456", "Market Co"), AtkOver(new CountingAtkHandler()),
-            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(fake));
+            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(c, fake));
 
         var error = Assert.IsAssignableFrom<ObjectResult>(result.Result);
         Assert.Equal((expectedStatus, (object?)Text(expectedKey)), (error.StatusCode, error.Value));
@@ -276,7 +276,7 @@ public partial class PosTests
         var fake = new FakeSefRegisters { ProblemOn = "/onboard", Problem = new ProblemResponse(code, "sef says no"), ProblemStatus = status };
 
         var result = await Pos(c).AtkOnboard(c.Id, register.Id, new AtkOnboardRequest("123456", "Market Co"), AtkOver(new CountingAtkHandler()),
-            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(fake));
+            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(c, fake));
 
         var error = Assert.IsType<BadRequestObjectResult>(result.Result);
         Assert.Equal(Text(expectedKey), error.Value);
@@ -290,7 +290,7 @@ public partial class PosTests
         var fake = new FakeSefRegisters { Down = true };
 
         var result = await Pos(c).AtkOnboard(c.Id, register.Id, new AtkOnboardRequest("123456", "Market Co"), AtkOver(new CountingAtkHandler()),
-            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(fake));
+            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(c, fake));
 
         var error = Assert.IsAssignableFrom<ObjectResult>(result.Result);
         Assert.Equal((503, (object?)Text("PosSefOnboardingUnavailable")), (error.StatusCode, error.Value));
@@ -305,7 +305,7 @@ public partial class PosTests
         var (key, pem) = TillCertificate(811234567);
         key.Dispose();
 
-        var unlinked = await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(pem), new AtkOptions(), new ThrowingKeys(), RemoteMode, SefOver(fake));
+        var unlinked = await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(pem), new AtkOptions(), new ThrowingKeys(), RemoteMode, SefOver(c, fake));
         Assert.Equal(Text("PosSefRegisterNotLinked"), Assert.IsType<BadRequestObjectResult>(unlinked.Result).Value);
         Assert.Empty(fake.Paths);
 
@@ -313,7 +313,7 @@ public partial class PosTests
         entity.SefRegisterId = fake.SefId;
         await c.Db.SaveChangesAsync();
 
-        var result = await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(pem), new AtkOptions(), new ThrowingKeys(), RemoteMode, SefOver(fake));
+        var result = await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(pem), new AtkOptions(), new ThrowingKeys(), RemoteMode, SefOver(c, fake));
 
         Assert.IsType<OkObjectResult>(result.Result);
         Assert.Equal([$"PUT /v1/registers/{fake.SefId}/certificate"], fake.Paths);
@@ -335,7 +335,7 @@ public partial class PosTests
         var (key, pem) = TillCertificate(811234567);
         key.Dispose();
 
-        var result = await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(pem), new AtkOptions(), new ThrowingKeys(), RemoteMode, SefOver(fake));
+        var result = await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(pem), new AtkOptions(), new ThrowingKeys(), RemoteMode, SefOver(c, fake));
 
         Assert.Equal(Text("PosCertificateInvalid"), Assert.IsType<BadRequestObjectResult>(result.Result).Value);
         Assert.Null((await ReloadRegisterAsync(c)).CertificatePem);
@@ -349,7 +349,7 @@ public partial class PosTests
         using var key = FiscalPki.GenerateKey();
 
         var result = await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(key.ExportPkcs8PrivateKeyPem()), new AtkOptions(), new ThrowingKeys(),
-            RemoteMode, SefOver(fake));
+            RemoteMode, SefOver(c, fake));
 
         Assert.Equal(Text("PosPrivateKeyRefused"), Assert.IsType<BadRequestObjectResult>(result.Result).Value);
         Assert.Empty(fake.Paths);
@@ -365,7 +365,7 @@ public partial class PosTests
         var atk = new CountingAtkHandler();
 
         var result = await Pos(c).AtkOnboard(c.Id, register.Id, new AtkOnboardRequest("123456", "Market Co"), AtkOver(atk), new AtkOptions { ApplicationId = 77 },
-            Keys, new SefModeOptions { Mode = mode }, SefOver(fake));
+            Keys, new SefModeOptions { Mode = mode }, SefOver(c, fake));
 
         Assert.Equal(502, Assert.IsAssignableFrom<ObjectResult>(result.Result).StatusCode);
         Assert.Equal(1, atk.Calls);

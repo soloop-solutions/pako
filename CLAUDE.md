@@ -106,7 +106,9 @@ pnpm --filter web build
   numbering, send policy), `Sef.Contracts`, `Sef.Client` (typed HTTP client), `Sef.Cloud` (host, own Postgres schema
   `sef`, one squashed migration `InitialSefSchema`), `tests/Sef.Tests`. `Sef.*` never references `Pako.*`.
 - PAKO picks the coupon path with `Sef:Mode`: `InProcess` (default, PAKO signs and sends), `Shadow` (PAKO signs, SEF
-  gets Training copies), `Remote` (SEF signs). Shadow and Remote need `Sef:BaseUrl` and `Sef:ApiKey`.
+  gets Training copies), `Remote` (SEF signs). Shadow and Remote need `Sef:BaseUrl`; each company's SEF
+  credential is stored encrypted in `sef_credentials` (platform admin, `PUT api/companies/{id}/pos/sef-credential`,
+  checked against `GET /v1/tenant`). `Sef:ApiKey` is retired: PAKO refuses to start while it is set.
 - `Remote` is refused outside Development unless `Sef:AllowRemote=true`. PAKO still sends coupons to ATK itself, so
   Remote must stay off in hosted environments until the blockers in `docs/SEF_CUTOVER.md` section 8 are closed.
 - SEF host: `SEF_KEY` (or `SEF_KEY_<ID>` + `SEF_KEY_ACTIVE`) outside Development; `Sef:AllowDevKey` only in

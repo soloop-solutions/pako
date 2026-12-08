@@ -456,3 +456,8 @@ public record SavePosDeviceRequest(string Name);
 // PairCode: the same link as 8 characters ("K7M4-QP2X"), typed on a till PC (desktop till mode).
 public record PosDeviceLinkResponse(Guid DeviceId, string Name, string Code, DateTime ExpiresAt, string? PairCode = null);
 public record ConnectPosDeviceRequest(string Code);
+public record SaveSefCredentialRequest(string Token)
+{
+    public override string ToString() => "SaveSefCredentialRequest { Token = (redacted) }";
+}
+public record SefCredentialResponse(bool Configured, Guid? TenantId = null, DateTime? SetAt = null);

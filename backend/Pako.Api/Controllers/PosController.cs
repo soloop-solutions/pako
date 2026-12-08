@@ -190,14 +190,15 @@ public class PosController : ControllerBase
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<RegisterResponse>> SaveCertificate(Guid companyId, Guid registerId, SaveRegisterCertificateRequest request,
         [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector,
-        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClient? sefClient = null)
+        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClientFactory? sefClients = null)
     {
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
         if (request.CertificatePem.Contains("PRIVATE KEY", StringComparison.OrdinalIgnoreCase)) return BadRequest(_localizer["PosPrivateKeyRefused"].Value);
         if (sefMode?.Mode == SefMode.Remote)
         {
-            return sefClient is null ? SefClientMissing(register) : await SaveCertificateThroughSefAsync(register, request.CertificatePem, sefClient);
+            var (sefClient, sefError) = await SefClientForAsync(register, sefClients);
+            return sefClient is null ? sefError! : await SaveCertificateThroughSefAsync(register, request.CertificatePem, sefClient);
         }
         var holdsKey = !string.IsNullOrEmpty(register.EncryptedPrivateKeyPem);
         if (atkOptions.Strict && atkOptions.CaRoots.Count == 0 && !holdsKey) return BadRequest(_localizer["PosCertificateUploadDisabled"].Value);
@@ -287,7 +288,7 @@ public class PosController : ControllerBase
     [HttpPost("registers/{registerId:guid}/atk-verify", Name = "AtkVerifyRegister")]
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<Contracts.AtkVerifyResponse>> AtkVerify(Guid companyId, Guid registerId, [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions,
-        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClient? sefClient = null)
+        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClientFactory? sefClients = null)
     {
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
@@ -303,7 +304,8 @@ public class PosController : ControllerBase
 
         if (sefMode?.Mode == SefMode.Remote)
         {
-            if (sefClient is null) return SefClientMissing(register);
+            var (sefClient, sefError) = await SefClientForAsync(register, sefClients);
+            if (sefClient is null) return sefError!;
             try
             {
                 if (await LinkSefRegisterAsync(register, store, nui, sefClient) is not { } sefRegisterId) return Conflict(_localizer["PosSefRegisterConflict"].Value);
@@ -336,7 +338,7 @@ public class PosController : ControllerBase
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<AtkOnboardResponse>> AtkOnboard(Guid companyId, Guid registerId, [FromBody] AtkOnboardRequest request,
         [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector,
-        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClient? sefClient = null)
+        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClientFactory? sefClients = null)
     {
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
@@ -358,7 +360,8 @@ public class PosController : ControllerBase
 
         if (sefMode?.Mode == SefMode.Remote)
         {
-            if (sefClient is null) return SefClientMissing(register);
+            var (sefClient, sefError) = await SefClientForAsync(register, sefClients);
+            if (sefClient is null) return sefError!;
             try
             {
                 if (await LinkSefRegisterAsync(register, store, nui, sefClient) is not { } sefRegisterId) return Conflict(_localizer["PosSefRegisterConflict"].Value);
@@ -458,6 +461,25 @@ public class PosController : ControllerBase
         }
         await _db.SaveChangesAsync();
         return Ok(await RegisterResponseAsync(register));
+    }
+
+    private async Task<(SefClient? Client, ObjectResult? Error)> SefClientForAsync(PosRegister register, SefClientFactory? sefClients)
+    {
+        if (sefClients is null) return (null, SefClientMissing(register));
+        try
+        {
+            return (await sefClients.ForCompanyAsync(register.CompanyId, CancellationToken.None), null);
+        }
+        catch (SefCredentialMissingException)
+        {
+            _logger.LogError("Register {RegisterId} was not onboarded: company {CompanyId} has no SEF credential", register.Id, register.CompanyId);
+            return (null, StatusCode(502, _localizer["PosSefCredentialMissing"].Value));
+        }
+        catch (Exception ex) when (ex is FiscalKeyNotConfiguredException or FiscalKeyUnreadableException)
+        {
+            _logger.LogError("Register {RegisterId} was not onboarded: the SEF credential of company {CompanyId} cannot be decrypted", register.Id, register.CompanyId);
+            return (null, StatusCode(503, _localizer["PosFiscalKeyUnavailable"].Value));
+        }
     }
 
     private ObjectResult SefClientMissing(PosRegister register)

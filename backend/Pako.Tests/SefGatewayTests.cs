@@ -31,6 +31,8 @@ public partial class PosTests
         public string Protect(string privateKeyPem, Guid registerId) => throw new InvalidOperationException("key protector must not be used");
         public string Unprotect(string stored, Guid registerId) => throw new InvalidOperationException("key protector must not be used");
         public bool IsProtected(string stored) => throw new InvalidOperationException("key protector must not be used");
+        public string Protect(string plaintext, string purpose, Guid id) => throw new InvalidOperationException("key protector must not be used");
+        public string Unprotect(string stored, string purpose, Guid id) => throw new InvalidOperationException("key protector must not be used");
     }
 
     private sealed class RemoteGateway(IssuedCoupon coupon) : ISefGateway

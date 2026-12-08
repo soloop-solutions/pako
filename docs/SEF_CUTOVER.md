@@ -17,10 +17,13 @@ PAKO chooses how it issues coupons with `Sef:Mode` (read once at startup by `Sef
 | `Shadow` | PAKO (authoritative) | PAKO | yes, in the background, as Training coupons |
 | `Remote` | the SEF | the SEF (and, until blocker (ii) is fixed, PAKO as well) | on every non-training sale |
 
-- `Shadow` and `Remote` need `Sef:BaseUrl` (https; plain http only to localhost in Development) and
-  `Sef:ApiKey` (one tenant-wide SEF credential, minted with `mint-credential --tenant <guid>`).
-  PAKO refuses to start without them. The key is process-wide: every PAKO company on that instance
-  uses the same SEF tenant (see blocker (vii)).
+- `Shadow` and `Remote` need `Sef:BaseUrl` (https; plain http only to localhost in Development);
+  PAKO refuses to start without it. Each company has its own SEF tenant (tenant id = PAKO company id)
+  and credential: mint it with `mint-credential --tenant <PAKO company id>` and store it as a platform
+  administrator with `PUT api/companies/{companyId}/pos/sef-credential`; PAKO checks it against the
+  SEF's `GET /v1/tenant` and keeps only the ciphertext (`sef_credentials`, AAD
+  `pako-sef-credential:<companyId>`). A company without one gets `PosSefCredentialMissing`.
+  `Sef:ApiKey` is retired: PAKO refuses to start while it is set.
 - `Remote` outside Development also needs `Sef:AllowRemote=true`, or PAKO refuses to start. The
   Testing environment is no longer exempt: a test that wants Remote sets the flag explicitly.
 - Training registers never reach the SEF in any mode.

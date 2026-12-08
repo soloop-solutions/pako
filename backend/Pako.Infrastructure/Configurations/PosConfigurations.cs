@@ -51,6 +51,17 @@ public class PosRegisterConfiguration : IEntityTypeConfiguration<PosRegister>
     }
 }
 
+public class SefCredentialConfiguration : IEntityTypeConfiguration<SefCredential>
+{
+    public void Configure(EntityTypeBuilder<SefCredential> builder)
+    {
+        builder.ToTable("sef_credentials");
+        builder.HasKey(c => c.CompanyId);
+        builder.Property(c => c.ProtectedToken).IsRequired().HasMaxLength(512);
+        builder.HasOne<Company>().WithMany().HasForeignKey(c => c.CompanyId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public class PosRegisterCertificateHistoryConfiguration : IEntityTypeConfiguration<PosRegisterCertificateHistory>
 {
     public void Configure(EntityTypeBuilder<PosRegisterCertificateHistory> builder)

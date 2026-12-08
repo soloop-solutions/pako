@@ -7,7 +7,7 @@ namespace Pako.Tests;
 
 public class SefModeOptionsTests
 {
-    private const string ApiKey = "sef_live_secret-token-value-0123456789";
+    private static readonly string ApiKey = "retired-" + Guid.NewGuid().ToString("N");
 
     private static IConfiguration Config(params (string Key, string Value)[] values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values.ToDictionary(v => v.Key, v => (string?)v.Value)).Build();
@@ -33,58 +33,86 @@ public class SefModeOptionsTests
     }
 
     [Theory]
-    [InlineData("Remote", null, ApiKey)]
-    [InlineData("Remote", "https://sef.example/", null)]
-    [InlineData("Shadow", null, ApiKey)]
-    [InlineData("Shadow", "https://sef.example/", null)]
-    [InlineData("Remote", "http://sef.example/", ApiKey)]
-    [InlineData("Remote", "http://localhost:5100/", ApiKey)]
-    public void Remote_Production_WithoutBaseUrlOrKey_RefusesToStart(string mode, string? url, string? key)
+    [InlineData("Remote", null)]
+    [InlineData("Shadow", null)]
+    [InlineData("Remote", "http://sef.example/")]
+    [InlineData("Remote", "http://localhost:5100/")]
+    public void Remote_Production_WithoutHttpsBaseUrl_RefusesToStart(string mode, string? url)
     {
         var values = new List<(string, string)> { ("Sef:Mode", mode), ("Sef:AllowRemote", "true") };
         if (url is not null) values.Add(("Sef:BaseUrl", url));
-        if (key is not null) values.Add(("Sef:ApiKey", key));
 
         var ex = Assert.Throws<InvalidOperationException>(() => SefModeOptions.From(Config(values.ToArray()), development: false));
 
+        Assert.Contains("Sef:BaseUrl", ex.Message);
+    }
+
+    [Fact]
+    public void Remote_WithHttps_Starts_WithoutAnyKey()
+    {
+        var options = SefModeOptions.From(Config(("Sef:Mode", "remote"), ("Sef:AllowRemote", "true"), ("Sef:BaseUrl", "https://sef.example")), development: false);
+
+        Assert.Equal(SefMode.Remote, options.Mode);
+        Assert.Equal(new Uri("https://sef.example/"), options.BaseUrl);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("InProcess")]
+    [InlineData("Shadow")]
+    [InlineData("Remote")]
+    public void SefApiKeySet_RefusesToStart(string? mode)
+    {
+        var values = new List<(string, string)> { ("Sef:AllowRemote", "true"), ("Sef:BaseUrl", "https://sef.example/"), ("Sef:ApiKey", ApiKey) };
+        if (mode is not null) values.Add(("Sef:Mode", mode));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => SefModeOptions.From(Config(values.ToArray()), development: true));
+
+        Assert.Contains("sef-credential", ex.Message);
+        Assert.Contains("Sef:ApiKey", ex.Message);
         Assert.DoesNotContain(ApiKey, ex.Message);
     }
 
     [Fact]
-    public void Remote_WithHttpsAndKey_Starts_AndNeverPrintsTheKey()
+    public void SefApiKeySet_RefusesToStart_TheHost()
     {
-        var options = SefModeOptions.From(Config(("Sef:Mode", "remote"), ("Sef:AllowRemote", "true"), ("Sef:BaseUrl", "https://sef.example"), ("Sef:ApiKey", ApiKey)), development: false);
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Testing");
+            b.UseSetting("ConnectionStrings:Default", "Host=localhost;Database=pako_unused");
+            b.UseSetting("Jwt:Key", new string('k', 48));
+            b.UseSetting("Sef:ApiKey", ApiKey);
+        });
 
-        Assert.Equal(SefMode.Remote, options.Mode);
-        Assert.Equal(new Uri("https://sef.example/"), options.BaseUrl);
-        Assert.Equal(ApiKey, options.ApiKey);
-        Assert.DoesNotContain(ApiKey, options.ToString());
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        Assert.Contains("sef-credential", ex.ToString());
+        Assert.DoesNotContain(ApiKey, ex.ToString());
     }
 
     [Fact]
     public void Shadow_LocalhostHttp_AllowedInDevelopmentOnly()
     {
-        var options = SefModeOptions.From(Config(("Sef:Mode", "Shadow"), ("Sef:BaseUrl", "http://localhost:5100/"), ("Sef:ApiKey", ApiKey)), development: true);
+        var options = SefModeOptions.From(Config(("Sef:Mode", "Shadow"), ("Sef:BaseUrl", "http://localhost:5100/")), development: true);
 
         Assert.Equal(SefMode.Shadow, options.Mode);
-        Assert.Throws<InvalidOperationException>(() => SefModeOptions.From(Config(("Sef:Mode", "Shadow"), ("Sef:BaseUrl", "http://sef.example/"), ("Sef:ApiKey", ApiKey)), development: true));
+        Assert.Throws<InvalidOperationException>(() => SefModeOptions.From(Config(("Sef:Mode", "Shadow"), ("Sef:BaseUrl", "http://sef.example/")), development: true));
     }
 
     [Fact]
     public void Remote_Production_WithoutAllowRemote_RefusesToStart()
     {
         var ex = Assert.Throws<InvalidOperationException>(() =>
-            SefModeOptions.From(Config(("Sef:Mode", "Remote"), ("Sef:BaseUrl", "https://sef.example/"), ("Sef:ApiKey", ApiKey)), development: false));
+            SefModeOptions.From(Config(("Sef:Mode", "Remote"), ("Sef:BaseUrl", "https://sef.example/")), development: false));
 
         Assert.Contains("Sef:AllowRemote", ex.Message);
         Assert.Contains("ATK", ex.Message);
-        Assert.DoesNotContain(ApiKey, ex.Message);
     }
 
     [Fact]
     public void Remote_WithoutAllowRemote_StartsInDevelopmentOnly()
     {
-        var config = Config(("Sef:Mode", "Remote"), ("Sef:BaseUrl", "https://sef.example/"), ("Sef:ApiKey", ApiKey));
+        var config = Config(("Sef:Mode", "Remote"), ("Sef:BaseUrl", "https://sef.example/"));
 
         Assert.Equal(SefMode.Remote, SefModeOptions.From(config, development: true).Mode);
         Assert.Throws<InvalidOperationException>(() => SefModeOptions.From(config, development: false));
@@ -100,7 +128,6 @@ public class SefModeOptionsTests
             b.UseSetting("Jwt:Key", new string('k', 48));
             b.UseSetting("Sef:Mode", "Remote");
             b.UseSetting("Sef:BaseUrl", "https://sef.example/");
-            b.UseSetting("Sef:ApiKey", ApiKey);
         });
 
         var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
@@ -111,7 +138,7 @@ public class SefModeOptionsTests
     [Fact]
     public void Shadow_Production_NeedsNoAllowRemote()
     {
-        var options = SefModeOptions.From(Config(("Sef:Mode", "Shadow"), ("Sef:BaseUrl", "https://sef.example/"), ("Sef:ApiKey", ApiKey)), development: false);
+        var options = SefModeOptions.From(Config(("Sef:Mode", "Shadow"), ("Sef:BaseUrl", "https://sef.example/")), development: false);
 
         Assert.Equal(SefMode.Shadow, options.Mode);
     }

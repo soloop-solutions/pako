@@ -39,6 +39,7 @@ public partial class PosTests
         public Dictionary<string, (string Request, CouponResponse Coupon)> Stored { get; } = [];
         public List<IssueCouponRequest> Issued { get; } = [];
         public List<string> Paths { get; } = [];
+        public List<string?> Authorizations { get; } = [];
         public bool Down { get; set; }
         public bool DropNextResponse { get; set; }
         public ProblemResponse? Problem { get; set; }
@@ -66,6 +67,7 @@ public partial class PosTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
+            Authorizations.Add(request.Headers.Authorization?.ToString());
             Paths.Add($"{request.Method} {path}");
             if (Down) throw new HttpRequestException("the SEF is down in this test");
             if (request.Method == HttpMethod.Post && path == "/v1/coupons")
@@ -112,12 +114,10 @@ public partial class PosTests
         }
     }
 
-    private static SefClient SefOver(FakeSef fake) => new(new HttpClient(fake) { BaseAddress = new Uri("https://sef.test/") });
-
     private static InProcessSefGateway InProcess(Co c) => new(new CouponIssuer(new EfFiscalNumbering(c.Db), SignatureEncoding.Der));
 
     private static HttpSefGateway Remote(Co c, FakeSef fake, ILogger<HttpSefGateway>? logger = null) =>
-        new(SefOver(fake), InProcess(c), new NullStringLocalizer<ErrorMessages>(), logger ?? NullLogger<HttpSefGateway>.Instance);
+        new(SefOver(c, fake), InProcess(c), new NullStringLocalizer<ErrorMessages>(), logger ?? NullLogger<HttpSefGateway>.Instance);
 
     private static PosController PosWith(Co c, ISefGateway gateway, IFiscalKeyProtector keys, DateTime? now = null) =>
         As(new PosController(c.Db, new PosService(c.Db, new StockService(c.Db, new NullStringLocalizer<ErrorMessages>()), new NullStringLocalizer<ErrorMessages>(),
@@ -403,7 +403,7 @@ public partial class PosTests
         var (c, _, session) = await SignedRegisterAsync();
         var fake = new FakeSef { Down = true };
         var logger = new ListLogger<ShadowSefGateway>();
-        var gateway = new ShadowSefGateway(InProcess(c), SefOver(fake), logger);
+        var gateway = new ShadowSefGateway(InProcess(c), SefOver(c, fake), logger);
 
         var result = await PosWith(c, gateway, Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id));
         await gateway.LastShadow;
@@ -422,7 +422,7 @@ public partial class PosTests
         var (c, register, session) = await SignedRegisterAsync();
         var fake = new FakeSef { Details = Convert.ToBase64String(new PosCoupon { Total = 1 }.ToByteArray()) };
         var logger = new ListLogger<ShadowSefGateway>();
-        var gateway = new ShadowSefGateway(InProcess(c), SefOver(fake), logger);
+        var gateway = new ShadowSefGateway(InProcess(c), SefOver(c, fake), logger);
         var clientUuid = Guid.NewGuid();
 
         await PosWith(c, gateway, Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id, clientUuid));
@@ -484,7 +484,7 @@ public partial class PosTests
         await c.Db.SaveChangesAsync();
         var fake = new FakeSef();
         var logger = new ListLogger<ShadowSefGateway>();
-        var gateway = new ShadowSefGateway(InProcess(c), SefOver(fake), logger);
+        var gateway = new ShadowSefGateway(InProcess(c), SefOver(c, fake), logger);
 
         var result = await PosWith(c, gateway, Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id));
         await gateway.LastShadow;
@@ -500,7 +500,7 @@ public partial class PosTests
     {
         var (c, _, session) = await SignedRegisterAsync();
         var fake = new FakeSef();
-        var gateway = new ShadowSefGateway(InProcess(c), SefOver(fake), NullLogger<ShadowSefGateway>.Instance);
+        var gateway = new ShadowSefGateway(InProcess(c), SefOver(c, fake), NullLogger<ShadowSefGateway>.Instance);
 
         await PosWith(c, gateway, Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id));
         await gateway.LastShadow;
@@ -543,7 +543,7 @@ public partial class PosTests
         var logger = new ListLogger<HttpSefGateway>();
 
         await Assert.ThrowsAsync<PosSefCouponMismatchException>(() =>
-            Remote(c, fake, logger).IssueAsync(new SefIssue(ReturnRequest(), key, false, null, Guid.NewGuid(), LinkedSefRegister), CancellationToken.None));
+            Remote(c, fake, logger).IssueAsync(new SefIssue(ReturnRequest() with { CompanyId = c.Id }, key, false, null, Guid.NewGuid(), LinkedSefRegister), CancellationToken.None));
 
         Assert.Contains(field, Assert.Single(logger.Entries, e => e.Level == LogLevel.Error).Message);
     }
@@ -558,7 +558,7 @@ public partial class PosTests
         var earlier = new DateTimeOffset(TillNow.AddSeconds(-40), TimeSpan.Zero);
         var stored = fake.Store(ReturnContract(request, key, earlier), earlier);
 
-        var adopted = await Remote(c, fake).IssueAsync(new SefIssue(request, key, false, null, Guid.NewGuid(), LinkedSefRegister), CancellationToken.None);
+        var adopted = await Remote(c, fake).IssueAsync(new SefIssue(request with { CompanyId = c.Id }, key, false, null, Guid.NewGuid(), LinkedSefRegister), CancellationToken.None);
 
         Assert.Equal((ulong)stored.CouponId, adopted.CouponId);
         Assert.Contains($"GET /v1/coupons/by-key/{Uri.EscapeDataString(key)}", fake.Paths);

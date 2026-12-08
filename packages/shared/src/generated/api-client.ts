@@ -31110,6 +31110,142 @@ export class PakoApiClient {
     }
 
     /**
+     * @return OK
+     */
+    getSefCredential(companyId: string): Promise<SefCredentialResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/sef-credential";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetSefCredential(_response);
+        });
+    }
+
+    protected processGetSefCredential(response: Response): Promise<SefCredentialResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as SefCredentialResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SefCredentialResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    saveSefCredential(companyId: string, body: SaveSefCredentialRequest): Promise<SefCredentialResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/sef-credential";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSaveSefCredential(_response);
+        });
+    }
+
+    protected processSaveSefCredential(response: Response): Promise<SefCredentialResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as SefCredentialResponse;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as string;
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as string;
+            return throwException("Conflict", status, _responseText, _headers, result409);
+            });
+        } else if (status === 503) {
+            return response.text().then((_responseText) => {
+            let result503: any = null;
+            result503 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as string;
+            return throwException("Service Unavailable", status, _responseText, _headers, result503);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SefCredentialResponse>(null as any);
+    }
+
+    /**
+     * @return No Content
+     */
+    deleteSefCredential(companyId: string): Promise<void> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/sef-credential";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "DELETE",
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processDeleteSefCredential(_response);
+        });
+    }
+
+    protected processDeleteSefCredential(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 204) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
      * @param year (optional) 
      * @return OK
      */
@@ -40246,6 +40382,12 @@ export interface SaveSalesRouteRequest {
     [key: string]: any;
 }
 
+export interface SaveSefCredentialRequest {
+    token: string;
+
+    [key: string]: any;
+}
+
 export interface SaveSiteRequest {
     name: string;
     clientPartnerId: string;
@@ -40450,6 +40592,14 @@ export interface SecureJournalResponse {
     entriesSecured: number;
     latestHash: string | undefined;
     latestSecureSequenceNumber: number | undefined;
+
+    [key: string]: any;
+}
+
+export interface SefCredentialResponse {
+    configured: boolean;
+    tenantId?: string | undefined;
+    setAt?: string | undefined;
 
     [key: string]: any;
 }

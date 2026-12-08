@@ -102,6 +102,7 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
     // docs/POS_PLAN.md
     public DbSet<Pako.Domain.Pos.Store> PosStores => Set<Pako.Domain.Pos.Store>();
     public DbSet<Pako.Domain.Pos.PosRegister> PosRegisters => Set<Pako.Domain.Pos.PosRegister>();
+    public DbSet<Pako.Domain.Pos.SefCredential> SefCredentials => Set<Pako.Domain.Pos.SefCredential>();
     public DbSet<Pako.Domain.Pos.PosSession> PosSessions => Set<Pako.Domain.Pos.PosSession>();
     public DbSet<Pako.Domain.Pos.PosCashMovement> PosCashMovements => Set<Pako.Domain.Pos.PosCashMovement>();
     public DbSet<Pako.Domain.Pos.PosSessionTender> PosSessionTenders => Set<Pako.Domain.Pos.PosSessionTender>();

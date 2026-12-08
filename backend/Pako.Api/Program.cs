@@ -174,22 +174,11 @@ builder.Services.AddScoped(sp => new Sef.Fiscal.Xk.Issuing.CouponIssuer(sp.GetRe
 var sefMode = Pako.Api.Services.Sef.SefModeOptions.From(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddSingleton(sefMode);
 builder.Services.AddScoped<Pako.Api.Services.Sef.InProcessSefGateway>();
+builder.Services.AddScoped<Pako.Api.Services.Sef.SefCredentialStore>();
 if (sefMode.Mode != Pako.Api.Services.Sef.SefMode.InProcess)
 {
-    builder.Services.AddHttpClient<Sef.Client.SefClient>(client =>
-    {
-        client.BaseAddress = sefMode.BaseUrl;
-        client.Timeout = TimeSpan.FromSeconds(10);
-        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", sefMode.ApiKey);
-    }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-    {
-        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-        AllowAutoRedirect = false,
-        SslOptions = new System.Net.Security.SslClientAuthenticationOptions
-        {
-            EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13,
-        },
-    }).RedactLoggedHeaders(_ => true);
+    Pako.Api.Services.Sef.SefClientFactory.AddHttpClient(builder.Services, sefMode.BaseUrl!);
+    builder.Services.AddScoped<Pako.Api.Services.Sef.SefClientFactory>();
 }
 switch (sefMode.Mode)
 {

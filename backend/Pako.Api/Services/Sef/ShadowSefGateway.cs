@@ -1,3 +1,4 @@
+using Pako.Api.Services.Fiscal;
 using Sef.Client;
 using Sef.Contracts;
 using Sef.Fiscal.Xk.Atk;
@@ -5,7 +6,7 @@ using Sef.Fiscal.Xk.Issuing;
 
 namespace Pako.Api.Services.Sef;
 
-public sealed class ShadowSefGateway(InProcessSefGateway primary, SefClient client, ILogger<ShadowSefGateway> logger) : ISefGateway
+public sealed class ShadowSefGateway(InProcessSefGateway primary, SefClientFactory clients, ILogger<ShadowSefGateway> logger) : ISefGateway
 {
     public static readonly TimeSpan ShadowTimeout = TimeSpan.FromSeconds(5);
     public const string KeyPrefix = "shadow:";
@@ -23,12 +24,23 @@ public sealed class ShadowSefGateway(InProcessSefGateway primary, SefClient clie
             logger.LogDebug("Shadow skipped for order {OrderId}: register {RegisterId} is not linked to the SEF", issue.OrderId, issue.Request.RegisterId);
             return issued;
         }
+        SefClient client;
+        try
+        {
+            client = await clients.ForCompanyAsync(issue.Request.CompanyId, ct);
+        }
+        catch (Exception ex) when (ex is SefCredentialMissingException or FiscalKeyNotConfiguredException or FiscalKeyUnreadableException)
+        {
+            logger.LogWarning("SefShadowSkipped for order {OrderId}: company {CompanyId} has no usable SEF credential ({Error})", issue.OrderId, issue.Request.CompanyId,
+                ex.GetType().Name);
+            return issued;
+        }
         var request = HttpSefGateway.ToContract(issue.Request, sefRegisterId, KeyPrefix + issue.IdempotencyKey, CouponKind.Training, 0);
-        LastShadow = Task.Run(() => ShadowAsync(request, issue.OrderId, issued), CancellationToken.None);
+        LastShadow = Task.Run(() => ShadowAsync(client, request, issue.OrderId, issued), CancellationToken.None);
         return issued;
     }
 
-    private async Task ShadowAsync(IssueCouponRequest request, Guid? orderId, IssuedCoupon authoritative)
+    private async Task ShadowAsync(SefClient client, IssueCouponRequest request, Guid? orderId, IssuedCoupon authoritative)
     {
         try
         {

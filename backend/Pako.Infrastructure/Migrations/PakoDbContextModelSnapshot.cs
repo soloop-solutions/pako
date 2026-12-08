@@ -7773,6 +7773,30 @@ namespace Pako.Infrastructure.Migrations
                     b.ToTable("pos_sales_channels", (string)null);
                 });
 
+            modelBuilder.Entity("Pako.Domain.Pos.SefCredential", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProtectedToken")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<DateTime>("SetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SetByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("CompanyId");
+
+                    b.ToTable("sef_credentials", (string)null);
+                });
+
             modelBuilder.Entity("Pako.Domain.Pos.ServiceResource", b =>
                 {
                     b.Property<Guid>("Id")
@@ -11307,6 +11331,15 @@ namespace Pako.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("StoreId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pako.Domain.Pos.SefCredential", b =>
+                {
+                    b.HasOne("Pako.Domain.Companies.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

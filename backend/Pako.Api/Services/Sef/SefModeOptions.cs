@@ -11,12 +11,14 @@ public sealed class SefModeOptions
 {
     public SefMode Mode { get; init; } = SefMode.InProcess;
     public Uri? BaseUrl { get; init; }
-    public string? ApiKey { get; init; }
-
-    public override string ToString() => $"SefModeOptions {{ Mode = {Mode}, BaseUrl = {BaseUrl}, ApiKey = {(ApiKey is null ? "(none)" : "(redacted)")} }}";
 
     public static SefModeOptions From(IConfiguration config, bool development)
     {
+        if (!string.IsNullOrWhiteSpace(config["Sef:ApiKey"]))
+        {
+            throw new InvalidOperationException(
+                "Sef:ApiKey is retired: each company has its own SEF credential, set by a platform administrator with PUT api/companies/{companyId}/pos/sef-credential. Remove Sef:ApiKey.");
+        }
         var rawMode = config["Sef:Mode"];
         var mode = SefMode.InProcess;
         if (!string.IsNullOrWhiteSpace(rawMode)
@@ -45,12 +47,10 @@ public sealed class SefModeOptions
                 problems.Add("Sef:BaseUrl must use https (plain http only to localhost in Development).");
             }
         }
-        var apiKey = config["Sef:ApiKey"];
-        if (string.IsNullOrWhiteSpace(apiKey)) problems.Add("Sef:ApiKey is required.");
         if (problems.Count > 0)
         {
             throw new InvalidOperationException($"Sef:Mode {mode} cannot start: " + string.Join(" ", problems));
         }
-        return new SefModeOptions { Mode = mode, BaseUrl = baseUrl, ApiKey = apiKey!.Trim() };
+        return new SefModeOptions { Mode = mode, BaseUrl = baseUrl };
     }
 }

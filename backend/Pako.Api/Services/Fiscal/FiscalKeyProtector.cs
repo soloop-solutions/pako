@@ -7,6 +7,8 @@ public interface IFiscalKeyProtector
     string Protect(string privateKeyPem, Guid registerId);
     string Unprotect(string stored, Guid registerId);
     bool IsProtected(string stored);
+    string Protect(string plaintext, string purpose, Guid id);
+    string Unprotect(string stored, string purpose, Guid id);
 }
 
 public sealed class FiscalKeyNotConfiguredException() : InvalidOperationException("PAKO_FISCAL_KEY is not configured.");
@@ -35,11 +37,15 @@ public sealed class FiscalKeyProtector : IFiscalKeyProtector
 
     public bool IsProtected(string stored) => _store.IsProtected(stored);
 
-    public string Protect(string privateKeyPem, Guid registerId)
+    public string Protect(string privateKeyPem, Guid registerId) => Protect(privateKeyPem, AesGcmKeyStore.FiscalKeyPurpose, registerId);
+
+    public string Unprotect(string stored, Guid registerId) => Unprotect(stored, AesGcmKeyStore.FiscalKeyPurpose, registerId);
+
+    public string Protect(string plaintext, string purpose, Guid id)
     {
         try
         {
-            return _store.Protect(privateKeyPem, registerId);
+            return _store.Protect(plaintext, purpose, id);
         }
         catch (KeyNotConfiguredException)
         {
@@ -47,11 +53,11 @@ public sealed class FiscalKeyProtector : IFiscalKeyProtector
         }
     }
 
-    public string Unprotect(string stored, Guid registerId)
+    public string Unprotect(string stored, string purpose, Guid id)
     {
         try
         {
-            return _store.Unprotect(stored, registerId);
+            return _store.Unprotect(stored, purpose, id);
         }
         catch (KeyNotConfiguredException)
         {
