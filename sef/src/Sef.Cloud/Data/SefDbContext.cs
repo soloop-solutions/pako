@@ -38,7 +38,7 @@ public class SefDbContext(DbContextOptions<SefDbContext> options) : DbContext(op
             b.Property(c => c.QrCode).IsRequired();
             b.Property(c => c.AtkError).HasMaxLength(1000);
             b.HasIndex(c => new { c.TenantId, c.IdempotencyKey }).IsUnique();
-            b.HasIndex(c => new { c.TenantId, c.RegisterId, c.CouponId }).IsUnique();
+            b.HasIndex(c => new { c.TenantId, c.CouponId }).IsUnique();
             b.HasIndex(c => new { c.State, c.NextRetryAt });
             b.HasOne<SefRegister>().WithMany().HasForeignKey(c => c.RegisterId).OnDelete(DeleteBehavior.Restrict);
         });

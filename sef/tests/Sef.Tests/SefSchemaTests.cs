@@ -105,19 +105,21 @@ public class SefSchemaTests
     }
 
     [Fact]
-    public async Task Schema_UniqueCouponIdPerRegister()
+    public async Task Schema_UniqueCouponIdPerTenant()
     {
         await using var database = await SefDatabase.CreateAsync();
-        var tenantId = Guid.NewGuid();
+        var tenantA = Guid.NewGuid();
+        var tenantB = Guid.NewGuid();
 
         await using var db = database.CreateContext();
-        var first = await AddRegister(db, tenantId);
-        var second = await AddRegister(db, tenantId);
-        db.Coupons.Add(Coupon(tenantId, first.Id, "key-1", 7));
-        db.Coupons.Add(Coupon(tenantId, second.Id, "key-2", 7));
+        var first = await AddRegister(db, tenantA);
+        var second = await AddRegister(db, tenantA);
+        var other = await AddRegister(db, tenantB);
+        db.Coupons.Add(Coupon(tenantA, first.Id, "key-1", 7));
+        db.Coupons.Add(Coupon(tenantB, other.Id, "key-2", 7));
         await db.SaveChangesAsync();
 
-        db.Coupons.Add(Coupon(tenantId, first.Id, "key-3", 7));
+        db.Coupons.Add(Coupon(tenantA, second.Id, "key-3", 7));
         var duplicate = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         var inner = Assert.IsType<PostgresException>(duplicate.InnerException);
         Assert.Equal(PostgresErrorCodes.UniqueViolation, inner.SqlState);

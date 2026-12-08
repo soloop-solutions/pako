@@ -146,10 +146,10 @@ namespace Sef.Cloud.Data.Migrations
 
                     b.HasIndex("State", "NextRetryAt");
 
-                    b.HasIndex("TenantId", "IdempotencyKey")
+                    b.HasIndex("TenantId", "CouponId")
                         .IsUnique();
 
-                    b.HasIndex("TenantId", "RegisterId", "CouponId")
+                    b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique();
 
                     b.ToTable("coupons", "sef");

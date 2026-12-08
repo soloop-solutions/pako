@@ -20,7 +20,10 @@ public class RegisterStoreTests
         return certificate.ExportCertificatePem();
     }
 
-    private static async Task<(SefRegister Register, string Pem)> AddRegister(SefDbContext db, Guid tenantId, string? certificatePem = null, bool valid = true)
+    private static readonly DateTimeOffset NotBefore = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset NotAfter = new(2028, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private static async Task<(SefRegister Register, string Pem)> AddRegister(SefDbContext db, Guid tenantId, string? certificatePem = null, bool valid = true, bool fixedValidity = false)
     {
         using var key = FiscalPki.GenerateKey();
         var pem = key.ExportECPrivateKeyPem();
@@ -28,7 +31,7 @@ public class RegisterStoreTests
         {
             Id = Guid.NewGuid(), TenantId = tenantId, Branch = 1, Pos = 2, BusinessId = 810000001,
             NuiOrFiscalNo = "810000001", StoreLocation = "Prishtine", ApplicationId = 1,
-            CertificatePem = certificatePem ?? (valid
+            CertificatePem = certificatePem ?? (fixedValidity ? Certificate(key, NotBefore, NotAfter) : valid
                 ? Certificate(key, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(2))
                 : Certificate(key, DateTimeOffset.UtcNow.AddYears(-3), DateTimeOffset.UtcNow.AddDays(-1))),
         };
@@ -46,7 +49,7 @@ public class RegisterStoreTests
         await using var db = database.CreateContext();
         var (register, pem) = await AddRegister(db, Guid.NewGuid());
 
-        var usable = await new RegisterStore(db, Keys).GetUsableAsync(register.TenantId, register.Id, CancellationToken.None);
+        var usable = await new RegisterStore(db, Keys).GetUsableAsync(register.TenantId, register.Id, DateTimeOffset.UtcNow, CancellationToken.None);
 
         Assert.Equal(register.Id, usable.Register.Id);
         Assert.Equal(pem, usable.PrivateKeyPem);
@@ -60,7 +63,7 @@ public class RegisterStoreTests
         var (register, _) = await AddRegister(db, Guid.NewGuid());
 
         var ex = await Assert.ThrowsAsync<SefProblemException>(() =>
-            new RegisterStore(db, Keys).GetUsableAsync(Guid.NewGuid(), register.Id, CancellationToken.None));
+            new RegisterStore(db, Keys).GetUsableAsync(Guid.NewGuid(), register.Id, DateTimeOffset.UtcNow, CancellationToken.None));
 
         Assert.Equal(ProblemCodes.NotFound, ex.Code);
         Assert.Equal(404, ex.Status);
@@ -77,7 +80,7 @@ public class RegisterStoreTests
         await db.SaveChangesAsync();
 
         var ex = await Assert.ThrowsAsync<SefProblemException>(() =>
-            new RegisterStore(db, Keys).GetUsableAsync(register.TenantId, register.Id, CancellationToken.None));
+            new RegisterStore(db, Keys).GetUsableAsync(register.TenantId, register.Id, DateTimeOffset.UtcNow, CancellationToken.None));
 
         Assert.Equal(ProblemCodes.NotFound, ex.Code);
     }
@@ -90,7 +93,7 @@ public class RegisterStoreTests
         var (register, pem) = await AddRegister(db, Guid.NewGuid());
 
         var ex = await Assert.ThrowsAsync<SefProblemException>(() =>
-            new RegisterStore(db, OtherKeys).GetUsableAsync(register.TenantId, register.Id, CancellationToken.None));
+            new RegisterStore(db, OtherKeys).GetUsableAsync(register.TenantId, register.Id, DateTimeOffset.UtcNow, CancellationToken.None));
 
         Assert.Equal(ProblemCodes.KeyUnavailable, ex.Code);
         Assert.Equal(503, ex.Status);
@@ -109,7 +112,7 @@ public class RegisterStoreTests
         var none = new AesGcmKeyStore(new Dictionary<string, byte[]>(), null, "SEF_KEY");
 
         var ex = await Assert.ThrowsAsync<SefProblemException>(() =>
-            new RegisterStore(db, none).GetUsableAsync(register.TenantId, register.Id, CancellationToken.None));
+            new RegisterStore(db, none).GetUsableAsync(register.TenantId, register.Id, DateTimeOffset.UtcNow, CancellationToken.None));
 
         Assert.Equal(ProblemCodes.KeyUnavailable, ex.Code);
         Assert.Equal(503, ex.Status);
@@ -123,7 +126,7 @@ public class RegisterStoreTests
         var (register, _) = await AddRegister(db, Guid.NewGuid(), valid: false);
 
         var ex = await Assert.ThrowsAsync<SefProblemException>(() =>
-            new RegisterStore(db, Keys).GetUsableAsync(register.TenantId, register.Id, CancellationToken.None));
+            new RegisterStore(db, Keys).GetUsableAsync(register.TenantId, register.Id, DateTimeOffset.UtcNow, CancellationToken.None));
 
         Assert.Equal(ProblemCodes.CertificateExpired, ex.Code);
         Assert.Equal(409, ex.Status);
@@ -137,8 +140,55 @@ public class RegisterStoreTests
         var (register, _) = await AddRegister(db, Guid.NewGuid(), "-----BEGIN CERTIFICATE-----\nnot a certificate\n-----END CERTIFICATE-----");
 
         var ex = await Assert.ThrowsAsync<SefProblemException>(() =>
-            new RegisterStore(db, Keys).GetUsableAsync(register.TenantId, register.Id, CancellationToken.None));
+            new RegisterStore(db, Keys).GetUsableAsync(register.TenantId, register.Id, DateTimeOffset.UtcNow, CancellationToken.None));
 
+        Assert.Equal(ProblemCodes.CertificateExpired, ex.Code);
+        Assert.Equal(409, ex.Status);
+    }
+
+    [Fact]
+    public async Task UsableRegister_ToString_NeverContainsThePrivateKey()
+    {
+        await using var database = await SefDatabase.CreateAsync();
+        await using var db = database.CreateContext();
+        var (register, pem) = await AddRegister(db, Guid.NewGuid());
+
+        var usable = await new RegisterStore(db, Keys).GetUsableAsync(register.TenantId, register.Id, DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.Equal($"UsableRegister {{ Register = {register.Id} }}", usable.ToString());
+        Assert.DoesNotContain("PRIVATE KEY", $"{usable}");
+        Assert.DoesNotContain(pem, $"{usable}");
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public async Task RegisterStore_CertificateValidUntilExactlyNotAfter_ExpiredJustAfter_Neni26_5(int secondsAfter, bool usable)
+    {
+        await AssertUsableAt(NotAfter.AddSeconds(secondsAfter), usable);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(-1, false)]
+    public async Task RegisterStore_CertificateValidFromExactlyNotBefore_NotYetValidJustBefore_Neni26_5(int secondsAfter, bool usable)
+    {
+        await AssertUsableAt(NotBefore.AddSeconds(secondsAfter), usable);
+    }
+
+    private static async Task AssertUsableAt(DateTimeOffset at, bool usable)
+    {
+        await using var database = await SefDatabase.CreateAsync();
+        await using var db = database.CreateContext();
+        var (register, _) = await AddRegister(db, Guid.NewGuid(), fixedValidity: true);
+        var store = new RegisterStore(db, Keys);
+
+        if (usable)
+        {
+            Assert.Equal(register.Id, (await store.GetUsableAsync(register.TenantId, register.Id, at, CancellationToken.None)).Register.Id);
+            return;
+        }
+        var ex = await Assert.ThrowsAsync<SefProblemException>(() => store.GetUsableAsync(register.TenantId, register.Id, at, CancellationToken.None));
         Assert.Equal(ProblemCodes.CertificateExpired, ex.Code);
         Assert.Equal(409, ex.Status);
     }

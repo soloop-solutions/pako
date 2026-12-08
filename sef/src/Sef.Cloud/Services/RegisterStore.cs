@@ -7,11 +7,17 @@ using Sef.Fiscal.Xk;
 
 namespace Sef.Cloud.Services;
 
-public sealed record UsableRegister(SefRegister Register, string PrivateKeyPem);
+public sealed class UsableRegister(SefRegister register, string privateKeyPem)
+{
+    public SefRegister Register { get; } = register;
+    public string PrivateKeyPem { get; } = privateKeyPem;
+
+    public override string ToString() => $"UsableRegister {{ Register = {Register.Id} }}";
+}
 
 public sealed class RegisterStore(SefDbContext db, IKeyStore keys)
 {
-    public async Task<UsableRegister> GetUsableAsync(Guid tenantId, Guid registerId, CancellationToken ct)
+    public async Task<UsableRegister> GetUsableAsync(Guid tenantId, Guid registerId, DateTimeOffset at, CancellationToken ct)
     {
         var register = await db.Registers.AsNoTracking().SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == registerId && r.IsActive, ct)
             ?? throw new SefProblemException(ProblemCodes.NotFound, 404, "The register does not exist.");
@@ -48,7 +54,7 @@ public sealed class RegisterStore(SefDbContext db, IKeyStore keys)
             throw new SefProblemException(ProblemCodes.CertificateExpired, 409, "The register's certificate cannot be read.");
         }
 
-        var now = DateTime.UtcNow;
+        var now = at.UtcDateTime;
         if (now < notBefore || now > notAfter)
         {
             throw new SefProblemException(ProblemCodes.CertificateExpired, 409, "The register's certificate is not valid now.");
