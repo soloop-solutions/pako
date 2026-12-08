@@ -5,27 +5,47 @@
     {
       "eventId": "77770000-0000-4000-8000-000000000001",
       "seq": 1,
-      "kind": "StockMovement",
+      "kind": "StockPosted",
       "occurredAt": "2026-12-09T07:30:00+00:00",
       "payload": {
-        "warehouseId": "22220000-0000-4000-8000-000000000001",
-        "itemId": "11110000-0000-4000-8000-000000000001",
-        "lotNumber": null,
-        "quantity": -2,
-        "reason": "Sale"
+        "v": 1,
+        "sourceType": "Pos",
+        "sourceId": "88880000-0000-4000-8000-000000000001",
+        "reference": "POS-0001",
+        "date": "2026-12-09",
+        "lines": [
+          {
+            "moveId": "99990000-0000-4000-8000-000000000001",
+            "itemId": "11110000-0000-4000-8000-000000000001",
+            "warehouseId": "22220000-0000-4000-8000-000000000001",
+            "lotNumber": "",
+            "quantityDelta": -2,
+            "kind": "Issue"
+          }
+        ]
       }
     },
     {
       "eventId": "77770000-0000-4000-8000-000000000002",
       "seq": 2,
-      "kind": "StockMovement",
+      "kind": "StockPosted",
       "occurredAt": "2026-12-09T07:40:00+00:00",
       "payload": {
-        "warehouseId": "22220000-0000-4000-8000-000000000001",
-        "itemId": "11110000-0000-4000-8000-000000000001",
-        "lotNumber": null,
-        "quantity": 10,
-        "reason": "Receipt"
+        "v": 1,
+        "sourceType": "Bill",
+        "sourceId": "88880000-0000-4000-8000-000000000002",
+        "reference": "V-1042",
+        "date": "2026-12-09",
+        "lines": [
+          {
+            "moveId": "99990000-0000-4000-8000-000000000002",
+            "itemId": "11110000-0000-4000-8000-000000000001",
+            "warehouseId": "22220000-0000-4000-8000-000000000001",
+            "lotNumber": "",
+            "quantityDelta": 10,
+            "kind": "Receipt"
+          }
+        ]
       }
     }
   ]

@@ -23,11 +23,14 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
 {
     private readonly IAuditContext? _auditContext;
     private readonly ISyncSide _syncSide;
+    private readonly ISyncCaptureSignal? _captureSignal;
 
-    public PakoDbContext(DbContextOptions<PakoDbContext> options, IAuditContext? auditContext = null, ISyncSide? syncSide = null) : base(options)
+    public PakoDbContext(DbContextOptions<PakoDbContext> options, IAuditContext? auditContext = null, ISyncSide? syncSide = null,
+        ISyncCaptureSignal? captureSignal = null) : base(options)
     {
         _auditContext = auditContext;
         _syncSide = syncSide ?? ISyncSide.Off;
+        _captureSignal = captureSignal;
     }
 
     public DbSet<Company> Companies => Set<Company>();
@@ -255,9 +258,11 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         ValidateStringLengths();
         StampCreator();
         var captured = AuditCapture.Capture(this, _auditContext);
+        List<Pako.Domain.Sync.SyncOutboxRow> outbox;
         try
         {
             HomeGuard.Check(this, _syncSide);
+            outbox = SyncCapture.Capture(this, _syncSide);
         }
         catch
         {
@@ -268,7 +273,17 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         var pending = PendingAuditEntries();
         if (pending.Count == 0)
         {
-            return base.SaveChanges(acceptAllChangesOnSuccess);
+            try
+            {
+                var written = base.SaveChanges(acceptAllChangesOnSuccess);
+                NotifyCaptured(outbox);
+                return written;
+            }
+            catch
+            {
+                SyncCapture.Discard(this, outbox);
+                throw;
+            }
         }
 
         Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
@@ -294,17 +309,24 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
 
             var saved = base.SaveChanges(acceptAllChangesOnSuccess);
             transaction?.Commit();
+            NotifyCaptured(outbox);
             return saved;
         }
         catch
         {
             DiscardCapturedAudit(captured);
+            SyncCapture.Discard(this, outbox);
             throw;
         }
         finally
         {
             transaction?.Dispose();
         }
+    }
+
+    private void NotifyCaptured(List<Pako.Domain.Sync.SyncOutboxRow> outbox)
+    {
+        if (outbox.Count > 0) _captureSignal?.Notify();
     }
 
     public override async Task<int> SaveChangesAsync(
@@ -314,9 +336,11 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         ValidateStringLengths();
         StampCreator();
         var captured = AuditCapture.Capture(this, _auditContext);
+        List<Pako.Domain.Sync.SyncOutboxRow> outbox;
         try
         {
             await HomeGuard.CheckAsync(this, _syncSide, cancellationToken);
+            outbox = await SyncCapture.CaptureAsync(this, _syncSide, cancellationToken);
         }
         catch
         {
@@ -327,7 +351,17 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         var pending = PendingAuditEntries();
         if (pending.Count == 0)
         {
-            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            try
+            {
+                var written = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+                NotifyCaptured(outbox);
+                return written;
+            }
+            catch
+            {
+                SyncCapture.Discard(this, outbox);
+                throw;
+            }
         }
 
         Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
@@ -358,11 +392,13 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
                 await transaction.CommitAsync(cancellationToken);
             }
 
+            NotifyCaptured(outbox);
             return saved;
         }
         catch
         {
             DiscardCapturedAudit(captured);
+            SyncCapture.Discard(this, outbox);
             throw;
         }
         finally

@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Pako.Api.Contracts;
 using Pako.Api.Controllers;
 using Pako.Api.Services;
+using Pako.Domain.Sync;
 using Pako.Infrastructure;
 
 namespace Pako.Tests;
@@ -39,6 +40,22 @@ public sealed class SyncContractTests
         var request = FixtureValue<SyncEventsRequest>("sync-events-request.json");
         var result = await new SyncController().EventsStub(request);
         Assert.Equal(Fixture<SyncEventsResponse>("sync-events-response.json"), Json(Ok(result)));
+    }
+
+    [Fact]
+    public void Fixture_SyncEventsRequest_KindsAreSyncEventKindNames_PayloadsMatchCapture()
+    {
+        var request = FixtureValue<SyncEventsRequest>("sync-events-request.json");
+        Assert.NotEmpty(request.Events);
+        foreach (var e in request.Events)
+        {
+            Assert.True(Enum.TryParse<SyncEventKind>(e.Kind, out var kind), e.Kind);
+            Assert.Equal(SyncEventKind.StockPosted, kind);
+            var payload = e.Payload.Deserialize<StockPostedPayload>(Web)!;
+            Assert.Equal(1, payload.V);
+            Assert.NotEmpty(payload.Lines);
+            Assert.Equal(JsonSerializer.Serialize(e.Payload), Json(payload));
+        }
     }
 
     [Fact]
