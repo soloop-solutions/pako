@@ -33,6 +33,25 @@ builder.Services.AddScoped(sp => new CouponIssuer(sp.GetRequiredService<IFiscalN
     sp.GetRequiredService<IConfiguration>().GetValue("Sef:SignatureEncoding", SignatureEncoding.Der)));
 builder.Services.AddScoped<RegisterStore>();
 builder.Services.AddScoped<CouponService>();
+
+var atkOptions = SefAtkOptions.From(builder.Configuration, builder.Environment.IsProduction());
+builder.Services.AddSingleton(atkOptions);
+builder.Services.AddHttpClient<AtkFiscalClient>(client =>
+{
+    client.BaseAddress = atkOptions.BaseUrl;
+    client.Timeout = SefAtkOptions.Timeout;
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+    AllowAutoRedirect = false,
+    SslOptions = new System.Net.Security.SslClientAuthenticationOptions
+    {
+        EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13,
+    },
+});
+builder.Services.AddScoped<CouponDispatcher>();
+builder.Services.AddSingleton<CouponSendJob>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<CouponSendJob>());
 builder.Services.AddSingleton<ITenantAccessor, DenyAllTenantAccessor>();
 
 var app = builder.Build();

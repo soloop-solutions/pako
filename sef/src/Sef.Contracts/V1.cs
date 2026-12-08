@@ -95,4 +95,5 @@ public static class ProblemCodes
     public const string NotFound = "NotFound";
     public const string Unauthorized = "Unauthorized";
     public const string TooOld = "TooOld";
+    public const string CouponBeingSent = "CouponBeingSent";
 }

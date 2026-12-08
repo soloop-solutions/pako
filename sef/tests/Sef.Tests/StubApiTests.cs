@@ -22,7 +22,6 @@ public class StubApiTests
     }
 
     [Theory]
-    [InlineData("POST", "/v1/coupons/11111111-1111-1111-1111-111111111111/retry")]
     [InlineData("POST", "/v1/registers")]
     [InlineData("POST", "/v1/registers/11111111-1111-1111-1111-111111111111/verify")]
     [InlineData("POST", "/v1/registers/11111111-1111-1111-1111-111111111111/onboard")]

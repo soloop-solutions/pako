@@ -9,7 +9,7 @@ namespace Sef.Cloud.Controllers;
 
 [ApiController]
 [Route("v1")]
-public class CouponsController(ITenantAccessor tenant, CouponService coupons, RegisterStore registers) : ControllerBase
+public class CouponsController(ITenantAccessor tenant, CouponService coupons, RegisterStore registers, CouponDispatcher dispatcher) : ControllerBase
 {
     [HttpPost("coupons")]
     [ProducesResponseType<CouponResponse>(StatusCodes.Status201Created)]
@@ -34,7 +34,9 @@ public class CouponsController(ITenantAccessor tenant, CouponService coupons, Re
 
     [HttpPost("coupons/{id:guid}/retry")]
     [ProducesResponseType<CouponResponse>(StatusCodes.Status200OK)]
-    public IActionResult Retry(Guid id) => NotBuilt();
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Retry(Guid id, CancellationToken ct) => Ok(await dispatcher.RetryAsync(tenant.TenantId, id, ct));
 
     [HttpGet("registers")]
     [ProducesResponseType<RegisterResponse[]>(StatusCodes.Status200OK)]

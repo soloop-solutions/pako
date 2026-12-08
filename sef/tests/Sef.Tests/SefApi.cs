@@ -3,11 +3,15 @@ using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Google.Protobuf;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Sef.Cloud;
 using Sef.Cloud.Data;
+using Sef.Cloud.Services;
 using Sef.Core.Keys;
 using Sef.Fiscal.Xk;
+using Sef.Fiscal.Xk.Atk;
 
 namespace Sef.Tests;
 
@@ -35,14 +39,20 @@ internal sealed class SefApi : IAsyncDisposable
 
     public IKeyStore Keys => _root.Services.GetRequiredService<IKeyStore>();
 
-    public static async Task<SefApi> CreateAsync(TimeProvider? clock = null)
+    public IServiceProvider Services => _root.Services;
+
+    public CouponSendJob NewJob() => ActivatorUtilities.CreateInstance<CouponSendJob>(_root.Services);
+
+    public static async Task<SefApi> CreateAsync(TimeProvider? clock = null, HttpMessageHandler? atk = null)
     {
         var database = await SefDatabase.CreateAsync();
         var root = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Testing");
             b.UseSetting("ConnectionStrings:Sef", database.ConnectionString);
+            b.UseSetting("Sef:Jobs:Send:Enabled", "false");
             if (clock is not null) b.ConfigureTestServices(s => s.AddSingleton(clock));
+            if (atk is not null) b.ConfigureTestServices(s => s.AddHttpClient<AtkFiscalClient>().ConfigurePrimaryHttpMessageHandler(() => atk));
         });
         return new SefApi(database, root);
     }
@@ -76,6 +86,38 @@ internal sealed class SefApi : IAsyncDisposable
         await db.SaveChangesAsync();
         return register;
     }
+
+    public async Task<SefCoupon> AddCouponAsync(SefRegister register, DateTime issuedAt, DateTime? nextRetryAt,
+        CouponState state = CouponState.Pending, int attempts = 0, long? couponId = null, string kind = "Sale")
+    {
+        var id = couponId ?? Interlocked.Increment(ref _nextCouponId);
+        var coupon = new SefCoupon
+        {
+            Id = Guid.NewGuid(), TenantId = register.TenantId, RegisterId = register.Id, IdempotencyKey = $"seed-{id}", RequestHash = "seed",
+            Kind = kind, CouponId = id, DailyNumber = (int)(id % 100000), VerificationNo = $"V{id}", IssuedAt = issuedAt,
+            PosCouponDetails = Convert.ToBase64String(new PosCoupon { CouponId = (ulong)id, Total = 300 }.ToByteArray()),
+            Signature = $"sig-{id}", QrCode = $"qr-{id}", State = state, Attempts = attempts,
+            SendBy = state == CouponState.NotSent ? null : issuedAt + TimeSpan.FromHours(48), NextRetryAt = nextRetryAt, CreatedAt = issuedAt,
+        };
+        await using var db = Database.CreateContext();
+        db.Coupons.Add(coupon);
+        await db.SaveChangesAsync();
+        return coupon;
+    }
+
+    public async Task<SefCoupon> CouponAsync(Guid id)
+    {
+        await using var db = Database.CreateContext();
+        return await db.Coupons.AsNoTracking().SingleAsync(c => c.Id == id);
+    }
+
+    public async Task<List<SefTransmissionLog>> LogAsync()
+    {
+        await using var db = Database.CreateContext();
+        return await db.TransmissionLog.AsNoTracking().OrderBy(l => l.AttemptNumber).ThenBy(l => l.Timestamp).ToListAsync();
+    }
+
+    private static long _nextCouponId = 1_000_000;
 
     public async ValueTask DisposeAsync()
     {
