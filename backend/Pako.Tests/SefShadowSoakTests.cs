@@ -4,6 +4,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Pako.Api;
+using Pako.Api.Contracts;
+using Pako.Api.Controllers;
 using Pako.Api.Services.Fiscal;
 using Pako.Api.Services.Sef;
 using Pako.Domain.Pos;
@@ -158,6 +161,40 @@ public partial class PosTests
         Assert.Equal(
             [new SefShadowDay(new DateOnly(2026, 12, 7), 1, 0, 1), new SefShadowDay(new DateOnly(2026, 12, 8), 1, 1, 0)],
             days);
+    }
+
+    private static SefShadowController ShadowApi(Co c, DateTime now) =>
+        As(new SefShadowController(new SefShadowSummary(c.Db), new NullStringLocalizer<ErrorMessages>(), new FixedClock(now)), c.UserId);
+
+    [Fact]
+    public async Task ShadowSummary_CountsByOutcome()
+    {
+        var c = await SeedAsync();
+        var now = new DateTime(2026, 12, 8, 10, 0, 0, DateTimeKind.Utc);
+        AddShadowResult(c, c.Id, SefShadowOutcome.Matched, now.AddHours(-1));
+        AddShadowResult(c, c.Id, SefShadowOutcome.Matched, now.AddHours(-2));
+        AddShadowResult(c, c.Id, SefShadowOutcome.Mismatch, now.AddDays(-1));
+        AddShadowResult(c, c.Id, SefShadowOutcome.Failed, now.AddDays(-3));
+        await c.Db.SaveChangesAsync();
+
+        var days = Assert.IsType<List<SefShadowDayResponse>>(Assert.IsType<OkObjectResult>((await ShadowApi(c, now).Summary(c.Id)).Result).Value);
+
+        Assert.Equal(7, days.Count);
+        Assert.Equal(new SefShadowDayResponse(new DateOnly(2026, 12, 8), 2, 0, 0), days[^1]);
+        Assert.Equal(new SefShadowDayResponse(new DateOnly(2026, 12, 7), 0, 1, 0), days[^2]);
+        Assert.Equal(new SefShadowDayResponse(new DateOnly(2026, 12, 5), 0, 0, 1), days[^4]);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(91)]
+    public async Task ShadowSummary_DaysOutOfRange_400(int days)
+    {
+        var c = await SeedAsync();
+
+        var result = await ShadowApi(c, TillNow).Summary(c.Id, days);
+
+        Assert.Equal(Text("PosSefShadowSummaryDays"), Assert.IsType<BadRequestObjectResult>(result.Result).Value);
     }
 
     [Fact]

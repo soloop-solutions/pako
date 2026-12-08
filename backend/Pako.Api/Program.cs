@@ -186,6 +186,7 @@ if (sefMode.Mode != Pako.Api.Services.Sef.SefMode.InProcess)
     builder.Services.AddScoped<Pako.Api.Services.Sef.SefClientFactory>();
     builder.Services.AddScoped<Pako.Api.Services.Sef.SefCouponSync>();
 }
+builder.Services.AddScoped<Pako.Api.Services.Sef.SefShadowSummary>();
 switch (sefMode.Mode)
 {
     case Pako.Api.Services.Sef.SefMode.Remote:

@@ -2196,4 +2196,7 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="PosSefTillSignedRefused" xml:space="preserve">
     <value>This till is fiscalized by the fiscal service and cannot sign offline coupons.</value>
   </data>
+  <data name="PosSefShadowSummaryDays" xml:space="preserve">
+    <value>The summary covers 1 to 90 days.</value>
+  </data>
 </root>

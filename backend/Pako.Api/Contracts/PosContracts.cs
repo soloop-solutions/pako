@@ -463,3 +463,4 @@ public record SaveSefCredentialRequest(string Token)
 public record SefCredentialResponse(bool Configured, Guid? TenantId = null, DateTime? SetAt = null);
 public record SefCouponSyncResponse(int Checked, int Accepted, int StillOpen);
 public record SefOrphanCouponResponse(string IdempotencyKey, long CouponId, DateTime IssuedAt, string State, string Kind);
+public record SefShadowDayResponse(DateOnly Date, int Matched, int Mismatch, int Failed);

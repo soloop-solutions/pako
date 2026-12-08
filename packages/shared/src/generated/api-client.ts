@@ -31334,6 +31334,56 @@ export class PakoApiClient {
     }
 
     /**
+     * @param days (optional) 
+     * @return OK
+     */
+    getSefShadowSummary(companyId: string, days: number | undefined): Promise<SefShadowDayResponse[]> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/sef/shadow-summary?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (days === null)
+            throw new globalThis.Error("The parameter 'days' cannot be null.");
+        else if (days !== undefined)
+            url_ += "days=" + encodeURIComponent("" + days) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetSefShadowSummary(_response);
+        });
+    }
+
+    protected processGetSefShadowSummary(response: Response): Promise<SefShadowDayResponse[]> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as SefShadowDayResponse[];
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as string;
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SefShadowDayResponse[]>(null as any);
+    }
+
+    /**
      * @param year (optional) 
      * @return OK
      */
@@ -40707,6 +40757,15 @@ export interface SefOrphanCouponResponse {
     issuedAt: string;
     state: string;
     kind: string;
+
+    [key: string]: any;
+}
+
+export interface SefShadowDayResponse {
+    date: string;
+    matched: number;
+    mismatch: number;
+    failed: number;
 
     [key: string]: any;
 }

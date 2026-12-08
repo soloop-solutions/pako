@@ -58,6 +58,24 @@ public sealed class SefCredentialRouteTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ShadowSummary_NonAdmin_403()
+    {
+        var (client, userId, companyId) = await OwnerWithCompanyAsync();
+        var route = $"/api/companies/{companyId}/pos/sef/shadow-summary?days=7";
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(route)).StatusCode);
+
+        var options = new DbContextOptionsBuilder<PakoDbContext>().UseNpgsql(_connectionString).Options;
+        await using (var db = new PakoDbContext(options))
+        {
+            await db.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(u => u.SetProperty(x => x.IsPlatformAdmin, true));
+        }
+        var days = await client.GetFromJsonAsync<List<SefShadowDayResponse>>(route);
+        Assert.Equal(7, days!.Count);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/companies/{companyId}/pos/sef/shadow-summary?days=91")).StatusCode);
+    }
+
+    [Fact]
     public async Task SefCredentialRoute_PlatformAdmin_PassesTheFilter()
     {
         var (client, userId, companyId) = await OwnerWithCompanyAsync();

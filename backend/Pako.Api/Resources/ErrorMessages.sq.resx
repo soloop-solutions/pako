@@ -2196,4 +2196,7 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="PosSefTillSignedRefused" xml:space="preserve">
     <value>Kjo arkë fiskalizohet nga shërbimi fiskal dhe nuk mund të nënshkruajë kupona offline.</value>
   </data>
+  <data name="PosSefShadowSummaryDays" xml:space="preserve">
+    <value>Përmbledhja mbulon nga 1 deri në 90 ditë.</value>
+  </data>
 </root>
