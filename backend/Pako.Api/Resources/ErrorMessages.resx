@@ -2145,4 +2145,13 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="PosSefUnavailable" xml:space="preserve">
     <value>The fiscal service is unreachable. The sale was not saved.</value>
   </data>
+  <data name="PosClientUuidRequired" xml:space="preserve">
+    <value>The order has no client id (ClientUuid). The till must send one with every order.</value>
+  </data>
+  <data name="PosSefCouponMismatch" xml:space="preserve">
+    <value>The fiscal service already holds a different coupon for this order. The sale was not saved. Start a new sale.</value>
+  </data>
+  <data name="PosSefRefused" xml:space="preserve">
+    <value>The fiscal service refused the request. The sale was not saved.</value>
+  </data>
 </root>

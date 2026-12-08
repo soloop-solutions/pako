@@ -934,6 +934,16 @@ public class PosController : ControllerBase
             _db.ChangeTracker.Clear();
             return StatusCode(StatusCodes.Status503ServiceUnavailable, ex.Message);
         }
+        catch (PosSefRefusedException ex)
+        {
+            _db.ChangeTracker.Clear();
+            return StatusCode(StatusCodes.Status502BadGateway, ex.Message);
+        }
+        catch (PosSefCouponMismatchException ex)
+        {
+            _db.ChangeTracker.Clear();
+            return Conflict(ex.Message);
+        }
         catch (Exception ex) when (ex is PosException or StockException or FiscalCouponException or Domain.Ledger.AccountingLockDateViolationException
             or Domain.Ledger.TaxLockDateViolationException or Domain.Ledger.HardLockDateViolationException or Domain.Ledger.UnbalancedJournalEntryException)
         {

@@ -9,6 +9,7 @@ public sealed class ShadowSefGateway(InProcessSefGateway primary, SefClient clie
 {
     public static readonly TimeSpan ShadowTimeout = TimeSpan.FromSeconds(5);
     public const string KeyPrefix = "shadow:";
+    private static readonly string[] NotCompared = [nameof(PosCoupon.Type), nameof(PosCoupon.BranchId), nameof(PosCoupon.PosId)];
 
     public bool HoldsKeysLocally => true;
 
@@ -28,7 +29,8 @@ public sealed class ShadowSefGateway(InProcessSefGateway primary, SefClient clie
         {
             using var timeout = new CancellationTokenSource(ShadowTimeout);
             var shadow = (await client.IssueCouponAsync(request, timeout.Token)).Coupon;
-            var differing = Differences(authoritative.Details, shadow.Details);
+            var differing = SefCouponComparison.Differences(SefCouponComparison.Decode(authoritative.Details), SefCouponComparison.Decode(shadow.Details))
+                .Except(NotCompared).ToList();
             if (differing.Count > 0)
             {
                 logger.LogWarning("SefShadowMismatch for order {OrderId}: {Fields}", orderId, string.Join(", ", differing));
@@ -38,20 +40,5 @@ public sealed class ShadowSefGateway(InProcessSefGateway primary, SefClient clie
         {
             logger.LogWarning("SefShadowFailed for order {OrderId}: {Error}", orderId, ex.GetType().Name);
         }
-    }
-
-    private static List<string> Differences(string authoritativeDetails, string shadowDetails)
-    {
-        var a = PosCoupon.Parser.ParseFrom(Convert.FromBase64String(authoritativeDetails));
-        var b = PosCoupon.Parser.ParseFrom(Convert.FromBase64String(shadowDetails));
-        var fields = new List<string>();
-        if (!a.Items.Equals(b.Items)) fields.Add(nameof(PosCoupon.Items));
-        if (!a.Payments.Equals(b.Payments)) fields.Add(nameof(PosCoupon.Payments));
-        if (a.Total != b.Total) fields.Add(nameof(PosCoupon.Total));
-        if (!a.TaxGroups.Equals(b.TaxGroups)) fields.Add(nameof(PosCoupon.TaxGroups));
-        if (a.TotalTax != b.TotalTax) fields.Add(nameof(PosCoupon.TotalTax));
-        if (a.TotalNoTax != b.TotalNoTax) fields.Add(nameof(PosCoupon.TotalNoTax));
-        if (a.TotalDiscount != b.TotalDiscount) fields.Add(nameof(PosCoupon.TotalDiscount));
-        return fields;
     }
 }

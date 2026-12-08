@@ -171,7 +171,7 @@ builder.Services.AddSingleton<Pako.Api.Services.Fiscal.AtkClockDriftMonitor>();
 builder.Services.AddTransient<Pako.Api.Services.Fiscal.AtkClockDriftHandler>();
 builder.Services.AddScoped<Sef.Fiscal.Xk.Issuing.IFiscalNumbering, Pako.Api.Services.Fiscal.EfFiscalNumbering>();
 builder.Services.AddScoped(sp => new Sef.Fiscal.Xk.Issuing.CouponIssuer(sp.GetRequiredService<Sef.Fiscal.Xk.Issuing.IFiscalNumbering>(), atkOptions.SignatureEncoding));
-var sefMode = Pako.Api.Services.Sef.SefModeOptions.From(builder.Configuration, builder.Environment.IsDevelopment());
+var sefMode = Pako.Api.Services.Sef.SefModeOptions.From(builder.Configuration, builder.Environment.IsDevelopment(), builder.Environment.IsEnvironment("Testing"));
 builder.Services.AddSingleton(sefMode);
 builder.Services.AddScoped<Pako.Api.Services.Sef.InProcessSefGateway>();
 if (sefMode.Mode != Pako.Api.Services.Sef.SefMode.InProcess)
@@ -189,7 +189,7 @@ if (sefMode.Mode != Pako.Api.Services.Sef.SefMode.InProcess)
         {
             EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13,
         },
-    });
+    }).RedactLoggedHeaders(_ => true);
 }
 switch (sefMode.Mode)
 {

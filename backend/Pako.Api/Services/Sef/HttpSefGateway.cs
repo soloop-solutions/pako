@@ -2,6 +2,7 @@ using Microsoft.Extensions.Localization;
 using Sef.Client;
 using Sef.Contracts;
 using Sef.Fiscal.Xk;
+using Sef.Fiscal.Xk.Atk;
 using Sef.Fiscal.Xk.Issuing;
 
 namespace Pako.Api.Services.Sef;
@@ -17,7 +18,7 @@ public sealed class HttpSefGateway(SefClient client, InProcessSefGateway trainin
         var request = ToContract(issue.Request, issue.IdempotencyKey, Kind(issue.Request.Type), issue.Request.ReferenceNo);
         try
         {
-            return ToIssued(await IssueOrAdoptAsync(request, ct));
+            return ToIssued(await IssueOrAdoptAsync(issue, request, ct));
         }
         catch (SefProblemException ex) when (ex.Code == ProblemCodes.KeyUnavailable)
         {
@@ -31,10 +32,15 @@ public sealed class HttpSefGateway(SefClient client, InProcessSefGateway trainin
         {
             throw new FiscalCouponIdRangeExhaustedException();
         }
+        catch (SefProblemException ex) when (ex.Status >= 500)
+        {
+            logger.LogWarning("The SEF failed coupon {IdempotencyKey}: {Code} ({Status})", issue.IdempotencyKey, ex.Code, ex.Status);
+            throw new PosSefUnavailableException(localizer["PosSefUnavailable"].Value);
+        }
         catch (SefProblemException ex)
         {
-            logger.LogWarning("The SEF refused coupon {IdempotencyKey}: {Code} ({Status})", issue.IdempotencyKey, ex.Code, ex.Status);
-            throw new PosSefUnavailableException(localizer["PosSefUnavailable"].Value);
+            logger.LogError("The SEF refused coupon {IdempotencyKey}: {Code} ({Status})", issue.IdempotencyKey, ex.Code, ex.Status);
+            throw new PosSefRefusedException(localizer["PosSefRefused"].Value);
         }
         catch (SefUnavailableException ex)
         {
@@ -43,7 +49,7 @@ public sealed class HttpSefGateway(SefClient client, InProcessSefGateway trainin
         }
     }
 
-    private async Task<CouponResponse> IssueOrAdoptAsync(IssueCouponRequest request, CancellationToken ct)
+    private async Task<CouponResponse> IssueOrAdoptAsync(SefIssue issue, IssueCouponRequest request, CancellationToken ct)
     {
         try
         {
@@ -51,7 +57,36 @@ public sealed class HttpSefGateway(SefClient client, InProcessSefGateway trainin
         }
         catch (SefProblemException ex) when (ex.Code == ProblemCodes.DuplicateKeyDifferentPayload)
         {
-            return await client.GetCouponByKeyAsync(request.IdempotencyKey, ct);
+            var stored = await client.GetCouponByKeyAsync(request.IdempotencyKey, ct);
+            var differing = Mismatch(issue.Request, stored);
+            if (differing.Count > 0)
+            {
+                logger.LogError("SefAdoptMismatch for order {OrderId}: {Fields}", issue.OrderId, string.Join(", ", differing));
+                throw new PosSefCouponMismatchException(localizer["PosSefCouponMismatch"].Value);
+            }
+            return stored;
+        }
+    }
+
+    private static List<string> Mismatch(IssueRequest r, CouponResponse stored)
+    {
+        PosCoupon expected;
+        try
+        {
+            expected = CouponBuilder.Build(new FiscalCouponRequest(r.Issuer, (ulong)Math.Max(stored.CouponId, 1), r.Type, r.Time, r.OperatorId,
+                string.IsNullOrWhiteSpace(stored.VerificationNo) ? "0" : stored.VerificationNo, r.Lines, r.Payments, r.ReferenceNo, r.TotalDiscount)).Pos;
+        }
+        catch (FiscalCouponException)
+        {
+            return ["Request"];
+        }
+        try
+        {
+            return SefCouponComparison.Differences(expected, SefCouponComparison.Decode(stored.Details));
+        }
+        catch (Exception ex) when (ex is FormatException or Google.Protobuf.InvalidProtocolBufferException)
+        {
+            return [nameof(CouponResponse.Details)];
         }
     }
 

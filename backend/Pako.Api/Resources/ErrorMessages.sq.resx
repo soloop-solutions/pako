@@ -2145,4 +2145,13 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="PosSefUnavailable" xml:space="preserve">
     <value>Shërbimi fiskal nuk arrihet. Shitja nuk u ruajt.</value>
   </data>
+  <data name="PosClientUuidRequired" xml:space="preserve">
+    <value>Porosia nuk ka identifikues të klientit (ClientUuid). Arka duhet ta dërgojë me çdo porosi.</value>
+  </data>
+  <data name="PosSefCouponMismatch" xml:space="preserve">
+    <value>Shërbimi fiskal ka tashmë një kupon tjetër për këtë porosi. Shitja nuk u ruajt. Filloni një shitje të re.</value>
+  </data>
+  <data name="PosSefRefused" xml:space="preserve">
+    <value>Shërbimi fiskal e refuzoi kërkesën. Shitja nuk u ruajt.</value>
+  </data>
 </root>
