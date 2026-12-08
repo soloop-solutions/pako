@@ -373,6 +373,59 @@ public partial class PosTests
         Assert.Null((await ReloadRegisterAsync(c)).SefRegisterId);
     }
 
+    private static async Task AddFiscalDocumentAsync(Co c, Guid registerId, Guid sessionId, long couponId, int dailyNumber, DateTime issuedAt, FiscalDocumentType type)
+    {
+        var storeId = await c.Db.PosRegisters.AsNoTracking().Where(r => r.Id == registerId).Select(r => r.StoreId).SingleAsync();
+        var order = new PosOrder
+        {
+            Id = Guid.NewGuid(), CompanyId = c.Id, ClientUuid = Guid.NewGuid(), SessionId = sessionId, RegisterId = registerId, StoreId = storeId,
+            Number = $"K1-{couponId}", OrderedAt = issuedAt, OperatorName = "Arta",
+        };
+        c.Db.PosOrders.Add(order);
+        c.Db.FiscalDocuments.Add(new FiscalDocument
+        {
+            Id = Guid.NewGuid(), CompanyId = c.Id, RegisterId = registerId, OrderId = order.Id, Type = type, CouponId = couponId, DailyNumber = dailyNumber,
+            VerificationNo = "0123456789ABCDEF", IssuedAt = issuedAt, PosCouponDetails = "x", Signature = "x", QrCode = "x",
+            AtkStatus = type == FiscalDocumentType.Training ? AtkStatus.NotSent : AtkStatus.Accepted,
+        });
+        await c.Db.SaveChangesAsync();
+        c.Db.ChangeTracker.Clear();
+    }
+
+    [Fact]
+    public async Task Remote_Link_SendsFloorAboveMaxCouponId_IncludingTraining()
+    {
+        var (c, register) = await UnlinkedRegisterAsync();
+        var session = await OpenAsync(c, register.Id);
+        var now = DateTime.UtcNow;
+        await AddFiscalDocumentAsync(c, register.Id, session.Id, PosService.CouponIdFor(1, 1, 2), 40, now.AddDays(-2), FiscalDocumentType.Sale);
+        await AddFiscalDocumentAsync(c, register.Id, session.Id, PosService.CouponIdFor(1, 1, 5), 3, now, FiscalDocumentType.Sale);
+        await AddFiscalDocumentAsync(c, register.Id, session.Id, PosService.CouponIdFor(1, 1, 9), 4, now, FiscalDocumentType.Training);
+        await AddFiscalDocumentAsync(c, register.Id, session.Id, PosService.CouponIdFor(1, 2, 50), 5, now.AddDays(-2), FiscalDocumentType.Sale);
+        var fake = new FakeSefRegisters();
+
+        var result = await Pos(c).AtkVerify(c.Id, register.Id, AtkOver(new CountingAtkHandler()), new AtkOptions { ApplicationId = 77 }, RemoteMode, SefOver(c, fake));
+
+        Assert.IsType<OkObjectResult>(result.Result);
+        var created = Assert.Single(fake.Created);
+        var today = DateOnly.FromDateTime(PosService.LocalTime(DateTime.UtcNow));
+        Assert.Equal(((long?)PosService.CouponIdFor(1, 1, 9), (int?)4, (DateOnly?)today),
+            (created.CouponIdFloor, created.DailyNumberFloor, created.DailyNumberFloorDate));
+    }
+
+    [Fact]
+    public async Task Remote_Link_NoFiscalDocuments_SendsNoFloor()
+    {
+        var (c, register) = await UnlinkedRegisterAsync();
+        var fake = new FakeSefRegisters();
+
+        var result = await Pos(c).AtkVerify(c.Id, register.Id, AtkOver(new CountingAtkHandler()), new AtkOptions { ApplicationId = 77 }, RemoteMode, SefOver(c, fake));
+
+        Assert.IsType<OkObjectResult>(result.Result);
+        var created = Assert.Single(fake.Created);
+        Assert.Equal(((long?)null, (int?)null, (DateOnly?)null), (created.CouponIdFloor, created.DailyNumberFloor, created.DailyNumberFloorDate));
+    }
+
     [Fact]
     public void SefOnboarding_Messages_InBothLanguages()
     {

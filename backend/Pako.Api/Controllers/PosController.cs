@@ -590,11 +590,22 @@ public class PosController : ControllerBase
     private async Task<Guid?> LinkSefRegisterAsync(PosRegister register, Store store, ulong nui, SefClient sef)
     {
         if (register.SefRegisterId is { } linked) return linked;
+        var first = PosService.CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 1);
+        var last = PosService.CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 9_999_999_999L);
+        var couponIdFloor = await _db.FiscalDocuments.Where(d => d.CompanyId == register.CompanyId && d.CouponId >= first && d.CouponId <= last)
+            .MaxAsync(d => (long?)d.CouponId);
+        var local = PosService.LocalTime(DateTime.UtcNow).Date;
+        var day = PosService.UtcFromLocal(local);
+        var next = PosService.UtcFromLocal(local.AddDays(1));
+        var dailyFloor = await _db.FiscalDocuments
+            .Where(d => d.CompanyId == register.CompanyId && d.RegisterId == register.Id && d.IssuedAt >= day && d.IssuedAt < next)
+            .MaxAsync(d => (int?)d.DailyNumber);
         SefRegisterResponse created;
         try
         {
             created = await sef.CreateRegisterAsync(new Sef.Contracts.CreateRegisterRequest(store.FiscalBranchNumber, register.FiscalPosNumber, nui,
-                register.FiscalizationNumber?.Trim() ?? string.Empty, store.Location), CancellationToken.None);
+                register.FiscalizationNumber?.Trim() ?? string.Empty, store.Location, couponIdFloor, dailyFloor,
+                dailyFloor is null ? null : DateOnly.FromDateTime(local)), CancellationToken.None);
         }
         catch (SefProblemException ex) when (ex.Code == SefProblemCodes.RegisterExists)
         {
