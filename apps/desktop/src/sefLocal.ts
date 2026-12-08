@@ -6,6 +6,10 @@ import { ChildExitError, type ChildLike, type SpawnFn } from './types'
 
 export const ATK_TEST_HOST = 'fiskalizimi-test.atk-ks.org'
 
+export function isAtkTestHost(url: string): boolean {
+  return new URL(url).hostname.toLowerCase().replace(/\.+$/, '') === ATK_TEST_HOST
+}
+
 export interface SefLocalOptions {
   exePath: string
   port: number
@@ -32,7 +36,7 @@ export function buildSefLocalEnv(input: SefLocalEnvInput): Record<string, string
     SEF_ATK_APPLICATION_ID: input.atk.applicationId,
     SEF_ATK_BASE_URL: input.atk.baseUrl,
     ASPNETCORE_URLS: `http://127.0.0.1:${input.port}`,
-    ASPNETCORE_ENVIRONMENT: new URL(input.atk.baseUrl).hostname === ATK_TEST_HOST ? 'Staging' : 'Production',
+    ASPNETCORE_ENVIRONMENT: isAtkTestHost(input.atk.baseUrl) ? 'Staging' : 'Production',
   }
   if (input.atk.caRootPem) env.SEF_ATK_CA_ROOT_PEM = input.atk.caRootPem
   return env
@@ -56,6 +60,11 @@ export class SefLocalProcess implements HealthyChild {
 
   setEnv(env: Record<string, string>): void {
     this.opts.env = env
+  }
+
+  move(port: number): void {
+    this.opts.port = port
+    this.opts.env = { ...this.opts.env, ASPNETCORE_URLS: `http://127.0.0.1:${port}` }
   }
 
   get url(): string {

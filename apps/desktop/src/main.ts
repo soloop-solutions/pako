@@ -40,7 +40,7 @@ import { readAtkConfig } from './atkConfig'
 import { chooseApiPort, getFreePort, isPortFree } from './ports'
 import { checkSefPristine, markSefRestored, SefLocalProcess, snapshotSef } from './sefLocal'
 import { loadOrCreateSefSecrets } from './sefSecrets'
-import { prepareSefLocal } from './sefStartup'
+import { prepareSefLocal, sefPortForRestart } from './sefStartup'
 import { pollSefStatus, sefDownMessage, startSefStatusPolling, type SefLanguage, type SefMessageReason } from './sefStatus'
 import { PostgresProcess } from './postgres'
 import { CATCH_UP_DELAY_MS, startScheduler, type Scheduler } from './scheduler'
@@ -946,7 +946,27 @@ async function start(): Promise<void> {
   })
 
   const sef = sefPlan?.env ? new SefLocalProcess({ exePath: sefExe, port: sefPlan.port, env: sefPlan.env, spawn }) : undefined
-  supervisor = new Supervisor({ pg, api, sef })
+  let apiTillPort = tillPort
+  const moveSefIfPortTaken = async () => {
+    if (!sef || !sefPlan) return
+    const port = await sefPortForRestart(sefPlan.port, { isPortFree: (p) => isPortFree(p), getFreePort, reservedPorts: [apiPort, pgPort, config.tillPort] })
+    if (port === sefPlan.port) return
+    console.error(`[sef] port ${sefPlan.port} is taken by another program; moving Sef.Local to ${port}`)
+    sefPlan.port = port
+    sefPlan.url = `http://127.0.0.1:${port}`
+    sef.move(port)
+    await backupQueue
+      .exclusive(async () => {
+        await supervisor!.stopApi()
+        api.setEnv(apiEnv(apiTillPort))
+        await supervisor!.startApi()
+      })
+      .catch((err: unknown) => {
+        void shutdown.fail(`The API could not be restarted: ${errorText(err)}`)
+        throw err
+      })
+  }
+  supervisor = new Supervisor({ pg, api, sef, beforeSefRestart: sef ? moveSefIfPortTaken : undefined })
   let sefDown = false
   if (sefPlan?.dead) {
     sefDown = true
@@ -1005,6 +1025,7 @@ async function start(): Promise<void> {
     restartApi: (till) =>
       backupQueue.exclusive(async () => {
         await supervisor!.stopApi()
+        apiTillPort = till
         api.setEnv(apiEnv(till))
         await supervisor!.startApi()
       }),

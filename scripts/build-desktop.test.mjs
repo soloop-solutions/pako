@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { ATK_TEST_HOST, DEV_LICENSE_PUBLIC_KEY, SEF_PUBLISHED_FILES, atkConfigGuard, sefPublishArgs, VC_RUNTIME_DLLS, buildPaths, cscLinkIsPath, dotnetPublishArgs, licenseKeyGuard, parseLicensePublicKey, planSteps, pnpmCommand, runSteps, signingEnv, vcRuntimeDir, webBuildEnv } from './build-desktop.mjs'
+import { ATK_TEST_HOST, DEV_LICENSE_PUBLIC_KEY, SEF_PUBLISHED_FILES, atkConfigGuard, isAtkTestHost, sefPublishArgs, VC_RUNTIME_DLLS, buildPaths, cscLinkIsPath, dotnetPublishArgs, licenseKeyGuard, parseLicensePublicKey, planSteps, pnpmCommand, runSteps, signingEnv, vcRuntimeDir, webBuildEnv } from './build-desktop.mjs'
 
 const root = path.join(path.sep, 'repo with space')
 const paths = buildPaths(root)
@@ -233,6 +233,22 @@ test('atkConfigGuard: test host refused without the allow flag', () => {
   const r = recorder()
   assert.throws(() => planSteps({ paths, env: { ...env, ...testEnv }, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey, log: () => {} }), /test host/)
   assert.deepEqual(r.calls, [])
+})
+
+test('atkConfigGuard: test host spelled with case, userinfo, port or trailing dots is still refused', () => {
+  for (const baseUrl of [
+    'https://FISKALIZIMI-TEST.ATK-KS.ORG/api',
+    'https://user:pass@fiskalizimi-test.atk-ks.org/api',
+    'https://fiskalizimi-test.atk-ks.org:8443/api',
+    'https://fiskalizimi-test.atk-ks.org./api',
+    'https://fiskalizimi-test.atk-ks.org../api',
+  ]) {
+    assert.equal(isAtkTestHost(baseUrl), true, baseUrl)
+    assert.throws(() => atkConfigGuard({ env: { ...atkEnv, PAKO_DESKTOP_SEF_ATK_BASE_URL: baseUrl } }), /test host/, baseUrl)
+  }
+  for (const baseUrl of ['https://fiskalizimi.atk-ks.org', 'https://fiskalizimi-test.atk-ks.org.evil.example']) {
+    assert.equal(isAtkTestHost(baseUrl), false, baseUrl)
+  }
 })
 
 test('atkConfigGuard: writes atk.json with the given values', async () => {

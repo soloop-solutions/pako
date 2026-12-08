@@ -69,6 +69,10 @@ export function sefPublishArgs(paths) {
 export const ATK_TEST_HOST = 'fiskalizimi-test.atk-ks.org'
 const MAX_ATK_APPLICATION_ID = 18446744073709551615n
 
+export function isAtkTestHost(url) {
+  return new URL(url).hostname.toLowerCase().replace(/\.+$/, '') === ATK_TEST_HOST
+}
+
 function isHttpsUrl(value) {
   try {
     return new URL(value).protocol === 'https:'
@@ -102,7 +106,7 @@ export function atkConfigGuard({ env }) {
   if (caRootPem && !caRootPem.includes('-----BEGIN CERTIFICATE-----')) {
     throw new Error('build-desktop: PAKO_DESKTOP_SEF_ATK_CA_ROOT_PEM must be a PEM certificate.')
   }
-  if (new URL(baseUrl).hostname === ATK_TEST_HOST && env.PAKO_DESKTOP_SEF_ALLOW_TEST_ATK !== '1') {
+  if (isAtkTestHost(baseUrl) && env.PAKO_DESKTOP_SEF_ALLOW_TEST_ATK !== '1') {
     throw new Error(
       `build-desktop: PAKO_DESKTOP_SEF_ATK_BASE_URL points at the ATK test host (${ATK_TEST_HOST}), which a release build must not ship. ` +
         'For an internal test build only, set PAKO_DESKTOP_SEF_ALLOW_TEST_ATK=1.',

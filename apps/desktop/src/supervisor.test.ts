@@ -255,7 +255,7 @@ function sefChild(log: string[]): FakeSef {
   })
 }
 
-function sefHarness(opts?: { sef?: FakeSef }) {
+function sefHarness(opts?: { sef?: FakeSef; beforeSefRestart?: () => Promise<void> }) {
   const log: string[] = []
   const sef = opts?.sef ?? sefChild(log)
   const sleeps: number[] = []
@@ -264,6 +264,7 @@ function sefHarness(opts?: { sef?: FakeSef }) {
     pg: fakeChild('pg', log),
     api: apiChild(log),
     sef,
+    beforeSefRestart: opts?.beforeSefRestart,
     sleep: async (ms) => {
       sleeps.push(ms)
       clock += ms
@@ -356,6 +357,52 @@ describe('supervisor with sef', () => {
     expect(h.down).toHaveLength(1)
     expect(h.down[0]?.reason).toBe('crashed')
     expect(h.exited).toEqual([])
+  })
+
+  it('sef exit: port taken by another program, the next attempt moves to a fresh port', async () => {
+    const log: string[] = []
+    const sef = sefChild(log)
+    const taken = new Set([6100])
+    let port = 6100
+    const ports: number[] = []
+    sef.start = async () => {
+      sef.starts++
+      ports.push(port)
+    }
+    sef.waitHealthy = async () => {
+      if (taken.has(port)) throw new ChildExitError(`SEF exited with code 1 before it became healthy`, 1)
+    }
+    const h = sefHarness({
+      sef,
+      beforeSefRestart: async () => {
+        if (taken.has(port)) port = 6200
+      },
+    })
+    taken.clear()
+    await h.s.startAll()
+    taken.add(6100)
+    h.sef.crash(1)
+    await tick()
+    await tick()
+    expect(ports).toEqual([6100, 6200])
+    expect(h.down).toEqual([])
+  })
+
+  it('sef exit: a failing restart hook counts as a failed attempt', async () => {
+    let hooks = 0
+    const h = sefHarness({
+      beforeSefRestart: async () => {
+        hooks++
+        throw new Error('no free port')
+      },
+    })
+    await h.s.startAll()
+    h.sef.crash(1)
+    await tick()
+    await tick()
+    expect(hooks).toBe(5)
+    expect(h.sef.starts).toBe(1)
+    expect(h.down.map((d) => d.reason)).toEqual(['crashed'])
   })
 
   it('sef exit: counter resets after 10 min healthy', async () => {

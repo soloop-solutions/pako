@@ -71,6 +71,7 @@ export class Supervisor {
       pg: ManagedChild
       api: HealthyChild
       sef?: HealthyChild
+      beforeSefRestart?: () => Promise<void>
       sleep?: (ms: number) => Promise<void>
       now?: () => number
     },
@@ -159,6 +160,8 @@ export class Supervisor {
         if (this.stopping || this.sefPaused || this.sefEpoch !== epoch) return
         this.sefFailures++
         try {
+          await this.deps.beforeSefRestart?.()
+          if (this.stopping || this.sefPaused || this.sefEpoch !== epoch) return
           await this.deps.sef!.start()
           await this.deps.sef!.waitHealthy(HEALTH_TIMEOUT_MS)
           this.sefHealthySince = this.now()
