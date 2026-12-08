@@ -49,6 +49,7 @@ public class SefDbContext(DbContextOptions<SefDbContext> options) : DbContext(op
             b.Property(c => c.PosCouponDetails).IsRequired();
             b.Property(c => c.Signature).IsRequired().HasMaxLength(256);
             b.Property(c => c.QrCode).IsRequired();
+            b.Property(c => c.CertificateThumbprint).HasMaxLength(128);
             b.Property(c => c.AtkError).HasMaxLength(1000);
             b.HasIndex(c => new { c.TenantId, c.IdempotencyKey }).IsUnique();
             b.HasIndex(c => new { c.TenantId, c.CouponId }).IsUnique();

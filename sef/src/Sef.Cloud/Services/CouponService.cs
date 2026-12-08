@@ -101,6 +101,7 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
         using var key = training ? FiscalPki.GenerateKey() : ECDsa.Create();
         SefRegister register;
         DateTimeOffset time;
+        string? thumbprint = null;
         if (training)
         {
             register = await registers.GetActiveAsync(tenantId, request.RegisterId, ct);
@@ -110,6 +111,7 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
         {
             var usable = await registers.GetUsableAsync(tenantId, request.RegisterId, now, ct);
             register = usable.Register;
+            thumbprint = usable.CertificateThumbprint;
             if (register.BusinessId == 0) throw new SefProblemException(ProblemCodes.RegisterNotReady, 409, "The register has no NUI.");
             if (register.ApplicationId <= 1) throw new SefProblemException(ProblemCodes.RegisterNotReady, 409, "The register has no certified application id.");
             try
@@ -151,6 +153,7 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
             Kind = request.Kind.ToString(), CouponId = (long)issued.CouponId, DailyNumber = issued.DailyNumber,
             ReferenceCouponId = request.ReferenceCouponId, VerificationNo = issued.VerificationNo, IssuedAt = issuedAt,
             PosCouponDetails = issued.Details, Signature = issued.Signature, QrCode = issued.QrCode,
+            CertificateThumbprint = thumbprint,
             State = training ? DataState.NotSent : DataState.Pending,
             SendBy = training ? null : issuedAt + SendPolicy.OfflineDeadline,
             NextRetryAt = training ? null : now.UtcDateTime + SendPolicy.Grace,

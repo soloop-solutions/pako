@@ -32,6 +32,24 @@ namespace Sef.Cloud.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "audit_events",
+                schema: "sef",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CredentialId = table.Column<Guid>(type: "uuid", nullable: true),
+                    Kind = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    RegisterId = table.Column<Guid>(type: "uuid", nullable: true),
+                    At = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    Detail = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_audit_events", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "registers",
                 schema: "sef",
                 columns: table => new
@@ -95,6 +113,7 @@ namespace Sef.Cloud.Data.Migrations
                     PosCouponDetails = table.Column<string>(type: "text", nullable: false),
                     Signature = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                     QrCode = table.Column<string>(type: "text", nullable: false),
+                    CertificateThumbprint = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
                     State = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     AtkTransactionNo = table.Column<decimal>(type: "numeric(20,0)", nullable: true),
                     AtkError = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true),
@@ -116,6 +135,32 @@ namespace Sef.Cloud.Data.Migrations
                         onDelete: ReferentialAction.Restrict);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "register_certificates",
+                schema: "sef",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    RegisterId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CertificatePem = table.Column<string>(type: "text", nullable: false),
+                    Thumbprint = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: true),
+                    NotBefore = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    NotAfter = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    ReplacedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_register_certificates", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_register_certificates_registers_RegisterId",
+                        column: x => x.RegisterId,
+                        principalSchema: "sef",
+                        principalTable: "registers",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "IX_api_credentials_KeyHash",
                 schema: "sef",
@@ -130,6 +175,12 @@ namespace Sef.Cloud.Data.Migrations
                 column: "TenantId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_audit_events_TenantId_At",
+                schema: "sef",
+                table: "audit_events",
+                columns: new[] { "TenantId", "At" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_coupons_RegisterId",
                 schema: "sef",
                 table: "coupons",
@@ -142,6 +193,13 @@ namespace Sef.Cloud.Data.Migrations
                 columns: new[] { "State", "NextRetryAt" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_coupons_TenantId_CouponId",
+                schema: "sef",
+                table: "coupons",
+                columns: new[] { "TenantId", "CouponId" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_coupons_TenantId_IdempotencyKey",
                 schema: "sef",
                 table: "coupons",
@@ -149,11 +207,24 @@ namespace Sef.Cloud.Data.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_coupons_TenantId_RegisterId_CouponId",
+                name: "IX_register_certificates_RegisterId",
                 schema: "sef",
-                table: "coupons",
-                columns: new[] { "TenantId", "RegisterId", "CouponId" },
-                unique: true);
+                table: "register_certificates",
+                column: "RegisterId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_register_certificates_TenantId_RegisterId_ReplacedAt",
+                schema: "sef",
+                table: "register_certificates",
+                columns: new[] { "TenantId", "RegisterId", "ReplacedAt" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_registers_TenantId_Branch_Pos",
+                schema: "sef",
+                table: "registers",
+                columns: new[] { "TenantId", "Branch", "Pos" },
+                unique: true,
+                filter: "\"IsActive\"");
 
             migrationBuilder.CreateIndex(
                 name: "IX_transmission_log_TenantId_RegisterId_Timestamp",
@@ -188,6 +259,7 @@ namespace Sef.Cloud.Data.Migrations
                        OLD.""PosCouponDetails"" IS DISTINCT FROM NEW.""PosCouponDetails"" OR
                        OLD.""Signature"" IS DISTINCT FROM NEW.""Signature"" OR
                        OLD.""QrCode"" IS DISTINCT FROM NEW.""QrCode"" OR
+                       OLD.""CertificateThumbprint"" IS DISTINCT FROM NEW.""CertificateThumbprint"" OR
                        OLD.""SendBy"" IS DISTINCT FROM NEW.""SendBy"" OR
                        OLD.""CreatedAt"" IS DISTINCT FROM NEW.""CreatedAt"" THEN
                         RAISE EXCEPTION 'sef.coupons is write-once: the signed fields cannot be changed'
@@ -214,11 +286,53 @@ namespace Sef.Cloud.Data.Migrations
                 CREATE TRIGGER trg_sef_coupons_no_truncate
                 BEFORE TRUNCATE ON sef.coupons
                 FOR EACH STATEMENT EXECUTE FUNCTION sef.coupons_no_truncate();");
+
+            migrationBuilder.Sql(@"
+                CREATE FUNCTION sef.register_certificates_write_once() RETURNS trigger AS $$
+                BEGIN
+                    RAISE EXCEPTION 'sef.register_certificates is write-once: % is not allowed', TG_OP
+                        USING ERRCODE = 'integrity_constraint_violation';
+                END;
+                $$ LANGUAGE plpgsql;");
+
+            migrationBuilder.Sql(@"
+                CREATE TRIGGER trg_sef_register_certificates_write_once
+                BEFORE UPDATE OR DELETE ON sef.register_certificates
+                FOR EACH ROW EXECUTE FUNCTION sef.register_certificates_write_once();");
+
+            migrationBuilder.Sql(@"
+                CREATE TRIGGER trg_sef_register_certificates_no_truncate
+                BEFORE TRUNCATE ON sef.register_certificates
+                FOR EACH STATEMENT EXECUTE FUNCTION sef.register_certificates_write_once();");
+
+            migrationBuilder.Sql(@"
+                CREATE FUNCTION sef.audit_events_write_once() RETURNS trigger AS $$
+                BEGIN
+                    RAISE EXCEPTION 'sef.audit_events is write-once: % is not allowed', TG_OP
+                        USING ERRCODE = 'integrity_constraint_violation';
+                END;
+                $$ LANGUAGE plpgsql;");
+
+            migrationBuilder.Sql(@"
+                CREATE TRIGGER trg_sef_audit_events_write_once
+                BEFORE UPDATE OR DELETE ON sef.audit_events
+                FOR EACH ROW EXECUTE FUNCTION sef.audit_events_write_once();");
+
+            migrationBuilder.Sql(@"
+                CREATE TRIGGER trg_sef_audit_events_no_truncate
+                BEFORE TRUNCATE ON sef.audit_events
+                FOR EACH STATEMENT EXECUTE FUNCTION sef.audit_events_write_once();");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DROP TRIGGER IF EXISTS trg_sef_audit_events_no_truncate ON sef.audit_events;");
+            migrationBuilder.Sql("DROP TRIGGER IF EXISTS trg_sef_audit_events_write_once ON sef.audit_events;");
+            migrationBuilder.Sql("DROP FUNCTION IF EXISTS sef.audit_events_write_once();");
+            migrationBuilder.Sql("DROP TRIGGER IF EXISTS trg_sef_register_certificates_no_truncate ON sef.register_certificates;");
+            migrationBuilder.Sql("DROP TRIGGER IF EXISTS trg_sef_register_certificates_write_once ON sef.register_certificates;");
+            migrationBuilder.Sql("DROP FUNCTION IF EXISTS sef.register_certificates_write_once();");
             migrationBuilder.Sql("DROP TRIGGER IF EXISTS trg_sef_coupons_no_truncate ON sef.coupons;");
             migrationBuilder.Sql("DROP FUNCTION IF EXISTS sef.coupons_no_truncate();");
             migrationBuilder.Sql("DROP TRIGGER IF EXISTS trg_sef_coupons_write_once ON sef.coupons;");
@@ -229,7 +343,15 @@ namespace Sef.Cloud.Data.Migrations
                 schema: "sef");
 
             migrationBuilder.DropTable(
+                name: "audit_events",
+                schema: "sef");
+
+            migrationBuilder.DropTable(
                 name: "coupons",
+                schema: "sef");
+
+            migrationBuilder.DropTable(
+                name: "register_certificates",
                 schema: "sef");
 
             migrationBuilder.DropTable(

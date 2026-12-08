@@ -12,8 +12,8 @@ using Sef.Cloud.Data;
 namespace Sef.Cloud.Data.Migrations
 {
     [DbContext(typeof(SefDbContext))]
-    [Migration("20261208100423_SefAuditEvents")]
-    partial class SefAuditEvents
+    [Migration("20261208111606_InitialSefSchema")]
+    partial class InitialSefSchema
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -108,6 +108,10 @@ namespace Sef.Cloud.Data.Migrations
 
                     b.Property<int>("Attempts")
                         .HasColumnType("integer");
+
+                    b.Property<string>("CertificateThumbprint")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
 
                     b.Property<long>("CouponId")
                         .HasColumnType("bigint");

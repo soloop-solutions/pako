@@ -76,6 +76,27 @@ public class CouponsApiTests
     }
 
     [Fact]
+    public async Task Coupon_RecordsTheCertificateThumbprintThatSignedIt()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var tenant = Guid.NewGuid();
+        var register = await api.AddRegisterAsync(tenant);
+        using var certificate = System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(register.CertificatePem);
+
+        var (status, _) = await Post(api.ClientFor(tenant), Sale(register.Id));
+
+        Assert.Equal(HttpStatusCode.Created, status);
+        var row = Assert.Single(await Rows(api));
+        Assert.Equal(certificate.Thumbprint, row.CertificateThumbprint);
+
+        await using var db = api.Database.CreateContext();
+        var tamper = () => db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE sef.coupons SET \"CertificateThumbprint\" = 'forged' WHERE \"Id\" = {row.Id}");
+        var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(tamper);
+        Assert.Equal(Npgsql.PostgresErrorCodes.IntegrityConstraintViolation, refused.SqlState);
+    }
+
+    [Fact]
     public async Task Issue_SameKeyTwice_Returns200_SameCoupon()
     {
         await using var api = await SefApi.CreateAsync();

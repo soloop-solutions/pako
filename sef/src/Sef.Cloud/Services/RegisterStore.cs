@@ -7,10 +7,11 @@ using Sef.Fiscal.Xk;
 
 namespace Sef.Cloud.Services;
 
-public sealed class UsableRegister(SefRegister register, string privateKeyPem)
+public sealed class UsableRegister(SefRegister register, string privateKeyPem, string certificateThumbprint)
 {
     public SefRegister Register { get; } = register;
     public string PrivateKeyPem { get; } = privateKeyPem;
+    public string CertificateThumbprint { get; } = certificateThumbprint;
 
     public override string ToString() => $"UsableRegister {{ Register = {Register.Id} }}";
 }
@@ -63,11 +64,12 @@ public sealed class RegisterStore(SefDbContext db, IKeyStore keys)
         }
 
         DateTime notBefore, notAfter;
+        string thumbprint;
         try
         {
-            var (publicKey, from, until, _) = FiscalPki.ReadCertificate(register.CertificatePem);
+            var (publicKey, from, until, print) = FiscalPki.ReadCertificate(register.CertificatePem);
             publicKey.Dispose();
-            (notBefore, notAfter) = (from, until);
+            (notBefore, notAfter, thumbprint) = (from, until, print);
         }
         catch (Exception ex) when (ex is CryptographicException or FiscalCouponException)
         {
@@ -80,6 +82,6 @@ public sealed class RegisterStore(SefDbContext db, IKeyStore keys)
             throw new SefProblemException(ProblemCodes.CertificateExpired, 409, "The register's certificate is not valid now.");
         }
 
-        return new UsableRegister(register, pem);
+        return new UsableRegister(register, pem, thumbprint);
     }
 }

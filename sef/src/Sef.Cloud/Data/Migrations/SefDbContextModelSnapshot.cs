@@ -106,6 +106,10 @@ namespace Sef.Cloud.Data.Migrations
                     b.Property<int>("Attempts")
                         .HasColumnType("integer");
 
+                    b.Property<string>("CertificateThumbprint")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<long>("CouponId")
                         .HasColumnType("bigint");
 

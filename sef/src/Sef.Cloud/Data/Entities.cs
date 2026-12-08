@@ -61,6 +61,7 @@ public class SefCoupon
     public string PosCouponDetails { get; set; } = string.Empty;
     public string Signature { get; set; } = string.Empty;
     public string QrCode { get; set; } = string.Empty;
+    public string? CertificateThumbprint { get; set; }
     public CouponState State { get; set; }
     public ulong? AtkTransactionNo { get; set; }
     public string? AtkError { get; set; }
