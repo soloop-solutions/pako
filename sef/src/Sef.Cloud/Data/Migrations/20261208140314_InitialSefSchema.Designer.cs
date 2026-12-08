@@ -12,7 +12,7 @@ using Sef.Cloud.Data;
 namespace Sef.Cloud.Data.Migrations
 {
     [DbContext(typeof(SefDbContext))]
-    [Migration("20261208111606_InitialSefSchema")]
+    [Migration("20261208140314_InitialSefSchema")]
     partial class InitialSefSchema
     {
         /// <inheritdoc />
@@ -193,6 +193,8 @@ namespace Sef.Cloud.Data.Migrations
                     b.HasIndex("TenantId", "IdempotencyKey")
                         .IsUnique();
 
+                    b.HasIndex("TenantId", "IssuedAt", "CouponId");
+
                     b.ToTable("coupons", "sef");
                 });
 
@@ -214,8 +216,17 @@ namespace Sef.Cloud.Data.Migrations
                     b.Property<string>("CertificatePem")
                         .HasColumnType("text");
 
+                    b.Property<long>("CouponIdFloor")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DailyNumberFloor")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("DailyNumberFloorDate")
+                        .HasColumnType("date");
 
                     b.Property<string>("EncryptedPrivateKeyPem")
                         .HasColumnType("text");

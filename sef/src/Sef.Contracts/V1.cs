@@ -85,7 +85,17 @@ public record RegisterResponse(
     string? CertificateThumbprint = null,
     string? CertificatePem = null);
 
-public record CreateRegisterRequest(int Branch, int Pos, ulong BusinessId, string FiscalizationNo, string StoreLocation);
+public record CreateRegisterRequest(
+    int Branch,
+    int Pos,
+    ulong BusinessId,
+    string FiscalizationNo,
+    string StoreLocation,
+    long? CouponIdFloor = null,
+    int? DailyNumberFloor = null,
+    DateOnly? DailyNumberFloorDate = null);
+
+public record NumberingFloorRequest(long CouponIdFloor, int DailyNumberFloor, DateOnly DailyNumberFloorDate);
 
 public record UploadCertificateRequest(string CertificatePem)
 {
@@ -123,4 +133,5 @@ public static class ProblemCodes
     public const string PendingCoupons = "PendingCoupons";
     public const string KeyUnreadable = "KeyUnreadable";
     public const string OnboardingInProgress = "OnboardingInProgress";
+    public const string NumberingFloorLocked = "NumberingFloorLocked";
 }

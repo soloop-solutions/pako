@@ -59,6 +59,9 @@ public sealed class SefClient(HttpClient http, string? bearerToken = null)
     public async Task<RegisterResponse> UploadCertificateAsync(Guid id, UploadCertificateRequest request, CancellationToken ct) =>
         (await SendAsync<RegisterResponse>(HttpMethod.Put, $"v1/registers/{id}/certificate", request, ct)).Body;
 
+    public async Task<RegisterResponse> SetNumberingFloorAsync(Guid registerId, NumberingFloorRequest request, CancellationToken ct) =>
+        (await SendAsync<RegisterResponse>(HttpMethod.Put, $"v1/registers/{registerId}/numbering-floor", request, ct)).Body;
+
     private async Task<(HttpStatusCode Status, T Body)> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct)
     {
         HttpStatusCode status;

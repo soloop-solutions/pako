@@ -31,6 +31,9 @@ public class SefRegister
     public ulong ApplicationId { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public long CouponIdFloor { get; set; }
+    public int DailyNumberFloor { get; set; }
+    public DateOnly? DailyNumberFloorDate { get; set; }
 }
 
 public class SefRegisterCertificate
@@ -107,6 +110,7 @@ public static class AuditKinds
     public const string CertificateUploaded = "CertificateUploaded";
     public const string RegisterCreated = "RegisterCreated";
     public const string CouponRetried = "CouponRetried";
+    public const string NumberingFloorSet = "NumberingFloorSet";
 }
 
 public class SefAuditEvent

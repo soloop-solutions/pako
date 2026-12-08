@@ -54,6 +54,7 @@ public class SefDbContext(DbContextOptions<SefDbContext> options) : DbContext(op
             b.HasIndex(c => new { c.TenantId, c.IdempotencyKey }).IsUnique();
             b.HasIndex(c => new { c.TenantId, c.CouponId }).IsUnique();
             b.HasIndex(c => new { c.State, c.NextRetryAt });
+            b.HasIndex(c => new { c.TenantId, c.IssuedAt, c.CouponId });
             b.HasOne<SefRegister>().WithMany().HasForeignKey(c => c.RegisterId).OnDelete(DeleteBehavior.Restrict);
         });
 

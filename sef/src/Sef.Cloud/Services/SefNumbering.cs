@@ -14,23 +14,39 @@ public sealed class SefNumbering(SefDbContext db) : IFiscalNumbering
         }
 
         var tenantId = companyId;
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({$"{tenantId}:{branch}:{pos}"}, 0))", ct);
+        await LockRangeAsync(db, tenantId, branch, pos, ct);
 
         var first = CouponIds.CouponIdFor(branch, pos, 1);
         var last = CouponIds.CouponIdFor(branch, pos, CouponIds.LastSequence);
-        var max = await db.Coupons.Where(c => c.TenantId == tenantId && c.CouponId >= first && c.CouponId <= last)
-            .MaxAsync(c => (long?)c.CouponId, ct);
-        if (max == last)
+        var max = await RangeMaxAsync(db, tenantId, branch, pos, ct);
+        var floor = await db.Registers.Where(r => r.TenantId == tenantId && r.Branch == branch && r.Pos == pos)
+            .MaxAsync(r => (long?)r.CouponIdFloor, ct) ?? 0;
+        var top = Math.Max(max ?? first - 1, floor);
+        if (top >= last)
         {
             throw new FiscalCouponIdRangeExhaustedException();
         }
-        var couponId = (max ?? first - 1) + 1;
+        var couponId = top + 1;
 
         var local = KosovoTime.LocalTime(time.UtcDateTime).Date;
         var day = KosovoTime.UtcFromLocal(local);
         var next = KosovoTime.UtcFromLocal(local.AddDays(1));
-        var daily = await db.Coupons.CountAsync(c => c.TenantId == tenantId && c.RegisterId == registerId && c.IssuedAt >= day && c.IssuedAt < next, ct) + 1;
+        var count = await db.Coupons.CountAsync(c => c.TenantId == tenantId && c.RegisterId == registerId && c.IssuedAt >= day && c.IssuedAt < next, ct);
+        var localDay = DateOnly.FromDateTime(local);
+        var dailyFloor = await db.Registers.Where(r => r.TenantId == tenantId && r.Id == registerId && r.DailyNumberFloorDate == localDay)
+            .Select(r => (int?)r.DailyNumberFloor).SingleOrDefaultAsync(ct) ?? 0;
+        var daily = Math.Max(count, dailyFloor) + 1;
 
         return ((ulong)couponId, daily);
+    }
+
+    public static Task LockRangeAsync(SefDbContext db, Guid tenantId, int branch, int pos, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({$"{tenantId}:{branch}:{pos}"}, 0))", ct);
+
+    public static Task<long?> RangeMaxAsync(SefDbContext db, Guid tenantId, int branch, int pos, CancellationToken ct)
+    {
+        var first = CouponIds.CouponIdFor(branch, pos, 1);
+        var last = CouponIds.CouponIdFor(branch, pos, CouponIds.LastSequence);
+        return db.Coupons.Where(c => c.TenantId == tenantId && c.CouponId >= first && c.CouponId <= last).MaxAsync(c => (long?)c.CouponId, ct);
     }
 }

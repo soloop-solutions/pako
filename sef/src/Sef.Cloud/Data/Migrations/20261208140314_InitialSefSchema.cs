@@ -65,7 +65,10 @@ namespace Sef.Cloud.Data.Migrations
                     CertificatePem = table.Column<string>(type: "text", nullable: true),
                     ApplicationId = table.Column<decimal>(type: "numeric(20,0)", nullable: false),
                     IsActive = table.Column<bool>(type: "boolean", nullable: false),
-                    CreatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                    CreatedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    CouponIdFloor = table.Column<long>(type: "bigint", nullable: false),
+                    DailyNumberFloor = table.Column<int>(type: "integer", nullable: false),
+                    DailyNumberFloorDate = table.Column<DateOnly>(type: "date", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -205,6 +208,12 @@ namespace Sef.Cloud.Data.Migrations
                 table: "coupons",
                 columns: new[] { "TenantId", "IdempotencyKey" },
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_coupons_TenantId_IssuedAt_CouponId",
+                schema: "sef",
+                table: "coupons",
+                columns: new[] { "TenantId", "IssuedAt", "CouponId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_register_certificates_RegisterId",

@@ -6,6 +6,7 @@ using Sef.Cloud.Data;
 using Sef.Contracts;
 using Sef.Core.Keys;
 using Sef.Fiscal.Xk;
+using Sef.Fiscal.Xk.Issuing;
 
 namespace Sef.Cloud.Services;
 
@@ -32,8 +33,16 @@ public sealed class OnboardingService(
             NuiOrFiscalNo = fiscalizationNo, StoreLocation = location, ApplicationId = options.ApplicationId,
             CreatedAt = clock.GetUtcNow().UtcDateTime,
         };
+        var floorGiven = request.CouponIdFloor is not null || request.DailyNumberFloor is not null || request.DailyNumberFloorDate is not null;
+        if (floorGiven)
+        {
+            if (request.DailyNumberFloor is > 0 && request.DailyNumberFloorDate is null) throw FloorInvalid("A daily number floor needs its date.");
+            await ValidateFloorAsync(register, request.CouponIdFloor ?? 0, request.DailyNumberFloor ?? 0, ct);
+            ApplyFloor(register, request.CouponIdFloor ?? 0, request.DailyNumberFloor ?? 0, request.DailyNumberFloorDate);
+        }
         db.Registers.Add(register);
         Audit(AuditKinds.RegisterCreated, register, register.CreatedAt, $"Register created for branch {register.Branch}, POS {register.Pos}.");
+        if (floorGiven) AuditFloor(register, register.CreatedAt);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -46,6 +55,61 @@ public sealed class OnboardingService(
             register.Id, tenantId, register.Branch, register.Pos);
         return register;
     }
+
+    public async Task<SefRegister> SetNumberingFloorAsync(Guid tenantId, Guid registerId, NumberingFloorRequest request, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var register = await FindAsync(tenantId, registerId, ct);
+        await SefNumbering.LockRangeAsync(db, tenantId, register.Branch, register.Pos, ct);
+        await db.Entry(register).ReloadAsync(ct);
+
+        if (await db.Coupons.AnyAsync(c => c.TenantId == tenantId && c.RegisterId == registerId && c.Kind != nameof(CouponKind.Training), ct))
+        {
+            throw new SefProblemException(ProblemCodes.NumberingFloorLocked, 409, "The register has issued coupons; its numbering floor can no longer change.");
+        }
+        await ValidateFloorAsync(register, request.CouponIdFloor, request.DailyNumberFloor, ct);
+        if (request.CouponIdFloor < register.CouponIdFloor) throw FloorInvalid("The coupon number floor cannot be lowered.");
+        if (request.DailyNumberFloorDate == register.DailyNumberFloorDate && request.DailyNumberFloor < register.DailyNumberFloor)
+        {
+            throw FloorInvalid("The daily number floor cannot be lowered.");
+        }
+
+        ApplyFloor(register, request.CouponIdFloor, request.DailyNumberFloor, request.DailyNumberFloorDate);
+        AuditFloor(register, clock.GetUtcNow().UtcDateTime);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        logger.LogInformation("Numbering floor of register {RegisterId} set to coupon id {CouponIdFloor}, daily number {DailyNumberFloor} on {Date}",
+            register.Id, register.CouponIdFloor, register.DailyNumberFloor, register.DailyNumberFloorDate);
+        return register;
+    }
+
+    private async Task ValidateFloorAsync(SefRegister register, long couponIdFloor, int dailyNumberFloor, CancellationToken ct)
+    {
+        var first = CouponIds.CouponIdFor(register.Branch, register.Pos, 1);
+        var last = CouponIds.CouponIdFor(register.Branch, register.Pos, CouponIds.LastSequence);
+        if (couponIdFloor != 0 && (couponIdFloor < first || couponIdFloor > last))
+        {
+            throw FloorInvalid("The coupon number floor is outside the register's branch and POS range.");
+        }
+        if (dailyNumberFloor < 0) throw FloorInvalid("The daily number floor cannot be negative.");
+        if (couponIdFloor < (await SefNumbering.RangeMaxAsync(db, register.TenantId, register.Branch, register.Pos, ct) ?? 0))
+        {
+            throw FloorInvalid("The coupon number floor is below the highest coupon number already issued in this range.");
+        }
+    }
+
+    private static void ApplyFloor(SefRegister register, long couponIdFloor, int dailyNumberFloor, DateOnly? date)
+    {
+        register.CouponIdFloor = couponIdFloor;
+        register.DailyNumberFloor = dailyNumberFloor;
+        register.DailyNumberFloorDate = date;
+    }
+
+    private void AuditFloor(SefRegister register, DateTime now) =>
+        Audit(AuditKinds.NumberingFloorSet, register, now,
+            $"Numbering floor set to coupon id {register.CouponIdFloor}, daily number {register.DailyNumberFloor} on {register.DailyNumberFloorDate:yyyy-MM-dd}.");
+
+    private static SefProblemException FloorInvalid(string message) => new(ProblemCodes.Validation, 409, message);
 
     public async Task<VerifyRegisterResponse> VerifyAsync(Guid tenantId, Guid registerId, CancellationToken ct)
     {

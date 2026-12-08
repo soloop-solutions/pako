@@ -61,6 +61,15 @@ public class RegistersController(ICredentialScope tenant, OnboardingService onbo
     public async Task<IActionResult> UploadCertificate(Guid id, [FromBody] UploadCertificateRequest request, CancellationToken ct) =>
         Ok(ToResponse(await onboarding.UploadCertificateAsync(tenant.TenantId, id, request, ct)));
 
+    [HttpPut("registers/{id:guid}/numbering-floor")]
+    [Authorize(Policy = SefPolicies.TenantWide)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<RegisterResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SetNumberingFloor(Guid id, [FromBody] NumberingFloorRequest request, CancellationToken ct) =>
+        Ok(ToResponse(await onboarding.SetNumberingFloorAsync(tenant.TenantId, id, request, ct)));
+
     private RegisterResponse ToResponse(SefRegister r)
     {
         string? subject = null;
