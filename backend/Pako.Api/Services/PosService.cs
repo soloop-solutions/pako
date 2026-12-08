@@ -76,25 +76,9 @@ public class PosService
         if (utc < ServerNow - SaleTimeMaxAge) throw Fail(errorKey);
     }
 
-    // Kosovo's clock (CET/CEST): the business day and the coupon's daily number follow it, not UTC.
-    private static readonly TimeZoneInfo Kosovo = FindKosovoZone();
+    public static DateTime LocalTime(DateTime utc) => KosovoTime.LocalTime(utc);
 
-    private static TimeZoneInfo FindKosovoZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Europe/Belgrade");
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            return TimeZoneInfo.Utc; // an image without tz data
-        }
-    }
-
-    public static DateTime LocalTime(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Kosovo);
-
-    public static DateTime UtcFromLocal(DateTime local) =>
-        DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Kosovo), DateTimeKind.Utc);
+    public static DateTime UtcFromLocal(DateTime local) => KosovoTime.UtcFromLocal(local);
 
     private PosException Fail(string key, params object[] args) =>
         new(args.Length == 0 ? _localizer[key].Value : string.Format(_localizer[key].Value, args));
@@ -1132,7 +1116,7 @@ public class PosService
 
     // ATK CouponId must be unique across the business without the tills talking to each other:
     // branch (3 digits) · POS (3 digits) · the till's own running number (10 digits).
-    public static long CouponIdFor(int branch, int pos, long sequence) => (long)branch * 10_000_000_000_000L + (long)pos * 10_000_000_000L + sequence;
+    public static long CouponIdFor(int branch, int pos, long sequence) => CouponIds.CouponIdFor(branch, pos, sequence);
 
     private async Task<IssuedCoupon> IssueAsync(Company company, PosRegister register, Store store, FiscalCouponRequest r, ECDsa key)
     {

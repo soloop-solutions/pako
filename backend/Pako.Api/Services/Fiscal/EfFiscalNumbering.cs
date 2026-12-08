@@ -34,5 +34,3 @@ public sealed class EfFiscalNumbering(PakoDbContext db) : IFiscalNumbering
         return ((ulong)couponId, daily);
     }
 }
-
-public sealed class FiscalCouponIdRangeExhaustedException() : FiscalCouponException("The coupon number range of this register is exhausted.");

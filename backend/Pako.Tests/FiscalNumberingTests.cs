@@ -5,6 +5,7 @@ using Pako.Api.Services;
 using Pako.Api.Services.Fiscal;
 using Pako.Domain.Pos;
 using Pako.Infrastructure;
+using Sef.Fiscal.Xk.Issuing;
 
 namespace Pako.Tests;
 
