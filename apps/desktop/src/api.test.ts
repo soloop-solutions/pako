@@ -161,3 +161,18 @@ describe('api', () => {
     expect(kills).toHaveLength(1)
   })
 })
+
+describe('apiEnv', () => {
+  const base = { port: 6001, pgPort: 6002, pgPassword: 'pw', jwtKey: 'k', launchSecret: 's', dataDir: '/d' }
+
+  it('apiEnv: sef given -> Local mode vars; absent -> no Sef vars', () => {
+    const token = `sef_${'a'.repeat(32)}_${'B'.repeat(43)}`
+    const withSef = buildApiEnv({ ...base, sef: { url: 'http://127.0.0.1:6100', token } })
+    expect(withSef.Sef__Mode).toBe('Local')
+    expect(withSef.Sef__BaseUrl).toBe('http://127.0.0.1:6100')
+    expect(withSef.Sef__LocalToken).toBe(token)
+    expect(withSef.Desktop__Enabled).toBe('true')
+    const without = buildApiEnv(base)
+    expect(Object.keys(without).filter((k) => k.startsWith('Sef__'))).toEqual([])
+  })
+})

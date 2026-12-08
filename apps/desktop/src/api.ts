@@ -21,12 +21,13 @@ export interface ApiEnvInput {
   dataDir: string
   // "Allow tills on this network": also listen on all interfaces on this port.
   tillPort?: number
+  sef?: { url: string; token: string }
 }
 
 export function buildApiEnv(input: ApiEnvInput): Record<string, string> {
   const urls = [`http://127.0.0.1:${input.port}`]
   if (input.tillPort !== undefined) urls.push(`http://0.0.0.0:${input.tillPort}`)
-  return {
+  const env: Record<string, string> = {
     Desktop__Enabled: 'true',
     ConnectionStrings__Default: `Host=127.0.0.1;Port=${input.pgPort};Database=pako;Username=postgres;Password=${input.pgPassword}`,
     Jwt__Key: input.jwtKey,
@@ -38,6 +39,12 @@ export function buildApiEnv(input: ApiEnvInput): Record<string, string> {
     Email__Mode: 'Log',
     Email__AppBaseUrl: `http://127.0.0.1:${input.port}`,
   }
+  if (input.sef) {
+    env.Sef__Mode = 'Local'
+    env.Sef__BaseUrl = input.sef.url
+    env.Sef__LocalToken = input.sef.token
+  }
+  return env
 }
 
 export class ApiProcess {

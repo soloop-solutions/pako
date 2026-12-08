@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest'
+import { buildApiEnv } from './api'
+import { buildSefLocalEnv, SefLocalProcess } from './sefLocal'
+import { ChildExitError } from './types'
+import type { ChildLike } from './types'
+
+const token = `sef_${'a'.repeat(32)}_${'B'.repeat(43)}`
+const masterKey = Buffer.alloc(32, 7).toString('base64')
+const atk = { applicationId: 'app-1', baseUrl: 'https://fiskalizimi.atk-ks.org' }
+
+describe('sefEnv', () => {
+  it('sefEnv: loopback url, test host -> Staging, real host -> Production', () => {
+    const real = buildSefLocalEnv({ port: 6100, dataDir: '/d/sef', token, masterKey, atk })
+    expect(real.ASPNETCORE_URLS).toBe('http://127.0.0.1:6100')
+    expect(real.ASPNETCORE_ENVIRONMENT).toBe('Production')
+    expect(real.SEF_LOCAL_DATA).toBe('/d/sef')
+    expect(real.SEF_ATK_APPLICATION_ID).toBe('app-1')
+    expect(real.SEF_ATK_BASE_URL).toBe('https://fiskalizimi.atk-ks.org')
+    expect('SEF_ATK_CA_ROOT_PEM' in real).toBe(false)
+    const test = buildSefLocalEnv({
+      port: 6100,
+      dataDir: '/d/sef',
+      token,
+      masterKey,
+      atk: { applicationId: 'a', baseUrl: 'https://fiskalizimi-test.atk-ks.org/api', caRootPem: 'PEM' },
+    })
+    expect(test.ASPNETCORE_ENVIRONMENT).toBe('Staging')
+    expect(test.SEF_ATK_CA_ROOT_PEM).toBe('PEM')
+  })
+
+  it('sefEnv: key and token only in the sef child env, never in buildApiEnv\'s master key', () => {
+    const sefEnv = buildSefLocalEnv({ port: 6100, dataDir: '/d/sef', token, masterKey, atk })
+    expect(sefEnv.SEF_KEY).toBe(masterKey)
+    expect(sefEnv.SEF_LOCAL_TOKEN).toBe(token)
+    expect(Object.keys(sefEnv).sort()).toEqual(
+      ['ASPNETCORE_ENVIRONMENT', 'ASPNETCORE_URLS', 'SEF_ATK_APPLICATION_ID', 'SEF_ATK_BASE_URL', 'SEF_KEY', 'SEF_LOCAL_DATA', 'SEF_LOCAL_TOKEN'],
+    )
+    const apiEnv = buildApiEnv({
+      port: 6001,
+      pgPort: 6002,
+      pgPassword: 'pw',
+      jwtKey: 'jwt',
+      launchSecret: 's',
+      dataDir: '/d',
+      sef: { url: 'http://127.0.0.1:6100', token },
+    })
+    expect(Object.values(apiEnv)).not.toContain(masterKey)
+    expect(Object.keys(apiEnv)).not.toContain('SEF_KEY')
+  })
+})
+
+describe('SefLocalProcess', () => {
+  it('SefLocalProcess: health wait, exit 75 is a ChildExitError', async () => {
+    const calls: { cmd: string; args: string[]; env?: Record<string, string> }[] = []
+    let n = 0
+    const urls: string[] = []
+    const ok = new SefLocalProcess({
+      exePath: '/r/sef/Sef.Local',
+      port: 6100,
+      env: { SEF_LOCAL_TOKEN: token },
+      spawn: (cmd, args, o) => {
+        calls.push({ cmd, args, env: o?.env })
+        return { pid: 1, on() {}, kill() {} }
+      },
+      fetch: async (u) => {
+        urls.push(u)
+        return { status: ++n < 3 ? 503 : 200 }
+      },
+      now: () => 0,
+      sleep: async () => {},
+    })
+    await ok.start()
+    await ok.waitHealthy(1000)
+    expect(urls[0]).toBe('http://127.0.0.1:6100/healthz')
+    expect(ok.url).toBe('http://127.0.0.1:6100')
+    expect(calls[0]!.args).toEqual([])
+    expect(calls[0]!.env?.SEF_LOCAL_TOKEN).toBe(token)
+
+    const locked = new SefLocalProcess({
+      exePath: '/r/sef/Sef.Local',
+      port: 6100,
+      env: {},
+      spawn: (): ChildLike => ({
+        pid: 1,
+        on(event, cb) {
+          if (event === 'exit') queueMicrotask(() => (cb as (code: number | null) => void)(75))
+        },
+        kill() {},
+      }),
+      fetch: async () => {
+        throw new Error('refused')
+      },
+      now: () => 0,
+      sleep: () => new Promise((r) => setTimeout(r, 1)),
+    })
+    await locked.start()
+    const err = await locked.waitHealthy(5000).catch((e) => e)
+    expect(err).toBeInstanceOf(ChildExitError)
+    expect(err).toMatchObject({ code: 75 })
+  })
+})

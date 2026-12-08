@@ -7,6 +7,8 @@ export interface DesktopPaths {
   backupsDefault: string
   logDir: string
   configFile: string
+  sefDir: string
+  sefSecretsFile: string
 }
 
 export function resolvePaths(appData: string, pathModule: PathModule = nodePath): DesktopPaths {
@@ -16,5 +18,7 @@ export function resolvePaths(appData: string, pathModule: PathModule = nodePath)
     backupsDefault: pathModule.join(appData, 'backups'),
     logDir: pathModule.join(appData, 'logs'),
     configFile: pathModule.join(appData, 'config.json'),
+    sefDir: pathModule.join(appData, 'sef'),
+    sefSecretsFile: pathModule.join(appData, 'sef-secrets.json'),
   }
 }
