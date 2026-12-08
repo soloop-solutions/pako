@@ -20,7 +20,7 @@ PAKO chooses how it issues coupons with `Sef:Mode` (read once at startup by `Sef
 
 - `Shadow` and `Remote` need `Sef:BaseUrl` (https; plain http only to localhost in Development);
   PAKO refuses to start without it. Each company has its own SEF tenant (tenant id = PAKO company id)
-  and credential: mint it with `mint-credential --tenant <PAKO company id>` and store it as a platform
+  and credential: mint it with `mint-credential --tenant <PAKO company id>` (outside Development add `--allow-production`, otherwise exit code 3) and store it as a platform
   administrator with `PUT api/companies/{companyId}/pos/sef-credential`; PAKO checks it against the
   SEF's `GET /v1/tenant` and keeps only the ciphertext (`sef_credentials`, AAD
   `pako-sef-credential:<companyId>`). A company without one gets `PosSefCredentialMissing`.
@@ -46,8 +46,8 @@ PAKO chooses how it issues coupons with `Sef:Mode` (read once at startup by `Sef
     already has a register with that branch and POS in the tenant, PAKO refuses with 409
     `PosSefRegisterConflict` and links nothing (the existing register may belong to another PAKO
     company, see blocker (vii));
-  - `atk-onboard` first runs the same PAKO pending-coupon check as in-process onboarding (400
-    `PosReonboardPendingCoupons` while the register has PAKO coupons Pending at ATK);
+  - `atk-onboard` first runs the same pending-coupon check as in-process onboarding, in every mode (400
+    `PosReonboardPendingCoupons` while the register has coupons `Pending` at ATK or `SefManaged`);
   - `atk-verify` calls `POST /v1/registers/{id}/verify`, `atk-onboard` calls
     `POST /v1/registers/{id}/onboard`, `certificate` calls `PUT /v1/registers/{id}/certificate`
     (it needs a linked register, otherwise 400 `PosSefRegisterNotLinked`);
@@ -181,6 +181,8 @@ GROUP BY d."AtkStatus";
 - `Rejected` must be 0 or each one explicitly resolved with the accountant; a rejected coupon left
   behind stays PAKO's responsibility after the switch.
 - The register's session must be closed.
+- A `Pending` coupon with `Attempts` >= 10 is never sent again, by the job or by manual retry, so the drain cannot reach
+  zero for it without a data repair (decide with Erion).
 - `NotSent` rows are Training coupons and are never owed to ATK. `SefManaged` rows belong to the SEF, not to PAKO.
 
 ## 5. Pilot re-onboarding, per register
@@ -190,7 +192,7 @@ Pilot on one register of one company, agreed with Erion, before any wider rollou
 1. Close the register's session; check section 4 returns no rows.
 2. Record the PAKO maximum `CouponId` for the register's branch/POS (section 3).
 3. Clear any shadow link: `SefRegisterId` must be NULL or already point to the real SEF register.
-4. Mint a tenant-wide credential for the pilot company (`mint-credential --tenant <PAKO company id>`, optionally
+4. Mint a tenant-wide credential for the pilot company (`mint-credential --tenant <PAKO company id> --allow-production`, optionally
    `--expires-days <n>`), store it with `PUT api/companies/{companyId}/pos/sef-credential`, and make sure the SEF's
    `SEF_ATK_APPLICATION_ID` is the same application id PAKO uses (`ATK_APPLICATION_ID`); the SEF
    signs with its own configured value.
@@ -293,6 +295,12 @@ WHERE d."CouponId" <> k.coupon_id;
 Rollback is by flag: set `Sef:Mode=InProcess` (or remove it) and restart PAKO. Sales sign locally
 again with the key PAKO still holds.
 
+Before switching to InProcess, drain the SEF-managed coupons: in InProcess `SefCouponSync` is not registered and
+`POST api/companies/{companyId}/pos/sef/sync` answers 503, and the local re-onboarding check refuses (400
+`PosReonboardPendingCoupons`) while the register still has `SefManaged` rows. So, while still in Remote, run the sync
+until the register has no `SefManaged` row. A coupon the SEF rejected stays `SefManaged`: resolve it in the SEF's
+rejected queue first.
+
 What rollback cannot undo:
 
 - Coupons the SEF already numbered and signed stay in the SEF, are sent to ATK by the SEF outbox,
@@ -310,22 +318,24 @@ What rollback cannot undo:
 - The SEF register and its key stay in the SEF; `SefRegisterId` can stay set (it is only read in
   Shadow and Remote).
 - Rollback rule: PAKO issues numbers again while in InProcess, and the SEF floor is raise-only and does not follow.
-  After any rollback Remote -> InProcess the operator MUST re-run `atk-verify` (link/verify) for every linked register
-  to re-seed the SEF numbering floor from PAKO's new maximum before returning to Remote. Skipping it can make the SEF
-  reuse a `CouponId` PAKO issued during the rollback.
+  In InProcess `atk-verify` does not reach the SEF. After switching back to `Sef:Mode=Remote`, with every register
+  session closed and BEFORE any sale, run `atk-verify` on every linked register to re-seed the floor from PAKO's new
+  maximum, then confirm `couponIdFloor` from `GET /v1/registers` is at or above PAKO's maximum `CouponId` (section 3
+  query) before reopening sessions. Skipping it can make the SEF reuse a `CouponId` PAKO issued during the rollback.
 
 ## 8. BLOCKERS: required before `Sef:AllowRemote` may be set in Production
 
 Status after Plan 3 (2026-12-08). Closed items are closed in code only: nothing was run against production or ATK.
-Open: (iv), (ix). Narrowed: (vi). Section 10 is the acceptance checklist.
+Open: (iv), (ix). Closed in code but pending Erion's confirmation: (iii). Narrowed: (vi). Section 10 is the acceptance checklist.
 
 - **(i) No orphan SEF coupons. CLOSED** by `c682bf3` (`FiscalizeAsync` now runs after every PAKO refusal, immediately
   before the final save; orphan report `GET pos/sef/orphans`) and `2557c0d` (the order graph is validated before the SEF
   signs). Residual: a crash between the SEF call and PAKO's save still leaves an orphan; the report finds it.
 - **(ii) PAKO stops sending SEF-issued coupons to ATK. CLOSED** by `4999523` (`AtkStatus.SefManaged`: the retry job,
-  post-commit send, manual retry (409 `PosSefManagedCoupon`) and the session-close check skip it) and `74aed40`
+  post-commit send and manual retry (409 `PosSefManagedCoupon`) skip it; the re-onboarding check and the
+  session and fiscal reports count `SefManaged` as pending) and `74aed40`
   (`SefCouponSync` reads the ATK state back from the SEF).
-- **(iii) OrderedAt vs coupon IssuedAt. CLOSED** by `b534082`: for an online Remote sale `pos_orders.OrderedAt` is set to
+- **(iii) OrderedAt vs coupon IssuedAt. CLOSED in code for online sales; pending Erion's confirmation** (`b534082`): for an online Remote sale `pos_orders.OrderedAt` is set to
   the SEF coupon's `IssuedAt` (offline-created orders keep the till time). Limitation: the lock-date check and the journal
   date still use the earlier PAKO time, so an order within the call latency of a lock-date boundary posts to the earlier
   period. `[ERION TO CONFIRM: that the SEF time is the legal order time.]`
@@ -384,7 +394,7 @@ id; the SEF tenant id is the same value. All of this is read-only except the las
 - [ ] Credential set and bound to the company: as platform admin `PUT api/companies/{companyId}/pos/sef-credential`
   succeeded, and `GET /v1/tenant` on the SEF with that token returns `tenantId` equal to `:company_id`.
 - [ ] Shadow soak passed: `GET api/companies/{companyId}/pos/sef/shadow-summary?days=14` shows at least 200 `matched`
-  in total over at least 3 distinct dates, with every `mismatch` and `failed` equal to 0 in the window (section 2).
+  in total over at least 3 dates with `matched` > 0 (zero days are returned too), with every `mismatch` and `failed` equal to 0 in the window (section 2).
 - [ ] Drain is zero for every register of the company (no Pending or Rejected PAKO-signed coupons, including
   till-signed ones waiting; `NotSent` is Training and never owed). The query must return no rows:
   ```sql
@@ -396,16 +406,19 @@ id; the SEF tenant id is the same value. All of this is read-only except the las
 - [ ] Floor at or above PAKO's maximum for every linked register: `couponIdFloor` from `GET /v1/registers` (company
   credential) compared with `max_coupon_id` of the PAKO query in section 3, per branch/POS.
 - [ ] Orphan report empty after 24 h of pilot: `GET api/companies/{companyId}/pos/sef/orphans` returns `[]`.
-- [ ] Sync job running and nothing stale: `POST api/companies/{companyId}/pos/sef/sync` answers 200 (credential
-  usable), and
+- [ ] Sync job running and nothing stale: the log line `SEF coupon sync: N checked` appears on its own within about
+  5 minutes of a pilot sale (a manual `POST .../pos/sef/sync` does not prove the job), and
   ```sql
   SELECT count(*), min(d."IssuedAt")
   FROM fiscal_documents d
   WHERE d."CompanyId" = :company_id AND d."AtkStatus" = 'SefManaged' AND d."IssuedAt" < now() - interval '36 hours';
   ```
-  returns 0. The job is only registered when `Sef:Mode=Remote` and `BackgroundJobs:Enabled` is not false.
-- [ ] Rejected queue empty or every row triaged with the accountant: `GET /v1/coupons/rejected` (company credential).
+  returns 0. A SEF-rejected coupon stays `SefManaged`, so this stays non-zero until it is resolved in the SEF queue. The job is only registered when `Sef:Mode=Remote` and `BackgroundJobs:Enabled` is not false.
+- [ ] Rejected queue empty: `GET /v1/coupons/rejected` (company credential) returns `total` 0 (check `total`, not the
+  row count: the list is capped at 200). Any rejected coupon must be resolved with the accountant, which also clears
+  the `SefManaged` check above.
 - [ ] Audit chain intact: `dotnet run --project sef/src/Sef.Cloud -- verify-audit --tenant <PAKO company id>` prints
   `OK` (exit code 1 and `Broken at sequence N.` otherwise).
 - [ ] ATK duplicate-send answer (blocker (ix)) confirmed in writing. `[ERION TO CONFIRM: not verified.]`
+- [ ] SEF `IssuedAt` confirmed as the legal order time (blocker (iii)). `[ERION TO CONFIRM]`
 - [ ] Erion's written go for the pilot company, naming the register(s) and the PAKO instance. `[ERION TO CONFIRM]`

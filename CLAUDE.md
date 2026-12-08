@@ -112,9 +112,10 @@ pnpm --filter web build
 - `Remote` is refused outside Development unless `Sef:AllowRemote=true`, and that flag stays off in hosted environments.
   In Remote the SEF signs and sends; PAKO stores `AtkStatus.SefManaged` (never sent by PAKO), reads the state back with
   `SefCouponSync`, refuses till-signed coupons, seeds the SEF numbering floor at link and freezes the fiscal identity
-  of a linked register. Blockers (iv) and (ix) in `docs/SEF_CUTOVER.md` section 8 are still open, `Sef:Mode` is still
+  of a linked register. Blockers (iv) and (ix) in `docs/SEF_CUTOVER.md` section 8 are still open, (iii) awaits Erion's confirmation, `Sef:Mode` is still
   process-wide, and the section 10 acceptance checklist must be complete (with Erion's written go) first.
-  After a rollback to InProcess, re-run `atk-verify` on every linked register before going Remote again.
+  Rollback: drain `SefManaged` rows with `POST pos/sef/sync` before InProcess; after switching back to Remote and
+  before any sale, run `atk-verify` on every linked register and confirm the SEF `couponIdFloor` (section 7).
 - Dev fiscal key needs `Pako:AllowDevFiscalKey` (Development and Testing only, never elsewhere). Dev databases from
   before Plan 3 must be recreated (migrations `AddSefRemoteSupport` and SEF `InitialSefSchema` were regenerated).
 - SEF host: `SEF_KEY` (or `SEF_KEY_<ID>` + `SEF_KEY_ACTIVE`) outside Development; `Sef:AllowDevKey` only in
