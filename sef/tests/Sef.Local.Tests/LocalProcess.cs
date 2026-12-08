@@ -10,18 +10,20 @@ namespace Sef.Local.Tests;
 
 internal sealed class LocalProcess : IAsyncDisposable
 {
-    private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ExitTimeout = TimeSpan.FromSeconds(30);
 
     private readonly FakeAtkServer _atk;
     private readonly string _key;
     private readonly bool _ownsDirectory;
     private readonly ConcurrentQueue<string> _output = new();
+    private readonly ConcurrentQueue<string> _raw = new();
+    private readonly TimeSpan _startTimeout;
     private Process? _process;
     private HttpClient? _http;
 
-    private LocalProcess(FakeAtkServer atk, string directory, bool ownsDirectory, string token, string key)
+    private LocalProcess(FakeAtkServer atk, string directory, bool ownsDirectory, string token, string key, TimeSpan startTimeout)
     {
+        _startTimeout = startTimeout;
         _atk = atk;
         Directory = directory;
         _ownsDirectory = ownsDirectory;
@@ -41,6 +43,10 @@ internal sealed class LocalProcess : IAsyncDisposable
 
     public SefClient Sef => new(Http);
 
+    public int Pid { get; private set; }
+
+    public string RawOutput => string.Join(Environment.NewLine, _raw);
+
     public int? ExitCode => _process is { HasExited: true } p ? p.ExitCode : null;
 
     public string RecentOutput => string.Join(Environment.NewLine, _output.TakeLast(40));
@@ -59,7 +65,8 @@ internal sealed class LocalProcess : IAsyncDisposable
         }
     }
 
-    public static async Task<LocalProcess> StartAsync(FakeAtkServer atk, string? directory = null, string? token = null, string? key = null, bool waitHealthy = true)
+    public static async Task<LocalProcess> StartAsync(FakeAtkServer atk, string? directory = null, string? token = null, string? key = null, bool waitHealthy = true,
+        TimeSpan? startTimeout = null, Action<LocalProcess>? onCreated = null)
     {
         var ownsDirectory = directory is null;
         var process = new LocalProcess(
@@ -67,8 +74,18 @@ internal sealed class LocalProcess : IAsyncDisposable
             directory ?? Path.Combine(Path.GetTempPath(), "sef-local-process-tests", Guid.NewGuid().ToString("N")),
             ownsDirectory,
             token ?? LocalHost.NewToken(),
-            key ?? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
-        await process.LaunchAsync(waitHealthy);
+            key ?? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+            startTimeout ?? TimeSpan.FromSeconds(30));
+        onCreated?.Invoke(process);
+        try
+        {
+            await process.LaunchAsync(waitHealthy);
+        }
+        catch
+        {
+            await process.DisposeAsync();
+            throw;
+        }
         return process;
     }
 
@@ -90,7 +107,7 @@ internal sealed class LocalProcess : IAsyncDisposable
         {
             if (!process.HasExited) process.Kill(entireProcessTree: true);
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
         {
         }
         using var timeout = new CancellationTokenSource(ExitTimeout);
@@ -151,10 +168,11 @@ internal sealed class LocalProcess : IAsyncDisposable
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         _process = process;
+        Pid = process.Id;
 
         if (!waitHealthy) return;
         _http = NewClient();
-        var deadline = DateTime.UtcNow + StartTimeout;
+        var deadline = DateTime.UtcNow + _startTimeout;
         while (DateTime.UtcNow < deadline)
         {
             if (process.HasExited) throw new InvalidOperationException($"Sef.Local exited with {process.ExitCode} before it was healthy.{Environment.NewLine}{RecentOutput}");
@@ -168,7 +186,7 @@ internal sealed class LocalProcess : IAsyncDisposable
             }
             await Task.Delay(100);
         }
-        throw new TimeoutException($"Sef.Local did not answer /healthz within {StartTimeout.TotalSeconds:0} s.{Environment.NewLine}{RecentOutput}");
+        throw new TimeoutException($"Sef.Local did not answer /healthz within {_startTimeout.TotalSeconds:0.###} s.{Environment.NewLine}{RecentOutput}");
     }
 
     public HttpClient NewClient()
@@ -181,6 +199,8 @@ internal sealed class LocalProcess : IAsyncDisposable
     private void Capture(string? line)
     {
         if (line is null) return;
+        _raw.Enqueue(line);
+        while (_raw.Count > 200) _raw.TryDequeue(out _);
         _output.Enqueue(line.Replace(Token, "[token]"));
         while (_output.Count > 200) _output.TryDequeue(out _);
     }

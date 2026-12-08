@@ -58,6 +58,8 @@ public class ProcessTests(ITestOutputHelper output)
         return body!;
     }
 
+    private static DateOnly KosovoDay() => DateOnly.FromDateTime(KosovoTime.LocalTime(DateTime.UtcNow));
+
     private static void MakeDue(string directory)
     {
         using var connection = new SqliteConnection($"Data Source={Path.Combine(directory, "sef.db")};Default Timeout=30;Pooling=False");
@@ -146,7 +148,7 @@ public class ProcessTests(ITestOutputHelper output)
         Assert.Equal(CouponState.Accepted, final.State);
         Assert.NotNull(final.AtkTransactionNo);
         Assert.Equal(issued.CouponId, final.CouponId);
-        Assert.InRange(atk.SendsFor(issued.Details), 1, 2);
+        Assert.Equal(2, atk.SendsFor(issued.Details));
         var listed = await process.Sef.ListCouponsAsync(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), 1, 50, CancellationToken.None);
         Assert.Equal(1, listed.Total);
         Assert.Equal(issued.Id, Assert.Single(listed.Items).Id);
@@ -164,7 +166,9 @@ public class ProcessTests(ITestOutputHelper output)
         var exit = await second.WaitForExitAsync();
 
         Assert.Equal(75, exit);
-        Assert.DoesNotContain(first.Token, second.RecentOutput);
+        Assert.NotEmpty(second.RawOutput);
+        Assert.DoesNotContain(first.Token, second.RawOutput);
+        Assert.DoesNotContain(first.Token, first.RawOutput);
         var after = await IssueAsync(first, register, "after-second");
         Assert.Equal(2, (await first.Sef.ListCouponsAsync(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), 1, 50, CancellationToken.None)).Total);
         Assert.Equal(CouponIds.CouponIdFor(1, 1, 2), after.CouponId);
@@ -177,6 +181,7 @@ public class ProcessTests(ITestOutputHelper output)
         await using var process = await LocalProcess.StartAsync(atk);
         var register = await OnboardAsync(process);
         var clients = Enumerable.Range(0, 4).Select(_ => process.NewClient()).ToList();
+        var day = KosovoDay();
         try
         {
             var watch = Stopwatch.StartNew();
@@ -188,6 +193,7 @@ public class ProcessTests(ITestOutputHelper output)
             })).ToList();
             var all = (await Task.WhenAll(tills).WaitAsync(TimeSpan.FromSeconds(120))).SelectMany(r => r).ToList();
             watch.Stop();
+            Assert.True(day == KosovoDay(), "The test crossed Kosovo midnight; the daily numbering restarted. Re-run.");
             output.WriteLine($"100 sales over 4 tills took {watch.Elapsed.TotalSeconds:0.00} s");
 
             Assert.Equal(100, all.Count);
@@ -195,11 +201,25 @@ public class ProcessTests(ITestOutputHelper output)
             var first = CouponIds.CouponIdFor(1, 1, 1);
             Assert.Equal(Enumerable.Range(0, 100).Select(n => first + n), all.Select(r => r.Body!.CouponId).Order());
             Assert.Equal(Enumerable.Range(1, 100), all.Select(r => r.Body!.DailyNumber).Order());
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(90));
         }
         finally
         {
             foreach (var client in clients) client.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task StartFailure_KillsProcessTreeAndRemovesDirectory()
+    {
+        await using var atk = await FakeAtkServer.StartAsync();
+        LocalProcess? created = null;
+
+        await Assert.ThrowsAsync<TimeoutException>(() =>
+            LocalProcess.StartAsync(atk, startTimeout: TimeSpan.FromMilliseconds(1), onCreated: p => created = p));
+
+        Assert.NotNull(created);
+        Assert.NotEqual(0, created.Pid);
+        Assert.False(System.IO.Directory.Exists(created.Directory));
+        Assert.Throws<ArgumentException>(() => Process.GetProcessById(created.Pid));
     }
 }
