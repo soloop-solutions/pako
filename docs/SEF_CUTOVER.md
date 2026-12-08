@@ -548,11 +548,12 @@ procedures are at the end. Nothing here was run against ATK production.
   is not placed); if it is pristine (or absent) it is renamed `sef.db.pristine-<stamp>` (WAL, SHM and journal beside
   it, never deleted) and the frozen copy is placed. Audit rows and the tenant binding alone do not count as data. A
   failure here never undoes the PAKO restore; it shows a notification.
-- Frozen means `local_settings.RestoredAt = max(clock now, newest register `CreatedAt`, newest coupon `IssuedAt`,
+- Frozen means `local_settings.RestoredAt = max(clock now, newest register `CreatedAt`, the tenant's clock floor,
   existing `RestoredAt`)`. A register created at or before it refuses sales with 409 `RegisterRestored`
   (`PosSefRegisterRestored`), and onboarding it again is refused with the same code before any ATK call: create a new
-  till (a new register row, new POS number) and onboard that. Sending of already issued coupons continues. A register onboarded while the clock was behind stays frozen; a far-future
-  training coupon pushes `RestoredAt` out.
+  till (a new register row, new POS number) and onboard that. Sending of already issued coupons continues. A register onboarded while the clock was behind stays frozen. The coupon term is the
+  clock floor (Training excluded, `reset-clock-floor` honoured), so after a reset far-ahead coupons do not push
+  `RestoredAt` out.
 - Residual: the CLI releases `sef.lock` a few ms before the set-aside and place; only PAKO's own supervisor (paused)
   starts Sef.Local, so this is closed in practice, not by a lock.
 - A crash leaves `.pako-tmp-<hex>/` staging directories in the work directory; remove by hand (contains a copy of
@@ -570,7 +571,8 @@ Sef.Local reset-clock-floor --data <dir> --to <2026-12-08T09:30:00Z> --reason <t
 Exit codes: `0` ok / pristine; `1` refused or failed (missing `sef.db`, existing target, unbound store, SQLite or I/O
 error) or not-pristine; `64` usage (for `reset-clock-floor` also: `--to` not UTC, later than the floor, or more than
 2 min before the newest ATK-accepted coupon); `75` lock held (`mark-restored`, `reset-clock-floor`, or
-`is-pristine --exclusive`); `78` newer schema or not a database. `is-pristine` without `--exclusive` is read-only and works while the host runs.
+`is-pristine --exclusive`); `78` newer schema or not a database. `mark-restored` and `reset-clock-floor` first apply
+pending Sef.Local migrations while holding the lock, so a backup's older `sef.db` is upgraded, not refused. `is-pristine` without `--exclusive` is read-only and works while the host runs.
 
 ### 11.5 Clock guard
 
@@ -583,11 +585,12 @@ Sef.Local refuses to sign (409 `ClockRejected`, PAKO `PosSefClockRejected`) when
 
 Each transition into refusal is audited once (`ClockRefused`). The jump refusal heals by itself:
 
-- when the clock has run steadily for 60 s since the last observed jump (wall time and monotonic time advance together
-  within 2 s between the refusal and a later sale attempt; any further change restarts the 60 s). The user corrects
-  the Windows clock, waits a minute and sells again. This is a pause that demands attention, not a lock: an uncorrected
-  jump also heals after 60 s; the floor and the ATK drift check still apply. `PosSefClockRejected` says to correct the
-  clock, wait a minute and, if sales are still refused, restart PAKO (a restart re-anchors);
+- for a backward jump, or a forward jump of at most 2 h (`ForwardHealLimit`), when a sale attempt at least 60 s after
+  the recorded refusal finds wall time and monotonic time advanced together within 2 s since then. Only two samples
+  are compared (the recorded one and the current attempt); a sample that disagrees becomes the new recorded one. The
+  heal is audited `ClockReanchored` (old and new anchor, jump). A forward jump larger than 2 h never heals this way:
+  it needs an ATK observation, acknowledge, or a restart (a restart re-anchors). `PosSefClockRejected` says: small
+  forward and backward corrections heal after about a minute; a large forward jump needs a restart of PAKO;
 - when an ATK `Date` observation falls within 2 min of the clock (any send);
 - when the operator calls `POST /v1/local/clock/acknowledge` (Bearer token; needs a bound tenant; 204; audited
   `ClockAcknowledged`; re-anchors and drops the stale ATK observation). PAKO has no UI or client method for it.
@@ -610,7 +613,7 @@ this build has opened.
 
 ### 11.6 Verified only on macOS
 
-Unit and integration tests (Sef.Local.Tests 171, Sef.Tests 360, PAKO Sef filters, desktop 295 with the published
+Unit and integration tests (Sef.Local.Tests 176, Sef.Tests 360, PAKO Sef filters, desktop 295 with the published
 exe) and the Process tests (4 tills, 100 sales; SIGKILL during a send). Not verified on Windows: the installer, the
 exe running, DPAPI, hard kill (`child.kill` is `TerminateProcess`, no graceful stop), WAL and lock release timing after
 a kill, NTFS and antivirus effects on the snapshot, `TickCount64` across sleep, power loss, signing, SmartScreen.
@@ -631,8 +634,10 @@ Pass criteria are in each step. Report failures with the log `%APPDATA%\PAKO\log
   master key) and relaunch: pass if the same dialog shows and every register must be onboarded again with replace
   (the stored master key is unreadable, so no register key is).
 - **E3 Clock.** With an onboarded register: sleep 10 min and hibernate 10 min, then sell (must succeed); set the clock
-  back 1 h and sell (refused with the clock message); set it right (sells again); set it 1 h ahead without restarting
-  (refused); set it right, wait 1 min and sell (sells). Pass: no refusal after sleep. If sleep refuses, `TickCountClock`
+  back 1 h and sell (refused with the clock message); set it right (sells again); set it 3 h ahead without restarting,
+  wait 1 min and sell (still refused: large forward jump); set it right (sells); last, set it 30 min ahead, wait 1 min
+  and sell (sells, audited `ClockReanchored`; sales at the right time are then refused for 30 min, behind that coupon,
+  by design). Pass: no refusal after sleep. If sleep refuses, `TickCountClock`
   is wrong on Windows: stop and report. Forward-wrong clock at start: quit PAKO, disconnect the network (so ATK does
   not accept the next coupon), set the clock 1 day ahead, launch and sell one coupon; quit, set the clock right, launch
   and sell (refused, behind the last coupon); quit and run the `reset-clock-floor` procedure of 11.5 with `--to` a

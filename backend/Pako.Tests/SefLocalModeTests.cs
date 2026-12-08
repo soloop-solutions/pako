@@ -267,8 +267,8 @@ public partial class PosTests
                 CultureInfo.CurrentUICulture = new CultureInfo("sq");
                 var sq = await SubmitThrough(c, LocalGateway(c, fake), OneLaptop(c, session.Id));
 
-                Assert.Equal((409, (object?)"This PC's clock is wrong, so no fiscal coupon can be signed. Correct the Windows date and time and wait a minute; if sales are still refused, restart PAKO."), (en.StatusCode, en.Value));
-                Assert.Equal((409, (object?)"Ora e këtij kompjuteri është e gabuar, prandaj nuk mund të nënshkruhet asnjë kupon fiskal. Korrigjoni datën dhe orën e Windows-it dhe prisni një minutë; nëse shitja refuzohet ende, rinisni PAKO-n."),
+                Assert.Equal((409, (object?)"This PC's clock is wrong, so no fiscal coupon can be signed. Correct the Windows date and time: small forward and backward corrections heal after about a minute; a large forward jump needs a restart of PAKO."), (en.StatusCode, en.Value));
+                Assert.Equal((409, (object?)"Ora e këtij kompjuteri është e gabuar, prandaj nuk mund të nënshkruhet asnjë kupon fiskal. Korrigjoni datën dhe orën e Windows-it: korrigjimet e vogla përpara dhe prapa rregullohen pas rreth një minute; një kërcim i madh përpara kërkon rinisjen e PAKO-s."),
                     (sq.StatusCode, sq.Value));
                 await AssertNothingPersisted(c);
 

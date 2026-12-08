@@ -108,7 +108,8 @@ Exit codes: `0` ok (`is-pristine`: pristine), `1` refused, failed or not pristin
 schema. Details of each command: `docs/SEF_CUTOVER.md` section 11.4; `reset-clock-floor` (support only) in 11.5.
 
 Schema: migration `LocalClockFloorOverride` adds the two `local_settings` columns; a store opened by this build makes an
-older Sef.Local exit `78`.
+older Sef.Local exit `78`. `mark-restored` and `reset-clock-floor` apply pending migrations (under the lock) before
+writing, so an older store from a backup is upgraded.
 
 Thread pool: Sef.Local raises the minimum worker threads to 64 at start (`LocalThreadPool`), because SQLite writers
 wait synchronously (busy timeout up to 30 s) and a burst of tills would otherwise starve the pool while it grows.

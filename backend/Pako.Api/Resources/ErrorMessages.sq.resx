@@ -2212,7 +2212,7 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
     <value>Shërbimi fiskal në këtë kompjuter i përket tashmë një kompanie tjetër.</value>
   </data>
   <data name="PosSefClockRejected" xml:space="preserve">
-    <value>Ora e këtij kompjuteri është e gabuar, prandaj nuk mund të nënshkruhet asnjë kupon fiskal. Korrigjoni datën dhe orën e Windows-it dhe prisni një minutë; nëse shitja refuzohet ende, rinisni PAKO-n.</value>
+    <value>Ora e këtij kompjuteri është e gabuar, prandaj nuk mund të nënshkruhet asnjë kupon fiskal. Korrigjoni datën dhe orën e Windows-it: korrigjimet e vogla përpara dhe prapa rregullohen pas rreth një minute; një kërcim i madh përpara kërkon rinisjen e PAKO-s.</value>
   </data>
   <data name="PosSefRegisterRestored" xml:space="preserve">
     <value>Të dhënat fiskale të kësaj arke erdhën nga një kopje rezervë, prandaj ajo nuk mund të lëshojë më kupona. Krijoni një arkë të re (regjistër të ri) dhe regjistrojeni për të vazhduar shitjen.</value>
