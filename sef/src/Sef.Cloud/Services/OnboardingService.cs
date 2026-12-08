@@ -58,6 +58,19 @@ public sealed class OnboardingService(
 
     public async Task<SefRegister> OnboardAsync(Guid tenantId, Guid registerId, OnboardRegisterRequest request, CancellationToken ct)
     {
+        if (!await TryLockAsync(tenantId, registerId, ct)) throw Busy();
+        try
+        {
+            return await OnboardLockedAsync(tenantId, registerId, request, ct);
+        }
+        finally
+        {
+            await UnlockAsync(tenantId, registerId);
+        }
+    }
+
+    private async Task<SefRegister> OnboardLockedAsync(Guid tenantId, Guid registerId, OnboardRegisterRequest request, CancellationToken ct)
+    {
         var register = await FindAsync(tenantId, registerId, ct);
         if (string.IsNullOrWhiteSpace(request.VerificationCode) || string.IsNullOrWhiteSpace(request.BusinessName))
         {
@@ -66,13 +79,13 @@ public sealed class OnboardingService(
         RequireAtkIdentity(register);
 
         var now = clock.GetUtcNow().UtcDateTime;
-        if (HasCurrentCertificate(register.CertificatePem, now))
+        if (IsOnboarded(register, now))
         {
-            throw new SefProblemException(ProblemCodes.RegisterExists, 409, "The register is already onboarded and its certificate is still valid.");
+            throw new SefProblemException(ProblemCodes.RegisterExists, 409, "The register is already onboarded: its certificate is valid and its signing key is held.");
         }
         if (await db.Coupons.AnyAsync(c => c.TenantId == tenantId && c.RegisterId == registerId && c.State == Data.CouponState.Pending, ct))
         {
-            throw new SefProblemException(ProblemCodes.Validation, 409, "The register has coupons waiting to be sent to ATK.");
+            throw new SefProblemException(ProblemCodes.PendingCoupons, 409, "The register has coupons waiting to be sent to ATK.");
         }
 
         var businessName = request.BusinessName.Trim();
@@ -103,32 +116,40 @@ public sealed class OnboardingService(
         if (!IssuedForKey(certificatePem, key, now, out var thumbprint, out var notAfter))
         {
             logger.LogWarning("ATK returned an unusable certificate for register {RegisterId}", register.Id);
-            throw new SefProblemException(ProblemCodes.AtkRejected, 502, "ATK returned a certificate that does not match the register's new key.");
+            throw new SefProblemException(ProblemCodes.AtkRejected, 422, "ATK returned a certificate that does not match the register's new key.");
         }
 
-        var previousCertificate = register.CertificatePem;
-        var previousKey = register.EncryptedPrivateKeyPem;
-        var updated = await db.Registers
-            .Where(r => r.Id == register.Id && r.TenantId == tenantId && r.CertificatePem == previousCertificate && r.EncryptedPrivateKeyPem == previousKey)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(r => r.EncryptedPrivateKeyPem, protectedKey)
-                .SetProperty(r => r.CertificatePem, certificatePem)
-                .SetProperty(r => r.ApplicationId, options.ApplicationId), ct);
-        if (updated == 0) throw new SefProblemException(ProblemCodes.RegisterExists, 409, "The register was onboarded by another request.");
+        Archive(register, now);
+        register.EncryptedPrivateKeyPem = protectedKey;
+        register.CertificatePem = certificatePem;
+        register.ApplicationId = options.ApplicationId;
+        await db.SaveChangesAsync(ct);
 
         logger.LogInformation("Register {RegisterId} onboarded with certificate {Thumbprint} valid until {NotAfter:O}", register.Id, thumbprint, notAfter);
-        return await db.Registers.AsNoTracking().SingleAsync(r => r.Id == register.Id && r.TenantId == tenantId, ct);
+        return register;
     }
 
     public async Task<SefRegister> UploadCertificateAsync(Guid tenantId, Guid registerId, UploadCertificateRequest request, CancellationToken ct)
     {
+        if (!await TryLockAsync(tenantId, registerId, ct)) throw Busy();
+        try
+        {
+            return await UploadLockedAsync(tenantId, registerId, request, ct);
+        }
+        finally
+        {
+            await UnlockAsync(tenantId, registerId);
+        }
+    }
+
+    private async Task<SefRegister> UploadLockedAsync(Guid tenantId, Guid registerId, UploadCertificateRequest request, CancellationToken ct)
+    {
         var register = await FindAsync(tenantId, registerId, ct);
         var pem = request.CertificatePem;
         if (pem.Contains("PRIVATE KEY", StringComparison.OrdinalIgnoreCase)) throw Invalid("Send only the certificate; key material is never accepted.");
-        var holdsKey = !string.IsNullOrEmpty(register.EncryptedPrivateKeyPem);
-        if (options.Strict && options.CaRoots.Count == 0 && !holdsKey)
+        if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem))
         {
-            throw Invalid("Certificate upload is disabled: no ATK CA root is configured and the register holds no signing key.");
+            throw Invalid("The register holds no signing key: onboard it first. A certificate can only be uploaded for a key the SEF holds.");
         }
 
         var now = clock.GetUtcNow().UtcDateTime;
@@ -158,18 +179,16 @@ public sealed class OnboardingService(
                 throw InvalidCertificate();
             }
 
-            if (!SubjectMatches(certificate, register.BusinessId, (ulong)register.Branch, (ulong)register.Pos))
+            if (!Checked(() => SubjectMatches(certificate, register.BusinessId, (ulong)register.Branch, (ulong)register.Pos)))
             {
                 throw Invalid("The certificate was issued for another business, branch or POS.");
             }
 
-            var keyMatches = false;
-            if (holdsKey)
+            using (var held = ECDsa.Create())
             {
-                using var held = ECDsa.Create();
                 try
                 {
-                    held.ImportFromPem(keys.Unprotect(register.EncryptedPrivateKeyPem!, register.Id));
+                    held.ImportFromPem(keys.Unprotect(register.EncryptedPrivateKeyPem, register.Id));
                 }
                 catch (Exception ex) when (ex is KeyNotConfiguredException or KeyUnreadableException or CryptographicException or ArgumentException)
                 {
@@ -180,22 +199,15 @@ public sealed class OnboardingService(
                 {
                     throw Invalid("The certificate does not carry the public key of the register's signing key.");
                 }
-                keyMatches = true;
             }
 
-            var trusted = false;
-            if (options.CaRoots.Count > 0)
+            if (options.CaRoots.Count > 0 && !Checked(() => options.ChainsToCaRoot(certificate)))
             {
-                if (!options.ChainsToCaRoot(certificate)) throw Invalid("The certificate is not trusted: it does not chain to ATK's CA root.");
-                trusted = true;
+                throw Invalid("The certificate is not trusted: it does not chain to ATK's CA root.");
             }
 
-            if (!string.IsNullOrEmpty(register.CertificatePem) && !keyMatches && !trusted && CurrentThumbprint(register.CertificatePem, now) is { } current
-                && current != thumbprint)
-            {
-                throw Invalid("A valid certificate cannot be replaced by an unrelated one.");
-            }
-
+            if (ThumbprintOf(register.CertificatePem) == thumbprint) return register;
+            Archive(register, now);
             register.CertificatePem = pem.Trim();
             await db.SaveChangesAsync(ct);
             logger.LogInformation("Certificate {Thumbprint} valid until {NotAfter:O} saved for register {RegisterId}", thumbprint, notAfter, register.Id);
@@ -231,32 +243,97 @@ public sealed class OnboardingService(
         }
     }
 
-    private static bool HasCurrentCertificate(string? pem, DateTime now)
+    private async Task<bool> TryLockAsync(Guid tenantId, Guid registerId, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(pem)) return false;
+        await db.Database.OpenConnectionAsync(ct);
+        var claimed = await db.Database
+            .SqlQuery<bool>($"SELECT pg_try_advisory_lock(hashtextextended({LockKey(tenantId, registerId)}, 0)) AS \"Value\"")
+            .SingleAsync(CancellationToken.None);
+        if (!claimed) await db.Database.CloseConnectionAsync();
+        return claimed;
+    }
+
+    private async Task UnlockAsync(Guid tenantId, Guid registerId)
+    {
         try
         {
-            var (publicKey, _, notAfter, _) = FiscalPki.ReadCertificate(pem);
-            publicKey.Dispose();
-            return notAfter > now;
+            await db.Database
+                .SqlQuery<bool>($"SELECT pg_advisory_unlock(hashtextextended({LockKey(tenantId, registerId)}, 0)) AS \"Value\"")
+                .SingleAsync(CancellationToken.None);
         }
-        catch (Exception ex) when (ex is FiscalCouponException or CryptographicException or ArgumentException)
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+    }
+
+    private static string LockKey(Guid tenantId, Guid registerId) => $"sef-onboard:{tenantId:D}:{registerId:D}";
+
+    private static SefProblemException Busy() =>
+        new(ProblemCodes.RegisterExists, 409, "Another onboarding or certificate change of this register is in progress.");
+
+    private bool IsOnboarded(SefRegister register, DateTime now)
+    {
+        if (string.IsNullOrEmpty(register.CertificatePem) || string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) return false;
+        try
+        {
+            using var certificate = X509Certificate2.CreateFromPem(register.CertificatePem);
+            if (certificate.NotAfter.ToUniversalTime() <= now) return false;
+            using var presented = certificate.GetECDsaPublicKey();
+            if (presented is null) return false;
+            using var held = ECDsa.Create();
+            held.ImportFromPem(keys.Unprotect(register.EncryptedPrivateKeyPem, register.Id));
+            return held.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(presented.ExportSubjectPublicKeyInfo());
+        }
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException or KeyNotConfiguredException or KeyUnreadableException)
         {
             return false;
         }
     }
 
-    private static string? CurrentThumbprint(string pem, DateTime now)
+    private void Archive(SefRegister register, DateTime now)
+    {
+        if (string.IsNullOrEmpty(register.CertificatePem)) return;
+        string? thumbprint = null;
+        DateTime? notBefore = null, notAfter = null;
+        try
+        {
+            using var certificate = X509Certificate2.CreateFromPem(register.CertificatePem);
+            (thumbprint, notBefore, notAfter) = (certificate.Thumbprint, certificate.NotBefore.ToUniversalTime(), certificate.NotAfter.ToUniversalTime());
+        }
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException)
+        {
+        }
+        db.RegisterCertificates.Add(new SefRegisterCertificate
+        {
+            Id = Guid.NewGuid(), TenantId = register.TenantId, RegisterId = register.Id, CertificatePem = register.CertificatePem,
+            Thumbprint = thumbprint, NotBefore = notBefore, NotAfter = notAfter, ReplacedAt = now,
+        });
+    }
+
+    private static string? ThumbprintOf(string? pem)
+    {
+        if (string.IsNullOrEmpty(pem)) return null;
+        try
+        {
+            using var certificate = X509Certificate2.CreateFromPem(pem);
+            return certificate.Thumbprint;
+        }
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static bool Checked(Func<bool> check)
     {
         try
         {
-            var (publicKey, _, notAfter, thumbprint) = FiscalPki.ReadCertificate(pem);
-            publicKey.Dispose();
-            return notAfter > now ? thumbprint : null;
+            return check();
         }
-        catch (Exception ex) when (ex is FiscalCouponException or CryptographicException or ArgumentException)
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException or InvalidOperationException)
         {
-            return null;
+            throw InvalidCertificate();
         }
     }
 
@@ -277,7 +354,7 @@ public sealed class OnboardingService(
             thumbprint = certificate.Thumbprint;
             return true;
         }
-        catch (Exception ex) when (ex is CryptographicException or ArgumentException)
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException or InvalidOperationException)
         {
             return false;
         }

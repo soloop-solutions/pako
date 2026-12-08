@@ -207,6 +207,44 @@ namespace Sef.Cloud.Data.Migrations
                     b.ToTable("registers", "sef");
                 });
 
+            modelBuilder.Entity("Sef.Cloud.Data.SefRegisterCertificate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CertificatePem")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("NotAfter")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("NotBefore")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RegisterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ReplacedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Thumbprint")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RegisterId");
+
+                    b.HasIndex("TenantId", "RegisterId", "ReplacedAt");
+
+                    b.ToTable("register_certificates", "sef");
+                });
+
             modelBuilder.Entity("Sef.Cloud.Data.SefTransmissionLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -257,6 +295,15 @@ namespace Sef.Cloud.Data.Migrations
                 });
 
             modelBuilder.Entity("Sef.Cloud.Data.SefCoupon", b =>
+                {
+                    b.HasOne("Sef.Cloud.Data.SefRegister", null)
+                        .WithMany()
+                        .HasForeignKey("RegisterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Sef.Cloud.Data.SefRegisterCertificate", b =>
                 {
                     b.HasOne("Sef.Cloud.Data.SefRegister", null)
                         .WithMany()

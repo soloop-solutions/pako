@@ -65,6 +65,8 @@ internal sealed class FakeAtkCa : HttpMessageHandler
 
     public Func<HttpResponseMessage>? Respond { get; set; }
 
+    public TimeSpan SignDelay { get; set; }
+
     public bool SignOtherKey { get; set; }
 
     public string Leaf(ECDsa key, string subject)
@@ -82,6 +84,7 @@ internal sealed class FakeAtkCa : HttpMessageHandler
         if (path.StartsWith("/ca/verify/", StringComparison.Ordinal)) Interlocked.Increment(ref _verifyCalls);
         else Interlocked.Increment(ref _signCalls);
         if (Respond is not null) return Respond();
+        if (SignDelay > TimeSpan.Zero && path == "/ca/signcsr") await Task.Delay(SignDelay, cancellationToken);
 
         if (path.StartsWith("/ca/verify/", StringComparison.Ordinal))
         {
@@ -127,6 +130,7 @@ public class RegistersApiTests
         var effective = options ?? new SefAtkOptions { ApplicationId = 77 };
         var api = await SefApi.CreateAsync(atk: atk, services: s =>
         {
+            s.AddLogging(b => b.SetMinimumLevel(LogLevel.Trace));
             s.AddSingleton<ILoggerProvider>(logs);
             s.AddSingleton(effective);
         });
@@ -163,6 +167,25 @@ public class RegistersApiTests
         var row = await db.Registers.SingleAsync(r => r.Id == id);
         row.EncryptedPrivateKeyPem = api.Keys.Protect(key.ExportECPrivateKeyPem(), id);
         await db.SaveChangesAsync();
+    }
+
+    private static void AssertNoKeyMaterial(string text)
+    {
+        Assert.DoesNotContain("PRIVATE KEY", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("fk1.", text);
+        Assert.DoesNotContain("-----BEGIN", text);
+    }
+
+    private static async Task<List<SefRegisterCertificate>> History(SefApi api)
+    {
+        await using var db = api.Database.CreateContext();
+        return await db.RegisterCertificates.AsNoTracking().OrderBy(c => c.ReplacedAt).ToListAsync();
+    }
+
+    private static string ThumbprintOf(string pem)
+    {
+        using var certificate = X509Certificate2.CreateFromPem(pem);
+        return certificate.Thumbprint;
     }
 
     private static string SelfSigned(ECDsa key, string subject = Subject)
@@ -246,6 +269,18 @@ public class RegistersApiTests
     }
 
     [Fact]
+    public async Task Verify_ForeignTenantRegister_Returns404()
+    {
+        await using var h = await CreateAsync();
+        var register = await CreateRegisterAsync(h.Api.ClientFor(Guid.NewGuid()));
+
+        var response = await h.Api.ClientFor(Guid.NewGuid()).PostAsync($"/v1/registers/{register.Id}/verify", null);
+
+        Assert.Equal(ProblemCodes.NotFound, (await Problem(response, HttpStatusCode.NotFound)).Code);
+        Assert.Equal(0, h.Atk.Calls);
+    }
+
+    [Fact]
     public async Task Verify_AtkUnavailable_Returns503()
     {
         await using var h = await CreateAsync();
@@ -302,6 +337,8 @@ public class RegistersApiTests
         Assert.NotNull(body.CertificateNotAfter);
 
         var row = await Row(h.Api, register.Id);
+        Assert.Equal(ThumbprintOf(row.CertificatePem!), body.CertificateThumbprint);
+        Assert.Empty(await History(h.Api));
         Assert.StartsWith("fk1.", row.EncryptedPrivateKeyPem);
         Assert.NotNull(row.CertificatePem);
         Assert.Equal(77UL, row.ApplicationId);
@@ -346,7 +383,10 @@ public class RegistersApiTests
 
         var response = await Onboard(client, register.Id);
 
-        Assert.Equal(ProblemCodes.AtkRejected, (await Problem(response, HttpStatusCode.BadGateway)).Code);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var text = await response.Content.ReadAsStringAsync();
+        AssertNoKeyMaterial(text);
+        Assert.Equal(ProblemCodes.AtkRejected, JsonSerializer.Deserialize<ProblemResponse>(text, Json)!.Code);
         var row = await Row(h.Api, register.Id);
         Assert.Null(row.EncryptedPrivateKeyPem);
         Assert.Null(row.CertificatePem);
@@ -361,10 +401,13 @@ public class RegistersApiTests
         var client = h.Api.ClientFor(Guid.NewGuid());
         var register = await CreateRegisterAsync(client);
 
-        var problem = await Problem(await Onboard(client, register.Id), HttpStatusCode.BadRequest);
+        var response = await Onboard(client, register.Id);
+        AssertNoKeyMaterial(await response.Content.ReadAsStringAsync());
+        var problem = await Problem(response, HttpStatusCode.BadRequest);
 
         Assert.Equal(ProblemCodes.AtkRejected, problem.Code);
         Assert.Contains("verification code expired", problem.Message);
+        AssertNoKeyMaterial(h.Logs.All);
         var row = await Row(h.Api, register.Id);
         Assert.Null(row.EncryptedPrivateKeyPem);
         Assert.Null(row.CertificatePem);
@@ -378,8 +421,13 @@ public class RegistersApiTests
         var client = h.Api.ClientFor(Guid.NewGuid());
         var register = await CreateRegisterAsync(client);
 
-        Assert.Equal(ProblemCodes.AtkUnavailable, (await Problem(await Onboard(client, register.Id), HttpStatusCode.ServiceUnavailable)).Code);
-        Assert.Null((await Row(h.Api, register.Id)).EncryptedPrivateKeyPem);
+        var response = await Onboard(client, register.Id);
+        AssertNoKeyMaterial(await response.Content.ReadAsStringAsync());
+        Assert.Equal(ProblemCodes.AtkUnavailable, (await Problem(response, HttpStatusCode.ServiceUnavailable)).Code);
+        var row = await Row(h.Api, register.Id);
+        Assert.Null(row.EncryptedPrivateKeyPem);
+        Assert.Null(row.CertificatePem);
+        AssertNoKeyMaterial(h.Logs.All);
     }
 
     [Fact]
@@ -409,6 +457,45 @@ public class RegistersApiTests
         var row = await Row(h.Api, register.Id);
         Assert.NotEqual(register.EncryptedPrivateKeyPem, row.EncryptedPrivateKeyPem);
         Assert.NotEqual(register.CertificatePem, row.CertificatePem);
+        var archived = Assert.Single(await History(h.Api));
+        Assert.Equal((tenant, register.Id, register.CertificatePem, ThumbprintOf(register.CertificatePem!)),
+            (archived.TenantId, archived.RegisterId, archived.CertificatePem, archived.Thumbprint));
+        Assert.NotNull(archived.NotAfter);
+    }
+
+    [Fact]
+    public async Task Onboard_CurrentCertificateWithUnreadableKey_IsReplaced_AndArchived()
+    {
+        await using var h = await CreateAsync();
+        var tenant = Guid.NewGuid();
+        var register = await h.Api.AddRegisterAsync(tenant, protectWith:
+            new Sef.Core.Keys.AesGcmKeyStore(new Dictionary<string, byte[]> { ["v9"] = RandomNumberGenerator.GetBytes(32) }, "v9", "SEF_KEY"));
+
+        var response = await Onboard(h.Api.ClientFor(tenant), register.Id);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True((await response.Content.ReadFromJsonAsync<RegisterResponse>(Json))!.KeyAvailable);
+        var row = await Row(h.Api, register.Id);
+        Assert.NotEqual(register.CertificatePem, row.CertificatePem);
+        var archived = Assert.Single(await History(h.Api));
+        Assert.Equal((tenant, register.CertificatePem), (archived.TenantId, archived.CertificatePem));
+    }
+
+    [Fact]
+    public async Task Onboard_TwoAtOnce_CallAtkOnce()
+    {
+        await using var h = await CreateAsync();
+        h.Atk.SignDelay = TimeSpan.FromMilliseconds(500);
+        var tenant = Guid.NewGuid();
+        var register = await CreateRegisterAsync(h.Api.ClientFor(tenant));
+
+        var responses = await Task.WhenAll(Onboard(h.Api.ClientFor(tenant), register.Id), Onboard(h.Api.ClientFor(tenant), register.Id));
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], responses.Select(r => r.StatusCode).OrderBy(s => s));
+        Assert.Equal(1, h.Atk.SignCalls);
+        var refused = responses.Single(r => r.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal(ProblemCodes.RegisterExists, (await refused.Content.ReadFromJsonAsync<ProblemResponse>(Json))!.Code);
+        Assert.Empty(await History(h.Api));
     }
 
     [Fact]
@@ -421,8 +508,11 @@ public class RegistersApiTests
 
         var response = await Onboard(h.Api.ClientFor(tenant), register.Id);
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(ProblemCodes.PendingCoupons, (await Problem(response, HttpStatusCode.Conflict)).Code);
         Assert.Equal(0, h.Atk.Calls);
+        var row = await Row(h.Api, register.Id);
+        Assert.Equal((register.CertificatePem, register.EncryptedPrivateKeyPem), (row.CertificatePem, row.EncryptedPrivateKeyPem));
+        Assert.Empty(await History(h.Api));
     }
 
     [Fact]
@@ -496,8 +586,11 @@ public class RegistersApiTests
         var client = h.Api.ClientFor(Guid.NewGuid());
         var register = await CreateRegisterAsync(client);
         using var key = FiscalPki.GenerateKey();
+        await HoldKeyAsync(h.Api, register.Id, key);
 
-        Assert.Equal(ProblemCodes.Validation, (await Problem(await Upload(client, register.Id, SelfSigned(key, subject)), HttpStatusCode.BadRequest)).Code);
+        var problem = await Problem(await Upload(client, register.Id, SelfSigned(key, subject)), HttpStatusCode.BadRequest);
+        Assert.Equal(ProblemCodes.Validation, problem.Code);
+        Assert.Contains("another business", problem.Message);
         Assert.Null((await Row(h.Api, register.Id)).CertificatePem);
     }
 
@@ -509,14 +602,20 @@ public class RegistersApiTests
         await using var h = await CreateAsync();
         var client = h.Api.ClientFor(Guid.NewGuid());
         var register = await CreateRegisterAsync(client);
+        using var key = FiscalPki.GenerateKey();
+        await HoldKeyAsync(h.Api, register.Id, key);
 
-        Assert.Equal(ProblemCodes.Validation, (await Problem(await Upload(client, register.Id, pem), HttpStatusCode.BadRequest)).Code);
+        var problem = await Problem(await Upload(client, register.Id, pem), HttpStatusCode.BadRequest);
+        Assert.Equal(ProblemCodes.Validation, problem.Code);
+        Assert.Contains("not a valid", problem.Message);
     }
 
-    [Fact]
-    public async Task Certificate_StrictWithoutCaRootsAndNoHeldKey_IsDisabled()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Certificate_WithoutHeldKey_IsRefused_OnboardFirst(bool strict)
     {
-        await using var h = await CreateAsync(new SefAtkOptions { ApplicationId = 77, Strict = true });
+        await using var h = await CreateAsync(new SefAtkOptions { ApplicationId = 77, Strict = strict });
         var client = h.Api.ClientFor(Guid.NewGuid());
         var register = await CreateRegisterAsync(client);
         using var key = FiscalPki.GenerateKey();
@@ -524,8 +623,44 @@ public class RegistersApiTests
         var problem = await Problem(await Upload(client, register.Id, SelfSigned(key)), HttpStatusCode.BadRequest);
 
         Assert.Equal(ProblemCodes.Validation, problem.Code);
-        Assert.Contains("disabled", problem.Message);
+        Assert.Contains("onboard", problem.Message);
         Assert.Null((await Row(h.Api, register.Id)).CertificatePem);
+    }
+
+    [Fact]
+    public async Task Certificate_MultiValuedSubject_Returns400()
+    {
+        await using var h = await CreateAsync();
+        var client = h.Api.ClientFor(Guid.NewGuid());
+        var register = await CreateRegisterAsync(client);
+        using var key = FiscalPki.GenerateKey();
+        await HoldKeyAsync(h.Api, register.Id, key);
+
+        var writer = new System.Formats.Asn1.AsnWriter(System.Formats.Asn1.AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            using (writer.PushSetOf())
+            {
+                foreach (var (oid, value) in new[] { ("2.5.4.10", "811234567"), ("2.5.4.11", "1") })
+                {
+                    using (writer.PushSequence())
+                    {
+                        writer.WriteObjectIdentifier(oid);
+                        writer.WriteCharacterString(System.Formats.Asn1.UniversalTagNumber.UTF8String, value);
+                    }
+                }
+            }
+        }
+        var multiValued = new X500DistinguishedName(writer.Encode());
+        Assert.True(multiValued.EnumerateRelativeDistinguishedNames().First().HasMultipleElements);
+        using var cert = new CertificateRequest(multiValued, key, HashAlgorithmName.SHA256)
+            .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(2));
+
+        var response = await Upload(client, register.Id, cert.ExportCertificatePem());
+
+        var problem = await Problem(response, HttpStatusCode.BadRequest);
+        Assert.Equal(ProblemCodes.Validation, problem.Code);
+        Assert.Contains("not a valid", problem.Message);
     }
 
     [Fact]
@@ -535,10 +670,10 @@ public class RegistersApiTests
         await using var h = await CreateAsync(new SefAtkOptions { ApplicationId = 77, CaRoots = [X509CertificateLoader.LoadCertificate(ca.Ca.RawData)] });
         var client = h.Api.ClientFor(Guid.NewGuid());
         var register = await CreateRegisterAsync(client);
-        using var rogue = FiscalPki.GenerateKey();
         using var good = FiscalPki.GenerateKey();
+        await HoldKeyAsync(h.Api, register.Id, good);
 
-        var problem = await Problem(await Upload(client, register.Id, SelfSigned(rogue)), HttpStatusCode.BadRequest);
+        var problem = await Problem(await Upload(client, register.Id, SelfSigned(good)), HttpStatusCode.BadRequest);
         Assert.Equal(ProblemCodes.Validation, problem.Code);
         Assert.Contains("trusted", problem.Message);
         Assert.Null((await Row(h.Api, register.Id)).CertificatePem);
@@ -547,18 +682,40 @@ public class RegistersApiTests
     }
 
     [Fact]
-    public async Task Certificate_ReplacingAValidCertificateByAnUnrelatedOne_IsRefused()
+    public async Task Certificate_Replacement_ArchivesTheOldCertificate_WriteOnce()
     {
         await using var h = await CreateAsync();
-        var client = h.Api.ClientFor(Guid.NewGuid());
+        var tenant = Guid.NewGuid();
+        var client = h.Api.ClientFor(tenant);
         var register = await CreateRegisterAsync(client);
-        using var key1 = FiscalPki.GenerateKey();
-        using var key2 = FiscalPki.GenerateKey();
-        var first = SelfSigned(key1);
+        using var key = FiscalPki.GenerateKey();
+        await HoldKeyAsync(h.Api, register.Id, key);
+        var first = SelfSigned(key);
+        var second = SelfSigned(key, "C=RKS, O=811234567, OU=1, L=1, CN=Renewed");
 
         Assert.Equal(HttpStatusCode.OK, (await Upload(client, register.Id, first)).StatusCode);
-        Assert.Equal(ProblemCodes.Validation, (await Problem(await Upload(client, register.Id, SelfSigned(key2)), HttpStatusCode.BadRequest)).Code);
-        Assert.Equal(first.Trim(), (await Row(h.Api, register.Id)).CertificatePem);
+        Assert.Empty(await History(h.Api));
+        Assert.Equal(HttpStatusCode.OK, (await Upload(client, register.Id, first)).StatusCode);
+        Assert.Empty(await History(h.Api));
+        Assert.Equal(HttpStatusCode.OK, (await Upload(client, register.Id, second)).StatusCode);
+
+        Assert.Equal(second.Trim(), (await Row(h.Api, register.Id)).CertificatePem);
+        var archived = Assert.Single(await History(h.Api));
+        Assert.Equal((tenant, register.Id, first.Trim(), ThumbprintOf(first)), (archived.TenantId, archived.RegisterId, archived.CertificatePem, archived.Thumbprint));
+
+        await using var db = h.Api.Database.CreateContext();
+        foreach (var sql in new[]
+        {
+            "UPDATE sef.register_certificates SET \"Thumbprint\" = 'x'",
+            "UPDATE sef.register_certificates SET \"ReplacedAt\" = now()",
+            "DELETE FROM sef.register_certificates",
+            "TRUNCATE sef.register_certificates",
+        })
+        {
+            var error = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlRawAsync(sql));
+            Assert.Contains("write-once", error.MessageText);
+        }
+        Assert.Single(await History(h.Api));
     }
 
     [Fact]
@@ -591,7 +748,7 @@ public class RegistersApiTests
         foreach (var item in items)
         {
             var names = item.EnumerateObject().Select(p => p.Name).ToList();
-            Assert.Equal(["id", "branch", "pos", "certificateSubject", "certificateNotAfter", "keyAvailable", "isActive"], names);
+            Assert.Equal(["id", "branch", "pos", "certificateSubject", "certificateNotAfter", "keyAvailable", "isActive", "certificateThumbprint"], names);
         }
         Assert.DoesNotContain("fk1.", text);
         Assert.DoesNotContain("PRIVATE", text, StringComparison.OrdinalIgnoreCase);

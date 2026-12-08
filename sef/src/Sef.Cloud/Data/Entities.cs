@@ -33,6 +33,18 @@ public class SefRegister
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
+public class SefRegisterCertificate
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid RegisterId { get; set; }
+    public string CertificatePem { get; set; } = string.Empty;
+    public string? Thumbprint { get; set; }
+    public DateTime? NotBefore { get; set; }
+    public DateTime? NotAfter { get; set; }
+    public DateTime ReplacedAt { get; set; }
+}
+
 public class SefCoupon
 {
     public Guid Id { get; set; }

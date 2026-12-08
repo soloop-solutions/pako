@@ -77,11 +77,15 @@ public record RegisterResponse(
     string? CertificateSubject,
     DateTimeOffset? CertificateNotAfter,
     bool KeyAvailable,
-    bool IsActive);
+    bool IsActive,
+    string? CertificateThumbprint = null);
 
 public record CreateRegisterRequest(int Branch, int Pos, ulong BusinessId, string FiscalizationNo, string StoreLocation);
 
-public record UploadCertificateRequest(string CertificatePem);
+public record UploadCertificateRequest(string CertificatePem)
+{
+    public override string ToString() => $"UploadCertificateRequest {{ CertificatePem = ({CertificatePem?.Length ?? 0} chars) }}";
+}
 
 public record VerifyRegisterResponse(string BusinessName, string VerificationCode);
 
@@ -104,4 +108,5 @@ public static class ProblemCodes
     public const string RegisterNotReady = "RegisterNotReady";
     public const string AtkRejected = "AtkRejected";
     public const string AtkUnavailable = "AtkUnavailable";
+    public const string PendingCoupons = "PendingCoupons";
 }

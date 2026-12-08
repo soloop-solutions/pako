@@ -38,7 +38,7 @@ public class RegistersController(ITenantAccessor tenant, OnboardingService onboa
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemResponse>(StatusCodes.Status502BadGateway)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Onboard(Guid id, [FromBody] OnboardRegisterRequest request, CancellationToken ct) =>
         Ok(ToResponse(await onboarding.OnboardAsync(tenant.TenantId, id, request, ct)));
@@ -54,6 +54,7 @@ public class RegistersController(ITenantAccessor tenant, OnboardingService onboa
     private RegisterResponse ToResponse(SefRegister r)
     {
         string? subject = null;
+        string? thumbprint = null;
         DateTimeOffset? notAfter = null;
         if (!string.IsNullOrEmpty(r.CertificatePem))
         {
@@ -61,12 +62,13 @@ public class RegistersController(ITenantAccessor tenant, OnboardingService onboa
             {
                 using var certificate = X509Certificate2.CreateFromPem(r.CertificatePem);
                 subject = certificate.Subject;
+                thumbprint = certificate.Thumbprint;
                 notAfter = new DateTimeOffset(certificate.NotAfter.ToUniversalTime(), TimeSpan.Zero);
             }
             catch (CryptographicException)
             {
             }
         }
-        return new RegisterResponse(r.Id, r.Branch, r.Pos, subject, notAfter, registers.KeyAvailable(r), r.IsActive);
+        return new RegisterResponse(r.Id, r.Branch, r.Pos, subject, notAfter, registers.KeyAvailable(r), r.IsActive, thumbprint);
     }
 }

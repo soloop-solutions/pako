@@ -8,6 +8,7 @@ public class SefDbContext(DbContextOptions<SefDbContext> options) : DbContext(op
     public const string Schema = "sef";
 
     public DbSet<SefRegister> Registers => Set<SefRegister>();
+    public DbSet<SefRegisterCertificate> RegisterCertificates => Set<SefRegisterCertificate>();
     public DbSet<SefCoupon> Coupons => Set<SefCoupon>();
     public DbSet<SefTransmissionLog> TransmissionLog => Set<SefTransmissionLog>();
     public DbSet<SefApiCredential> ApiCredentials => Set<SefApiCredential>();
@@ -23,6 +24,16 @@ public class SefDbContext(DbContextOptions<SefDbContext> options) : DbContext(op
             b.Property(r => r.NuiOrFiscalNo).IsRequired().HasMaxLength(32);
             b.Property(r => r.StoreLocation).IsRequired().HasMaxLength(256);
             b.HasIndex(r => new { r.TenantId, r.Branch, r.Pos }).IsUnique().HasFilter("\"IsActive\"");
+        });
+
+        modelBuilder.Entity<SefRegisterCertificate>(b =>
+        {
+            b.ToTable("register_certificates");
+            b.HasKey(c => c.Id);
+            b.Property(c => c.CertificatePem).IsRequired();
+            b.Property(c => c.Thumbprint).HasMaxLength(128);
+            b.HasIndex(c => new { c.TenantId, c.RegisterId, c.ReplacedAt });
+            b.HasOne<SefRegister>().WithMany().HasForeignKey(c => c.RegisterId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SefCoupon>(b =>
