@@ -421,7 +421,7 @@ public partial class PosTests
         var (c, _, session) = await SignedRegisterAsync();
         var fake = new FakeSef { Down = true };
         var logger = new ListLogger<ShadowSefGateway>();
-        var gateway = new ShadowSefGateway(InProcess(c), SefOver(c, fake), logger);
+        var gateway = Shadow(c, fake, logger);
 
         var result = await PosWith(c, gateway, Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id));
         await gateway.LastShadow;
@@ -440,7 +440,7 @@ public partial class PosTests
         var (c, register, session) = await SignedRegisterAsync();
         var fake = new FakeSef { Details = Convert.ToBase64String(new PosCoupon { Total = 1 }.ToByteArray()) };
         var logger = new ListLogger<ShadowSefGateway>();
-        var gateway = new ShadowSefGateway(InProcess(c), SefOver(c, fake), logger);
+        var gateway = Shadow(c, fake, logger);
         var clientUuid = Guid.NewGuid();
 
         await PosWith(c, gateway, Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id, clientUuid));
@@ -502,7 +502,7 @@ public partial class PosTests
         await c.Db.SaveChangesAsync();
         var fake = new FakeSef();
         var logger = new ListLogger<ShadowSefGateway>();
-        var gateway = new ShadowSefGateway(InProcess(c), SefOver(c, fake), logger);
+        var gateway = Shadow(c, fake, logger);
 
         var result = await PosWith(c, gateway, Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id));
         await gateway.LastShadow;
@@ -518,7 +518,7 @@ public partial class PosTests
     {
         var (c, _, session) = await SignedRegisterAsync();
         var fake = new FakeSef();
-        var gateway = new ShadowSefGateway(InProcess(c), SefOver(c, fake), NullLogger<ShadowSefGateway>.Instance);
+        var gateway = Shadow(c, fake, NullLogger<ShadowSefGateway>.Instance);
 
         await PosWith(c, gateway, Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id));
         await gateway.LastShadow;

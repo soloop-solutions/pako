@@ -63,6 +63,18 @@ public class SefCredentialConfiguration : IEntityTypeConfiguration<SefCredential
     }
 }
 
+public class SefShadowResultConfiguration : IEntityTypeConfiguration<SefShadowResult>
+{
+    public void Configure(EntityTypeBuilder<SefShadowResult> builder)
+    {
+        builder.ToTable("sef_shadow_results");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Outcome).IsRequired().HasMaxLength(16);
+        builder.Property(r => r.Fields).HasMaxLength(200);
+        builder.HasIndex(r => new { r.CompanyId, r.At });
+    }
+}
+
 public class PosRegisterCertificateHistoryConfiguration : IEntityTypeConfiguration<PosRegisterCertificateHistory>
 {
     public void Configure(EntityTypeBuilder<PosRegisterCertificateHistory> builder)

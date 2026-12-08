@@ -161,7 +161,7 @@ public partial class PosTests
     public async Task Shadow_And_InProcess_StillPending()
     {
         var (shadowCo, _, shadowSession) = await SignedRegisterAsync();
-        var shadow = new ShadowSefGateway(InProcess(shadowCo), SefOver(shadowCo, new FakeSef()), NullLogger<ShadowSefGateway>.Instance);
+        var shadow = Shadow(shadowCo, new FakeSef(), NullLogger<ShadowSefGateway>.Instance);
         var shadowResult = await SendingController(shadowCo, shadow, Keys, new OfflineAtk()).SubmitOrder(shadowCo.Id, OneLaptop(shadowCo, shadowSession.Id, Guid.NewGuid()));
         await shadow.LastShadow;
         Assert.Equal(201, Assert.IsAssignableFrom<ObjectResult>(shadowResult.Result).StatusCode);

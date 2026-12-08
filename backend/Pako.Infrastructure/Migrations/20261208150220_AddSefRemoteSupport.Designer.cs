@@ -12,7 +12,7 @@ using Pako.Infrastructure;
 namespace Pako.Infrastructure.Migrations
 {
     [DbContext(typeof(PakoDbContext))]
-    [Migration("20261208142156_AddSefRemoteSupport")]
+    [Migration("20261208150220_AddSefRemoteSupport")]
     partial class AddSefRemoteSupport
     {
         /// <inheritdoc />
@@ -7802,6 +7802,37 @@ namespace Pako.Infrastructure.Migrations
                     b.HasKey("CompanyId");
 
                     b.ToTable("sef_credentials", (string)null);
+                });
+
+            modelBuilder.Entity("Pako.Domain.Pos.SefShadowResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Fields")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "At");
+
+                    b.ToTable("sef_shadow_results", (string)null);
                 });
 
             modelBuilder.Entity("Pako.Domain.Pos.ServiceResource", b =>

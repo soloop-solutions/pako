@@ -38,12 +38,33 @@ namespace Pako.Infrastructure.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "sef_shadow_results",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    CompanyId = table.Column<Guid>(type: "uuid", nullable: false),
+                    OrderId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Outcome = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    Fields = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
+                    At = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_sef_shadow_results", x => x.Id);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "IX_pos_registers_SefRegisterId",
                 table: "pos_registers",
                 column: "SefRegisterId",
                 unique: true,
                 filter: "\"SefRegisterId\" IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_sef_shadow_results_CompanyId_At",
+                table: "sef_shadow_results",
+                columns: new[] { "CompanyId", "At" });
         }
 
         /// <inheritdoc />
@@ -51,6 +72,9 @@ namespace Pako.Infrastructure.Migrations
         {
             migrationBuilder.DropTable(
                 name: "sef_credentials");
+
+            migrationBuilder.DropTable(
+                name: "sef_shadow_results");
 
             migrationBuilder.DropIndex(
                 name: "IX_pos_registers_SefRegisterId",
