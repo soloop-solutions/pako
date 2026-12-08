@@ -122,11 +122,12 @@ pnpm --filter web build
   sales refuse with 409 `PosSefFloorStale` while PAKO holds a self-issued coupon above `pos_registers.SefCouponIdFloor`.
 - `Local` (desktop only): PAKO talks to Sef.Local over `http://127.0.0.1`; needs `Desktop:Enabled`, `Sef:BaseUrl` and
   `Sef:LocalToken`; never reads `Sef:AllowRemote`. Sef.Local sends to ATK on its own (no manual submit). A desktop with
-  an `atk.json` and a broken Sef.Local fails sales, it never falls back to InProcess. Runbook, restore, clock guard and
+  an `atk.json`, a `sef/sef.db` or a `sef-secrets.json` and a broken or missing Sef.Local config fails sales, it never
+  falls back to InProcess. Runbook, restore, clock guard and
   Windows steps: `docs/SEF_CUTOVER.md` section 11; Sef.Local settings and CLI: `sef/README.md`.
 - `sef.db` (Sef.Local) is never rolled back by a desktop restore: the backup's copy is placed only over an absent or
-  pristine store, frozen by `mark-restored` (registers must be re-onboarded under a new till number).
-- Sef.Local gotchas: coupons share one `IssuedAt` floor per tenant (a far-ahead clock blocks signing, no override); write-once
+  pristine store, frozen by `mark-restored` (onboarding a frozen register is refused; create a new till and onboard it).
+- Sef.Local gotchas: coupons share one `IssuedAt` floor per tenant (a far-ahead clock blocks signing until support runs the audited, lock-gated `Sef.Local reset-clock-floor`, `docs/SEF_CUTOVER.md` 11.5); write-once
   triggers only hold with `PRAGMA recursive_triggers=ON` (set on every connection by `SqlitePragmas`; without it
   `INSERT OR REPLACE` bypasses them); `VACUUM INTO` output must be switched to WAL or `SchemaGuard` and the host exit 78;
   Sef.Local refuses Kestrel and `HTTP_PORTS` config, so the desktop's `SefLocalProcess` spawns with a clean allowlisted env

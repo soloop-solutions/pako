@@ -94,7 +94,21 @@ CLI (runs before the host is built; no token, key or ATK settings needed; `--dat
 Sef.Local snapshot --data <dir> --to <file>
 Sef.Local mark-restored --data <dir>
 Sef.Local is-pristine --data <dir> [--exclusive]
+Sef.Local reset-clock-floor --data <dir> --to <ISO-8601 UTC, e.g. 2026-12-08T09:30:00Z> --reason <text>
 ```
 
+| Command | Needs `sef.lock` | Writes | Exit codes besides `0` |
+| --- | --- | --- | --- |
+| `snapshot` | No | The target file only | `1` target exists, missing `sef.db`, SQLite or I/O error; `64` usage |
+| `mark-restored` | Yes | `local_settings.RestoredAt`, audit `RegistersRestored` | `1`, `64`, `75`, `78` |
+| `is-pristine` | Only with `--exclusive` | Nothing (read-only) | `1` not pristine; `64`; `75` (`--exclusive`); `78` |
+| `reset-clock-floor` | Yes | `local_settings.ClockFloor` and `ClockFloorMarks`, audit `ClockFloorReset` | `1` missing `sef.db` or unbound store; `64` usage, `--to` not UTC, later than the current floor or more than 2 min before the newest ATK-accepted coupon; `75`; `78` |
+
 Exit codes: `0` ok (`is-pristine`: pristine), `1` refused, failed or not pristine, `64` usage, `75` lock held, `78` newer
-schema. Details of each command: `docs/SEF_CUTOVER.md` section 11.4.
+schema. Details of each command: `docs/SEF_CUTOVER.md` section 11.4; `reset-clock-floor` (support only) in 11.5.
+
+Schema: migration `LocalClockFloorOverride` adds the two `local_settings` columns; a store opened by this build makes an
+older Sef.Local exit `78`.
+
+Thread pool: Sef.Local raises the minimum worker threads to 64 at start (`LocalThreadPool`), because SQLite writers
+wait synchronously (busy timeout up to 30 s) and a burst of tills would otherwise starve the pool while it grows.
