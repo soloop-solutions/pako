@@ -117,6 +117,8 @@ public class NumberingFloorTests
         var response = await PutFloor(api.ClientFor(tenant), register.Id, new NumberingFloorRequest(First + 500, 9, Today));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = (await response.Content.ReadFromJsonAsync<RegisterResponse>(Json))!;
+        Assert.Equal(((long?)(First + 500), (int?)9, (DateOnly?)Today), (body.CouponIdFloor, body.DailyNumberFloor, body.DailyNumberFloorDate));
         var row = await Row(api, register.Id);
         Assert.Equal((First + 500, 9, (DateOnly?)Today), (row.CouponIdFloor, row.DailyNumberFloor, row.DailyNumberFloorDate));
         var reserved = await ReserveAsync(api, row, DateTimeOffset.UtcNow);
@@ -162,13 +164,24 @@ public class NumberingFloorTests
         Assert.Equal(HttpStatusCode.OK, (await PutFloor(client, register.Id, new NumberingFloorRequest(First + 50, 5, Today))).StatusCode);
 
         var lower = await PutFloor(client, register.Id, new NumberingFloorRequest(First + 49, 5, Today));
+        var earlierDay = await PutFloor(client, register.Id, new NumberingFloorRequest(First + 60, 9, Today.AddDays(-1)));
         var lowerDaily = await PutFloor(client, register.Id, new NumberingFloorRequest(First + 50, 4, Today));
         var same = await PutFloor(client, register.Id, new NumberingFloorRequest(First + 50, 5, Today));
 
         Assert.Equal(ProblemCodes.Validation, (await Problem(lower, HttpStatusCode.Conflict)).Code);
-        Assert.Equal(ProblemCodes.Validation, (await Problem(lowerDaily, HttpStatusCode.Conflict)).Code);
+        Assert.Equal(ProblemCodes.Validation, (await Problem(earlierDay, HttpStatusCode.Conflict)).Code);
+        Assert.Equal(HttpStatusCode.OK, lowerDaily.StatusCode);
         Assert.Equal(HttpStatusCode.OK, same.StatusCode);
-        Assert.Equal(First + 50, (await Row(api, register.Id)).CouponIdFloor);
+        var row = await Row(api, register.Id);
+        Assert.Equal((First + 50, 5, (DateOnly?)Today), (row.CouponIdFloor, row.DailyNumberFloor, row.DailyNumberFloorDate));
+        var raisedLowerDaily = await PutFloor(client, register.Id, new NumberingFloorRequest(First + 51, 2, Today));
+        Assert.Equal(HttpStatusCode.OK, raisedLowerDaily.StatusCode);
+        row = await Row(api, register.Id);
+        Assert.Equal((First + 51, 5), (row.CouponIdFloor, row.DailyNumberFloor));
+        var nextDay = await PutFloor(client, register.Id, new NumberingFloorRequest(First + 52, 1, Today.AddDays(1)));
+        Assert.Equal(HttpStatusCode.OK, nextDay.StatusCode);
+        row = await Row(api, register.Id);
+        Assert.Equal((First + 52, 1, (DateOnly?)Today.AddDays(1)), (row.CouponIdFloor, row.DailyNumberFloor, row.DailyNumberFloorDate));
     }
 
     [Fact]
@@ -187,17 +200,57 @@ public class NumberingFloorTests
     }
 
     [Fact]
-    public async Task Floor_AfterRealCoupon_409_NumberingFloorLocked()
+    public async Task Floor_RaiseAfterRealCoupon_Allowed()
     {
         await using var api = await SefApi.CreateAsync();
         var tenant = Guid.NewGuid();
         var register = await api.AddRegisterAsync(tenant);
-        await api.AddCouponAsync(register, DateTime.UtcNow, null, couponId: First);
+        await api.AddCouponAsync(register, DateTime.UtcNow, null, couponId: First + 10);
 
         var response = await PutFloor(api.ClientFor(tenant), register.Id, new NumberingFloorRequest(First + 100, 0, Today));
 
-        Assert.Equal(ProblemCodes.NumberingFloorLocked, (await Problem(response, HttpStatusCode.Conflict)).Code);
-        Assert.Equal(0, (await Row(api, register.Id)).CouponIdFloor);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(First + 100, (await Row(api, register.Id)).CouponIdFloor);
+    }
+
+    [Fact]
+    public async Task Floor_Lowering_AfterRealCoupon_409()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var tenant = Guid.NewGuid();
+        var register = await api.AddRegisterAsync(tenant);
+        var client = api.ClientFor(tenant);
+        Assert.Equal(HttpStatusCode.OK, (await PutFloor(client, register.Id, new NumberingFloorRequest(First + 100, 0, Today))).StatusCode);
+        await api.AddCouponAsync(register, DateTime.UtcNow, null, couponId: First + 105);
+
+        var lower = await PutFloor(client, register.Id, new NumberingFloorRequest(First + 99, 0, Today));
+        var belowIssued = await PutFloor(client, register.Id, new NumberingFloorRequest(First + 103, 0, Today));
+        var sameAsCurrent = await PutFloor(client, register.Id, new NumberingFloorRequest(First + 100, 0, Today));
+        var atIssued = await PutFloor(client, register.Id, new NumberingFloorRequest(First + 105, 0, Today));
+
+        Assert.Equal(ProblemCodes.Validation, (await Problem(lower, HttpStatusCode.Conflict)).Code);
+        Assert.Equal(ProblemCodes.Validation, (await Problem(belowIssued, HttpStatusCode.Conflict)).Code);
+        Assert.Equal(HttpStatusCode.OK, sameAsCurrent.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, atIssued.StatusCode);
+        Assert.Equal(First + 105, (await Row(api, register.Id)).CouponIdFloor);
+        await using var db = api.Database.CreateContext();
+        Assert.Equal(2, await db.AuditEvents.CountAsync(e => e.Kind == AuditKinds.NumberingFloorSet));
+    }
+
+    [Fact]
+    public async Task Reserve_AfterFloorRaised_StartsAboveNewFloor_AfterRealCoupons()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var tenant = Guid.NewGuid();
+        var register = await api.AddRegisterAsync(tenant);
+        var first = await ReserveAsync(api, register, DateTimeOffset.UtcNow);
+        await api.AddCouponAsync(register, DateTime.UtcNow, null, couponId: (long)first.CouponId);
+
+        Assert.Equal(HttpStatusCode.OK, (await PutFloor(api.ClientFor(tenant), register.Id, new NumberingFloorRequest(First + 250, 0, Today))).StatusCode);
+        var next = await ReserveAsync(api, register, DateTimeOffset.UtcNow);
+
+        Assert.Equal((ulong)First, first.CouponId);
+        Assert.Equal((ulong)(First + 251), next.CouponId);
     }
 
     [Fact]
@@ -225,6 +278,7 @@ public class NumberingFloorTests
 
         Assert.Equal(HttpStatusCode.OK, (await PutFloor(client, register.Id, new NumberingFloorRequest(First + 7, 3, Today))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await PutFloor(client, register.Id, new NumberingFloorRequest(First + 6, 3, Today))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PutFloor(client, register.Id, new NumberingFloorRequest(First + 7, 3, Today))).StatusCode);
 
         await using var db = api.Database.CreateContext();
         var audit = Assert.Single(await db.AuditEvents.AsNoTracking().Where(e => e.Kind == AuditKinds.NumberingFloorSet).ToListAsync());
@@ -283,6 +337,20 @@ public class NumberingFloorTests
         Assert.Equal((0L, 0, (DateOnly?)null), (plainRow.CouponIdFloor, plainRow.DailyNumberFloor, plainRow.DailyNumberFloorDate));
         await using var db = api.Database.CreateContext();
         Assert.Equal(1, await db.AuditEvents.CountAsync(e => e.Kind == AuditKinds.NumberingFloorSet));
+    }
+
+    [Fact]
+    public async Task Floor_AtCreate_WithoutDailyDate_AuditOmitsDailyNumber()
+    {
+        await using var api = await SefApi.CreateAsync(services: s => s.AddSingleton(new SefAtkOptions { ApplicationId = 77 }));
+
+        var created = await api.ClientFor(Guid.NewGuid()).PostAsJsonAsync("/v1/registers",
+            new CreateRegisterRequest(1, 1, 811234567, "FN-1", "Prishtinë", First + 30), Json);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        await using var db = api.Database.CreateContext();
+        var audit = await db.AuditEvents.AsNoTracking().SingleAsync(e => e.Kind == AuditKinds.NumberingFloorSet);
+        Assert.Equal($"Numbering floor set to coupon id {First + 30}, no daily number floor.", audit.Detail);
     }
 
     [Fact]

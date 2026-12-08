@@ -878,7 +878,7 @@ public class RegistersApiTests
         foreach (var item in items)
         {
             var names = item.EnumerateObject().Select(p => p.Name).ToList();
-            Assert.Equal(["id", "branch", "pos", "certificateSubject", "certificateNotAfter", "keyAvailable", "isActive", "certificateThumbprint", "certificatePem"], names);
+            Assert.Equal(["id", "branch", "pos", "certificateSubject", "certificateNotAfter", "keyAvailable", "isActive", "certificateThumbprint", "certificatePem", "couponIdFloor", "dailyNumberFloor", "dailyNumberFloorDate"], names);
         }
         Assert.DoesNotContain("fk1.", text);
         Assert.DoesNotContain("PRIVATE", text, StringComparison.OrdinalIgnoreCase);

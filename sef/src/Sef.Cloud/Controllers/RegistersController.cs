@@ -90,6 +90,7 @@ public class RegistersController(ICredentialScope tenant, OnboardingService onbo
             {
             }
         }
-        return new RegisterResponse(r.Id, r.Branch, r.Pos, subject, notAfter, registers.KeyAvailable(r), r.IsActive, thumbprint, pem);
+        return new RegisterResponse(r.Id, r.Branch, r.Pos, subject, notAfter, registers.KeyAvailable(r), r.IsActive, thumbprint, pem,
+            r.CouponIdFloor, r.DailyNumberFloor, r.DailyNumberFloorDate);
     }
 }

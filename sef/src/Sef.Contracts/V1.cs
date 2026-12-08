@@ -83,7 +83,10 @@ public record RegisterResponse(
     bool KeyAvailable,
     bool IsActive,
     string? CertificateThumbprint = null,
-    string? CertificatePem = null);
+    string? CertificatePem = null,
+    long? CouponIdFloor = null,
+    int? DailyNumberFloor = null,
+    DateOnly? DailyNumberFloorDate = null);
 
 public record CreateRegisterRequest(
     int Branch,
