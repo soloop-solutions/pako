@@ -46,6 +46,7 @@ builder.Services.Configure<ApiBehaviorOptions>(o => o.InvalidModelStateResponseF
 builder.Services.AddOpenApi();
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<FailedAuthLimiter>();
 builder.Services.AddSingleton<IKeyStore>(keyStore);
 builder.Services.AddScoped<IFiscalNumbering, SefNumbering>();
 builder.Services.AddScoped(sp => new CouponIssuer(sp.GetRequiredService<IFiscalNumbering>(),

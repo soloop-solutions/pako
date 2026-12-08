@@ -84,9 +84,32 @@ public class SefDbContext(DbContextOptions<SefDbContext> options) : DbContext(op
             b.HasKey(e => e.Id);
             b.Property(e => e.Kind).IsRequired().HasMaxLength(32);
             b.Property(e => e.Detail).HasMaxLength(1000);
+            b.Property(e => e.PrevHash).IsRequired().HasMaxLength(64);
+            b.Property(e => e.Hash).IsRequired().HasMaxLength(64);
             b.HasIndex(e => new { e.TenantId, e.At });
+            b.HasIndex(e => new { e.TenantId, e.Sequence }).IsUnique();
         });
     }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
+        PendingAuditEvents().Count == 0
+            ? base.SaveChanges(acceptAllChangesOnSuccess)
+            : throw new InvalidOperationException("Audit events are chained and must be saved with SaveChangesAsync.");
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var pending = PendingAuditEvents();
+        if (pending.Count == 0) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+
+        await using var transaction = Database.CurrentTransaction is null ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        await AuditChain.ChainAsync(this, pending, cancellationToken);
+        var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return saved;
+    }
+
+    private List<SefAuditEvent> PendingAuditEvents() =>
+        ChangeTracker.Entries<SefAuditEvent>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToList();
 }
 
 public class SefDbContextDesignTimeFactory : IDesignTimeDbContextFactory<SefDbContext>

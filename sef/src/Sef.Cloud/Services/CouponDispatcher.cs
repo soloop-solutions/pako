@@ -98,13 +98,21 @@ public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeP
         }
     }
 
-    public async Task<IReadOnlyList<CouponResponse>> ListRejectedAsync(Guid tenantId, CancellationToken ct)
+    public const int RejectedListCap = 200;
+
+    public async Task<RejectedCouponListResponse> ListRejectedAsync(Guid tenantId, Guid? registerId, CancellationToken ct)
     {
-        var rows = await db.Coupons.AsNoTracking()
-            .Where(c => c.TenantId == tenantId && c.State == CouponState.Rejected)
-            .OrderBy(c => c.IssuedAt)
-            .ToListAsync(ct);
-        return rows.Select(CouponService.ToResponse).ToList();
+        var query = db.Coupons.AsNoTracking()
+            .Where(c => c.TenantId == tenantId && c.State == CouponState.Rejected && (registerId == null || c.RegisterId == registerId));
+        var total = await query.CountAsync(ct);
+        var rows = await query.OrderBy(c => c.IssuedAt).ThenBy(c => c.CouponId).Take(RejectedListCap).ToListAsync(ct);
+        db.AuditEvents.Add(new SefAuditEvent
+        {
+            Id = Guid.NewGuid(), TenantId = tenantId, CredentialId = caller.CredentialId, Kind = AuditKinds.RejectedQueueViewed,
+            RegisterId = registerId, At = clock.GetUtcNow().UtcDateTime, Detail = $"Rejected queue viewed: {total} coupons.",
+        });
+        await db.SaveChangesAsync(ct);
+        return new RejectedCouponListResponse(rows.Select(CouponService.ToResponse).ToList(), total);
     }
 
     private async Task AttemptAsync(SefCoupon coupon)

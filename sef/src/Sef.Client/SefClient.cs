@@ -38,6 +38,9 @@ public sealed class SefClient(HttpClient http, string? bearerToken = null)
             $"v1/coupons?from={Uri.EscapeDataString(from.ToUniversalTime().ToString("O"))}&to={Uri.EscapeDataString(to.ToUniversalTime().ToString("O"))}&page={page}&pageSize={pageSize}",
             null, ct)).Body;
 
+    public async Task<RejectedCouponListResponse> ListRejectedAsync(CancellationToken ct) =>
+        (await SendAsync<RejectedCouponListResponse>(HttpMethod.Get, "v1/coupons/rejected", null, ct)).Body;
+
     public async Task<CouponResponse> RetryCouponAsync(Guid id, CancellationToken ct) =>
         (await SendAsync<CouponResponse>(HttpMethod.Post, $"v1/coupons/{id}/retry", null, ct)).Body;
 

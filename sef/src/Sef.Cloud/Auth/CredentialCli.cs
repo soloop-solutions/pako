@@ -7,11 +7,14 @@ public static class CredentialCli
 {
     private const string Mint = "mint-credential";
     private const string Revoke = "revoke-credential";
+    private const string VerifyAudit = "verify-audit";
+    private const int MaxExpiryDays = 3650;
     private const string Usage =
-        "Usage: dotnet run --project src/Sef.Cloud -- mint-credential --tenant <guid> [--register <guid>] [--allow-production]\n" +
-        "       dotnet run --project src/Sef.Cloud -- revoke-credential --id <guid> [--allow-production]";
+        "Usage: dotnet run --project src/Sef.Cloud -- mint-credential --tenant <guid> [--register <guid>] [--expires-days <n>] [--allow-production]\n" +
+        "       dotnet run --project src/Sef.Cloud -- revoke-credential --id <guid> [--allow-production]\n" +
+        "       dotnet run --project src/Sef.Cloud -- verify-audit --tenant <guid>";
 
-    public static bool IsCommand(string[] args) => args.Length > 0 && args[0] is Mint or Revoke;
+    public static bool IsCommand(string[] args) => args.Length > 0 && args[0] is Mint or Revoke or VerifyAudit;
 
     public static async Task<int> RunAsync(string[] args, string? connectionString, string environmentName, TextWriter output, TextWriter error)
     {
@@ -20,6 +23,7 @@ public static class CredentialCli
             await error.WriteLineAsync(Usage);
             return 2;
         }
+        if (args[0] == VerifyAudit) return await VerifyAuditAsync(values, connectionString, output, error);
         if (!environmentName.Equals(Environments.Development, StringComparison.OrdinalIgnoreCase) && !allowProduction)
         {
             await error.WriteLineAsync($"Refusing to change credentials in the '{environmentName}' environment. Pass --allow-production to confirm.");
@@ -35,7 +39,8 @@ public static class CredentialCli
         var now = DateTime.UtcNow;
         if (args[0] == Mint)
         {
-            if (!TryGuid(values, "--tenant", out var tenantId) || !TryOptionalGuid(values, "--register", out var registerId) || values.ContainsKey("--id"))
+            if (!TryGuid(values, "--tenant", out var tenantId) || !TryOptionalGuid(values, "--register", out var registerId) || values.ContainsKey("--id")
+                || !TryExpiryDays(values, out var expiresDays))
             {
                 await error.WriteLineAsync(Usage);
                 return 2;
@@ -46,11 +51,13 @@ public static class CredentialCli
                 return 1;
             }
             var (credential, token) = CredentialTokens.Create(tenantId, registerId, now);
+            credential.ExpiresAt = expiresDays is { } days ? now.AddDays(days) : null;
+            var expiry = credential.ExpiresAt is { } expiresAt ? $" It expires at {expiresAt:O}." : " It does not expire.";
             db.ApiCredentials.Add(credential);
             db.AuditEvents.Add(Event(AuditKinds.CredentialMinted, credential, now,
-                registerId is null ? "Tenant-wide credential minted." : "Register-scoped credential minted."));
+                (registerId is null ? "Tenant-wide credential minted." : "Register-scoped credential minted.") + expiry));
             await db.SaveChangesAsync();
-            await output.WriteLineAsync($"Credential {credential.Id} for tenant {tenantId}{(registerId is null ? string.Empty : $", register {registerId}")}.");
+            await output.WriteLineAsync($"Credential {credential.Id} for tenant {tenantId}{(registerId is null ? string.Empty : $", register {registerId}")}.{expiry}");
             await output.WriteLineAsync("Token, shown once (only its hash is stored):");
             await output.WriteLineAsync(token);
             return 0;
@@ -79,6 +86,39 @@ public static class CredentialCli
         return 0;
     }
 
+    private static async Task<int> VerifyAuditAsync(Dictionary<string, string> values, string? connectionString,
+        TextWriter output, TextWriter error)
+    {
+        if (!TryGuid(values, "--tenant", out var tenantId) || values.Count != 1)
+        {
+            await error.WriteLineAsync(Usage);
+            return 2;
+        }
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            await error.WriteLineAsync("ConnectionStrings:Sef is not configured.");
+            return 2;
+        }
+        await using var db = new SefDbContext(new DbContextOptionsBuilder<SefDbContext>().UseNpgsql(connectionString).Options);
+        if (await AuditChain.VerifyAsync(db, tenantId, CancellationToken.None) is { } broken)
+        {
+            await output.WriteLineAsync($"Broken at sequence {broken}.");
+            return 1;
+        }
+        await output.WriteLineAsync("OK");
+        return 0;
+    }
+
+    private static bool TryExpiryDays(Dictionary<string, string> values, out int? days)
+    {
+        days = null;
+        if (!values.TryGetValue("--expires-days", out var raw)) return true;
+        if (!int.TryParse(raw, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+            || parsed is < 1 or > MaxExpiryDays) return false;
+        days = parsed;
+        return true;
+    }
+
     private static SefAuditEvent Event(string kind, SefApiCredential credential, DateTime now, string detail) => new()
     {
         Id = Guid.NewGuid(), TenantId = credential.TenantId, CredentialId = credential.Id, Kind = kind, RegisterId = credential.RegisterId,
@@ -96,7 +136,7 @@ public static class CredentialCli
                 case "--allow-production":
                     allowProduction = true;
                     break;
-                case "--tenant" or "--register" or "--id" when i + 1 < args.Length && !values.ContainsKey(args[i]):
+                case "--tenant" or "--register" or "--id" or "--expires-days" when i + 1 < args.Length && !values.ContainsKey(args[i]):
                     values[args[i]] = args[++i];
                     break;
                 default:

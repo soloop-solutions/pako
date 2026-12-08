@@ -98,6 +98,8 @@ public class SefApiCredential
     public Guid? RegisterId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? RevokedAt { get; set; }
+    public DateTime? ExpiresAt { get; set; }
+    public DateTime? LastUsedAt { get; set; }
 }
 
 
@@ -111,6 +113,7 @@ public static class AuditKinds
     public const string RegisterCreated = "RegisterCreated";
     public const string CouponRetried = "CouponRetried";
     public const string NumberingFloorSet = "NumberingFloorSet";
+    public const string RejectedQueueViewed = "RejectedQueueViewed";
 }
 
 public class SefAuditEvent
@@ -122,4 +125,7 @@ public class SefAuditEvent
     public Guid? RegisterId { get; set; }
     public DateTime At { get; set; }
     public string? Detail { get; set; }
+    public long Sequence { get; set; }
+    public string PrevHash { get; set; } = string.Empty;
+    public string Hash { get; set; } = string.Empty;
 }

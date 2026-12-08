@@ -23,7 +23,7 @@ public class SendJobTests
     private static async Task<IReadOnlyList<CouponResponse>> RejectedQueue(SefApi api, Guid tenantId)
     {
         using var scope = api.Services.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<CouponDispatcher>().ListRejectedAsync(tenantId, CancellationToken.None);
+        return (await scope.ServiceProvider.GetRequiredService<CouponDispatcher>().ListRejectedAsync(tenantId, null, CancellationToken.None)).Items;
     }
 
     [Fact]

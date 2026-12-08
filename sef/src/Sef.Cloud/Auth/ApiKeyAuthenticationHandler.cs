@@ -24,10 +24,13 @@ public sealed class ApiKeyAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    SefDbContext db) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    SefDbContext db,
+    TimeProvider clock,
+    FailedAuthLimiter limiter) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string Scheme = "SefApiKey";
     private const string BearerPrefix = "Bearer ";
+    private static readonly TimeSpan LastUsedResolution = TimeSpan.FromMinutes(1);
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -42,7 +45,15 @@ public sealed class ApiKeyAuthenticationHandler(
             credential = await db.ApiCredentials.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, Context.RequestAborted);
         }
         var matches = CredentialTokens.Verify(token, credential?.KeyHash);
-        if (credential is null || !matches || credential.RevokedAt is not null) return Invalid();
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (credential is null || !matches || credential.RevokedAt is not null || credential.ExpiresAt <= now) return Invalid();
+        if (credential.LastUsedAt is null || credential.LastUsedAt < now - LastUsedResolution)
+        {
+            var stale = now - LastUsedResolution;
+            await db.ApiCredentials
+                .Where(c => c.Id == credential.Id && (c.LastUsedAt == null || c.LastUsedAt < stale))
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.LastUsedAt, now), CancellationToken.None);
+        }
 
         var claims = new List<Claim>
         {
@@ -55,6 +66,14 @@ public sealed class ApiKeyAuthenticationHandler(
 
     protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
     {
+        var client = Context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        if (!limiter.TryRecordFailure(client, out var retryAfter))
+        {
+            Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            await Response.WriteAsJsonAsync(new ProblemResponse(ProblemCodes.RateLimited, "Too many failed authentication attempts. Try again later."));
+            return;
+        }
         Response.StatusCode = StatusCodes.Status401Unauthorized;
         Response.Headers.WWWAuthenticate = "Bearer";
         await Response.WriteAsJsonAsync(new ProblemResponse(ProblemCodes.Unauthorized, "A valid API credential is required."));

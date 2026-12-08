@@ -300,6 +300,7 @@ public class AuthTests
             var minted = Assert.Single(await db.AuditEvents.AsNoTracking().ToListAsync());
             Assert.Equal((AuditKinds.CredentialMinted, tenant, (Guid?)row.Id, (Guid?)register.Id), (minted.Kind, minted.TenantId, minted.CredentialId, minted.RegisterId));
             Assert.DoesNotContain(Secret(token), minted.Detail ?? string.Empty);
+            Assert.Equal((1L, AuditChain.GenesisHash, AuditChain.ComputeHash(minted)), (minted.Sequence, minted.PrevHash, minted.Hash));
         }
         var listed = await api.ClientWithToken(token).GetFromJsonAsync<RegisterResponse[]>("/v1/registers", Json);
         Assert.Equal(register.Id, Assert.Single(listed!).Id);
@@ -478,6 +479,7 @@ public class AuthTests
         {
             var events = await db.AuditEvents.AsNoTracking().OrderBy(e => e.Kind).ToListAsync();
             Assert.Equal([AuditKinds.OnboardKeyReplaced, AuditKinds.RegisterOnboarded], events.Select(e => e.Kind));
+            Assert.Equal([1L, 2L], events.Select(e => e.Sequence).Order());
             Assert.All(events, e => Assert.Equal((tenant, (Guid?)credential.Id, (Guid?)register.Id), (e.TenantId, e.CredentialId, e.RegisterId)));
             var all = string.Join("\n", events.Select(e => e.Detail));
             Assert.DoesNotContain("fk1.", all);
@@ -491,6 +493,7 @@ public class AuthTests
                  {
                      "UPDATE sef.audit_events SET \"Detail\" = 'x'",
                      "UPDATE sef.audit_events SET \"CredentialId\" = NULL",
+                     "UPDATE sef.audit_events SET \"Hash\" = 'x'",
                      "DELETE FROM sef.audit_events",
                      "TRUNCATE sef.audit_events",
                  })
@@ -501,5 +504,154 @@ public class AuthTests
         }
         await using var after = api.Database.CreateContext();
         Assert.Equal(2, await after.AuditEvents.CountAsync());
+    }
+    private static async Task SetExpiry(SefApi api, Guid id, DateTime? expiresAt)
+    {
+        await using var db = api.Database.CreateContext();
+        var row = await db.ApiCredentials.SingleAsync(c => c.Id == id);
+        row.ExpiresAt = expiresAt;
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<DateTime?> LastUsed(SefApi api, Guid id)
+    {
+        await using var db = api.Database.CreateContext();
+        return (await db.ApiCredentials.AsNoTracking().SingleAsync(c => c.Id == id)).LastUsedAt;
+    }
+
+    [Fact]
+    public async Task ExpiredCredential_401()
+    {
+        var clock = MutableClock.StartingNow();
+        await using var api = await SefApi.CreateAsync(clock);
+        var (credential, token) = api.Mint(Guid.NewGuid());
+        await SetExpiry(api, credential.Id, clock.UtcNow.AddMinutes(1));
+        Assert.Equal(HttpStatusCode.OK, (await api.ClientWithToken(token).GetAsync("/v1/registers")).StatusCode);
+
+        clock.Now = clock.Now.AddMinutes(1);
+        var expired = await Get(api.ClientWithToken(token), "/v1/registers");
+        var unknown = await Get(WithHeader(api, "Bearer " + UnknownToken()), "/v1/registers");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, expired.Status);
+        Assert.Equal(unknown, expired);
+    }
+
+    [Fact]
+    public async Task Mint_ExpiresDays_SetsExpiry()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var tenant = Guid.NewGuid().ToString();
+        var output = new StringWriter();
+        var before = DateTime.UtcNow;
+
+        var code = await CredentialCli.RunAsync(["mint-credential", "--tenant", tenant, "--expires-days", "30"],
+            api.Database.ConnectionString, "Development", output, new StringWriter());
+
+        Assert.Equal(0, code);
+        await using (var db = api.Database.CreateContext())
+        {
+            var row = await db.ApiCredentials.AsNoTracking().SingleAsync();
+            Assert.InRange(row.ExpiresAt!.Value, before.AddDays(30).AddSeconds(-1), DateTime.UtcNow.AddDays(30).AddSeconds(1));
+            Assert.Null(row.LastUsedAt);
+        }
+        foreach (var bad in new[] { "0", "-1", "x", "100000" })
+        {
+            Assert.NotEqual(0, await CredentialCli.RunAsync(["mint-credential", "--tenant", tenant, "--expires-days", bad],
+                api.Database.ConnectionString, "Development", new StringWriter(), new StringWriter()));
+        }
+        await using var after = api.Database.CreateContext();
+        Assert.Equal(1, await after.ApiCredentials.CountAsync());
+    }
+
+    [Fact]
+    public async Task LastUsedAt_Updated_Throttled()
+    {
+        var clock = MutableClock.StartingNow();
+        await using var api = await SefApi.CreateAsync(clock);
+        var (credential, token) = api.Mint(Guid.NewGuid());
+        var client = api.ClientWithToken(token);
+        var start = clock.UtcNow;
+        Assert.Null(await LastUsed(api, credential.Id));
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/v1/registers")).StatusCode);
+        Assert.Equal(start, await LastUsed(api, credential.Id));
+
+        clock.Now = clock.Now.AddSeconds(59);
+        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => client.GetAsync("/v1/registers")));
+        Assert.Equal(start, await LastUsed(api, credential.Id));
+
+        clock.Now = clock.Now.AddSeconds(2);
+        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => client.GetAsync("/v1/registers")));
+        Assert.Equal(start.AddSeconds(61), await LastUsed(api, credential.Id));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.ClientWithToken(token[..^1] + (token[^1] == 'A' ? 'B' : 'A')).GetAsync("/v1/registers")).StatusCode);
+        Assert.Equal(start.AddSeconds(61), await LastUsed(api, credential.Id));
+    }
+
+    [Fact]
+    public async Task FailedAuth_RateLimited_429()
+    {
+        var clock = MutableClock.StartingNow();
+        await using var api = await SefApi.CreateAsync(clock);
+
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await WithHeader(api, "Bearer " + UnknownToken()).GetAsync("/v1/registers")).StatusCode);
+        }
+        var limited = await WithHeader(api, "Bearer " + UnknownToken()).GetAsync("/v1/registers");
+        var noHeader = await api.AnonymousClient().GetAsync("/v1/coupons/rejected");
+
+        Assert.Equal(ProblemCodes.RateLimited, (await Problem(limited, HttpStatusCode.TooManyRequests)).Code);
+        Assert.True(limited.Headers.RetryAfter?.Delta > TimeSpan.Zero);
+        Assert.Equal(HttpStatusCode.TooManyRequests, noHeader.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await api.AnonymousClient().GetAsync("/healthz")).StatusCode);
+
+        clock.Now = clock.Now.AddMinutes(1);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await WithHeader(api, "Bearer " + UnknownToken()).GetAsync("/v1/registers")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ValidAuth_NotRateLimited()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var client = api.ClientFor(Guid.NewGuid());
+
+        for (var i = 0; i < 11; i++) await WithHeader(api, "Bearer " + UnknownToken()).GetAsync("/v1/registers");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await WithHeader(api, "Bearer " + UnknownToken()).GetAsync("/v1/registers")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/v1/registers")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/v1/coupons/rejected")).StatusCode);
+    }
+
+    [Fact]
+    public async Task RateLimit_DoesNotCountSuccess()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var client = api.ClientFor(Guid.NewGuid());
+
+        for (var i = 0; i < 30; i++) Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/v1/registers")).StatusCode);
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await WithHeader(api, "Bearer " + UnknownToken()).GetAsync("/v1/registers")).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await WithHeader(api, "Bearer " + UnknownToken()).GetAsync("/v1/registers")).StatusCode);
+    }
+
+    [Fact]
+    public async Task RateLimit_RevokedTokenCountsAsFailure()
+    {
+        await using var api = await SefApi.CreateAsync();
+        var (credential, token) = api.Mint(Guid.NewGuid());
+        await using (var db = api.Database.CreateContext())
+        {
+            (await db.ApiCredentials.SingleAsync(c => c.Id == credential.Id)).RevokedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+        }
+
+        for (var i = 0; i < 10; i++) Assert.Equal(HttpStatusCode.Unauthorized, (await api.ClientWithToken(token).GetAsync("/v1/registers")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await WithHeader(api, "Bearer " + UnknownToken()).GetAsync("/v1/registers")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await api.ClientWithToken(token).GetAsync("/v1/registers")).StatusCode);
     }
 }

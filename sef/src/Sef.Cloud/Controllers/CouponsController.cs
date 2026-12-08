@@ -30,6 +30,11 @@ public class CouponsController(ICredentialScope tenant, CouponService coupons, C
         [FromQuery] int pageSize = CouponService.DefaultListPageSize, CancellationToken ct = default) =>
         Ok(await coupons.ListAsync(tenant.TenantId, tenant.RegisterId, from, to, page, pageSize, ct));
 
+    [HttpGet("coupons/rejected")]
+    [ProducesResponseType<RejectedCouponListResponse>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Rejected(CancellationToken ct) =>
+        Ok(await dispatcher.ListRejectedAsync(tenant.TenantId, tenant.RegisterId, ct));
+
     [HttpGet("coupons/{id:guid}")]
     [ProducesResponseType<CouponResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]

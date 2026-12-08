@@ -26,16 +26,30 @@ certificate need a tenant-wide credential (403 `Forbidden` otherwise).
 
 ```bash
 ASPNETCORE_ENVIRONMENT=Development ConnectionStrings__Sef="Host=...;Database=...;Username=...;Password=..." \
-  dotnet run --project sef/src/Sef.Cloud -- mint-credential --tenant <tenant guid> [--register <register guid>]
+  dotnet run --project sef/src/Sef.Cloud -- mint-credential --tenant <tenant guid> [--register <register guid>] [--expires-days <n>]
 
 dotnet run --project sef/src/Sef.Cloud -- revoke-credential --id <credential guid>
+
+dotnet run --project sef/src/Sef.Cloud -- verify-audit --tenant <tenant guid>
 ```
 
 `mint-credential` prints the token once; store it immediately, it cannot be shown again. Both commands refuse to run
 outside the Development environment unless `--allow-production` is passed. Minting and revoking each write a row to the
 write-once `sef.audit_events` table, as does onboarding a register (`RegisterOnboarded`, plus `OnboardKeyReplaced` when
 `replaceUnreadableKey` was used), creating a register (`RegisterCreated`), uploading a changed certificate
-(`CertificateUploaded`) and a manual coupon retry (`CouponRetried`).
+(`CertificateUploaded`), a manual coupon retry (`CouponRetried`), a numbering floor change (`NumberingFloorSet`) and
+each read of `GET /v1/coupons/rejected` (`RejectedQueueViewed`, count only).
+
+The audit log is hash-chained per tenant: `Sequence` 1..n, `PrevHash` (64 zeros for the first row) and
+`Hash = sha256hex(PrevHash|TenantId|Sequence|Kind|At:O|CredentialId|RegisterId|Detail)`, a null rendered as an empty
+string. `verify-audit` recomputes the chain and prints `OK` or `Broken at sequence N.` (exit code 1); it is read-only and
+runs in any environment. Deleting the newest rows is not detectable.
+
+`--expires-days` (1 to 3650) sets an expiry; an expired credential gets the same 401 as a revoked or unknown one.
+`LastUsedAt` is written at most once a minute per credential. After 10 failed authentications from one client IP within
+a minute, further failed attempts get 429 `RateLimited` until the minute ends; valid credentials are never limited.
+The client IP is the connection's remote address: `X-Forwarded-For` is ignored. Behind a reverse proxy, configure
+`ForwardedHeaders` with the proxy as a known proxy, otherwise every caller shares the proxy's address.
 
 ## Tenants
 

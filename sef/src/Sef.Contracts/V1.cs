@@ -74,6 +74,8 @@ public record CouponListItem(Guid Id, string IdempotencyKey, long CouponId, stri
 
 public record CouponListResponse(IReadOnlyList<CouponListItem> Items, int Total, int Page, int PageSize);
 
+public record RejectedCouponListResponse(IReadOnlyList<CouponResponse> Items, int Total);
+
 public record RegisterResponse(
     Guid Id,
     int Branch,
@@ -137,4 +139,5 @@ public static class ProblemCodes
     public const string KeyUnreadable = "KeyUnreadable";
     public const string OnboardingInProgress = "OnboardingInProgress";
     public const string NumberingFloorLocked = "NumberingFloorLocked";
+    public const string RateLimited = "RateLimited";
 }
