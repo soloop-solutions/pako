@@ -281,6 +281,102 @@ public class LocalCliTests
     }
 
     [Fact]
+    public async Task MarkRestored_AfterResetClockFloor_UsesTheLoweredFloor_NewRegisterSigns()
+    {
+        var directory = LocalHost.NewDirectory();
+        var tenant = Guid.NewGuid();
+        try
+        {
+            var ahead = await IssueAheadAsync(directory, tenant, TimeSpan.FromDays(30));
+            var to = DateTimeOffset.UtcNow.AddMinutes(-1);
+            var (resetExit, _, resetError) = await Run("reset-clock-floor", "--data", directory, "--to", Utc(to), "--reason", "ticket 7");
+            Assert.True(resetExit == 0, resetError);
+
+            var (exit, _, error) = await Run("mark-restored", "--data", directory);
+            Assert.True(exit == 0, error);
+            Assert.True((await Settings(directory)).RestoredAt < ahead.UtcDateTime.AddDays(-29));
+
+            await using var host = await LocalHost.StartAsync(directory: directory, tenantId: tenant);
+            var fresh = await host.OnboardedRegisterAsync(1, 2);
+            await ClockGuardTests.Issued(host, fresh, "new-till");
+        }
+        finally
+        {
+            LocalStore.ClearPool(directory);
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task ResetClockFloor_WithTrainingCoupons_NumberingStaysGapless()
+    {
+        var directory = LocalHost.NewDirectory();
+        var tenant = Guid.NewGuid();
+        try
+        {
+            Guid register;
+            await using (var host = await LocalHost.StartAsync(directory: directory, tenantId: tenant))
+            {
+                register = await host.OnboardedRegisterAsync(1, 1);
+                host.SetNow(host.Now.AddDays(30));
+                await ClockGuardTests.Issued(host, register, "ahead-sale");
+                await ClockGuardTests.Issued(host, register, "ahead-training", Sef.Contracts.CouponKind.Training);
+            }
+            var (resetExit, _, resetError) = await Run("reset-clock-floor", "--data", directory, "--to", Utc(DateTimeOffset.UtcNow.AddMinutes(-1)), "--reason", "ticket 8");
+            Assert.True(resetExit == 0, resetError);
+
+            await using (var host = await LocalHost.StartAsync(directory: directory, tenantId: tenant))
+            {
+                await ClockGuardTests.Issued(host, register, "training-after", Sef.Contracts.CouponKind.Training);
+                await ClockGuardTests.Issued(host, register, "sale-after");
+                await ClockGuardTests.Issued(host, register, "sale-after-2");
+                var ids = await host.WithStoreAsync(db => db.Coupons.AsNoTracking()
+                    .Where(c => c.RegisterId == register).OrderBy(c => c.CreatedAt).ThenBy(c => c.CouponId).Select(c => c.CouponId).ToListAsync());
+                Assert.Equal(5, ids.Count);
+                Assert.Equal(Enumerable.Range(0, 5).Select(i => ids.Min() + i), ids.Order());
+                Assert.Equal(ids.Max(), await host.WithStoreAsync(db => db.Coupons.Where(c => c.IdempotencyKey == "sale-after-2").Select(c => c.CouponId).SingleAsync()));
+            }
+        }
+        finally
+        {
+            LocalStore.ClearPool(directory);
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task MarkRestored_PreMigrationStore_UpgradedAndMarked()
+    {
+        var directory = LocalHost.NewDirectory();
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var tenant = Guid.NewGuid();
+            await using (var db = Open(directory))
+            {
+                await Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>(db)
+                    .MigrateAsync("20261208181554_InitialLocalSchema");
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE local_settings SET \"TenantId\" = {tenant} WHERE \"Id\" = 1");
+            }
+            LocalStore.ClearPool(directory);
+
+            var (exit, _, error) = await Run("mark-restored", "--data", directory);
+
+            Assert.True(exit == 0, error);
+            await using (var db = Open(directory))
+            {
+                Assert.Contains(await db.Database.GetAppliedMigrationsAsync(), m => m.EndsWith("_LocalClockFloorOverride", StringComparison.Ordinal));
+                Assert.NotNull((await db.Settings.AsNoTracking().SingleAsync()).RestoredAt);
+            }
+        }
+        finally
+        {
+            LocalStore.ClearPool(directory);
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
     public async Task ResetClockFloor_Raising_Exits64_NothingWritten()
     {
         var directory = LocalHost.NewDirectory();

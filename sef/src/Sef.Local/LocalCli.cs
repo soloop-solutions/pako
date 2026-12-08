@@ -112,13 +112,15 @@ public static class LocalCli
         }
 
         await using var db = new LocalDbContext(new DbContextOptionsBuilder<LocalDbContext>().UseSqlite(ConnectionString(data)).Options);
+        await db.Database.MigrateAsync();
         await using var tx = await db.Dialect.BeginWriteAsync(db, CancellationToken.None);
         var settings = await db.Settings.SingleAsync();
         var now = clock.GetUtcNow().UtcDateTime;
         var previous = settings.RestoredAt;
         var latestRegister = await db.Registers.MaxAsync(r => (DateTime?)r.CreatedAt);
-        var latestCoupon = await db.Coupons.MaxAsync(c => (DateTime?)c.IssuedAt);
-        var effective = new[] { now, latestRegister ?? now, latestCoupon ?? now, previous ?? now }.Max();
+        var floor = settings.TenantId is { } bound ? await new LocalClockFloor().HighestAsync(db, bound, CancellationToken.None) : DateTimeOffset.MinValue;
+        var latestCoupon = floor == DateTimeOffset.MinValue ? now : floor.UtcDateTime;
+        var effective = new[] { now, latestRegister ?? now, latestCoupon, previous ?? now }.Max();
         var registers = settings.TenantId is { } tenant ? await db.Registers.CountAsync(r => r.TenantId == tenant) : 0;
         settings.RestoredAt = effective;
         if (settings.TenantId is { } tenantId)
@@ -161,6 +163,7 @@ public static class LocalCli
         }
 
         await using var db = new LocalDbContext(new DbContextOptionsBuilder<LocalDbContext>().UseSqlite(ConnectionString(data)).Options);
+        await db.Database.MigrateAsync();
         await using var tx = await db.Dialect.BeginWriteAsync(db, CancellationToken.None);
         var settings = await db.Settings.SingleAsync();
         if (settings.TenantId is not { } tenant)
