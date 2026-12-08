@@ -1224,8 +1224,8 @@ public class PosService
                 Id = Guid.NewGuid(), CompanyId = company.Id, RegisterId = register.Id, OrderId = order.Id, Type = (FiscalDocumentType)type,
                 CouponId = (long)issued.CouponId, DailyNumber = issued.DailyNumber, ReferenceCouponId = originalDoc?.CouponId,
                 VerificationNo = issued.VerificationNo, IssuedAt = issued.IssuedAt.UtcDateTime, PosCouponDetails = issued.Details, Signature = issued.Signature,
-                QrCode = issued.QrCode, AtkStatus = AtkStatus.Pending,
-                SendBy = issued.IssuedAt.UtcDateTime + OfflineDeadline, NextRetryAt = DateTime.UtcNow + SendGrace,
+                QrCode = issued.QrCode, AtkStatus = _gateway.HoldsKeysLocally ? AtkStatus.Pending : AtkStatus.SefManaged,
+                SendBy = issued.IssuedAt.UtcDateTime + OfflineDeadline, NextRetryAt = _gateway.HoldsKeysLocally ? DateTime.UtcNow + SendGrace : null,
             };
             // ATK send happens AFTER the DB commit — see the controller (T02: Doc 4, Art. 25 §5.1).
             return serverDoc;
@@ -1727,7 +1727,7 @@ public class PosService
             sales.Sum(o => o.Total), refunds, sales.Sum(o => o.Total) - refunds, taxes, tenders,
             movements.Select(m => new CashMovementResponse(m.Id, m.Kind, m.Amount, m.Reason, m.CounterpartAccountId, m.CreatedAt)).ToList(),
             cashMethod is null ? 0m : PosPricing.Money(expected.GetValueOrDefault(cashMethod.Id)),
-            docs.Count(d => d.AtkStatus == AtkStatus.Pending), docs.Count == 0 ? null : docs.Min(d => d.CouponId), docs.Count == 0 ? null : docs.Max(d => d.CouponId),
+            docs.Count(d => d.AtkStatus is AtkStatus.Pending or AtkStatus.SefManaged), docs.Count == 0 ? null : docs.Min(d => d.CouponId), docs.Count == 0 ? null : docs.Max(d => d.CouponId),
             session.JournalEntryId);
     }
 

@@ -20,6 +20,7 @@ public enum AtkStatus
     Accepted,
     // ATK refused it (4xx): needs attention.
     Rejected,
+    SefManaged,
 }
 
 [Pako.Domain.Shared.Audited]

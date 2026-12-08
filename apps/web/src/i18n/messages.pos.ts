@@ -72,6 +72,7 @@ export const posEn: Record<string, string> = {
   "pos.atk.pending": "Waiting for ATK",
   "pos.atk.accepted": "Sent to ATK",
   "pos.atk.rejected": "Refused by ATK",
+  "pos.atk.sefManaged": "Sent by the fiscal service",
 
   "till.title": "{register} · {store}",
   "till.exit": "Leave the till",
@@ -639,6 +640,7 @@ export const posSq: Record<string, string> = {
   "pos.atk.pending": "Pret dërgimin në ATK",
   "pos.atk.accepted": "Dërguar në ATK",
   "pos.atk.rejected": "Refuzuar nga ATK",
+  "pos.atk.sefManaged": "Dërgohet nga shërbimi fiskal",
 
   "till.title": "{register} · {store}",
   "till.exit": "Dil nga arka",

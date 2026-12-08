@@ -353,7 +353,7 @@ public class PosController : ControllerBase
         var applicationId = atkOptions.ApplicationId;
 
         if (register.CertificatePem is not null
-            && await _db.FiscalDocuments.AnyAsync(d => d.RegisterId == registerId && d.AtkStatus == AtkStatus.Pending))
+            && await _db.FiscalDocuments.AnyAsync(d => d.RegisterId == registerId && (d.AtkStatus == AtkStatus.Pending || d.AtkStatus == AtkStatus.SefManaged)))
         {
             return BadRequest(_localizer["PosReonboardPendingCoupons"].Value);
         }
@@ -432,6 +432,7 @@ public class PosController : ControllerBase
         {
             var doc = await _db.FiscalDocuments.FirstAsync(d => d.Id == docId.Value);
             await _db.Entry(doc).ReloadAsync();
+            if (doc.AtkStatus == AtkStatus.SefManaged) return Conflict(_localizer["PosSefManagedCoupon"].Value);
             if (doc.AtkStatus is AtkStatus.Accepted or AtkStatus.NotSent) return BadRequest("Coupon already accepted or not applicable.");
             var previous = doc.AtkStatus;
             doc.AtkStatus = AtkStatus.Pending;
@@ -657,7 +658,7 @@ public class PosController : ControllerBase
         return Ok(new FiscalReportResponse(f, t, docs.Count, docs.Count(d => d.Type == FiscalDocumentType.Sale), docs.Count(d => d.Type == FiscalDocumentType.Return),
             docs.Count(d => d.Type == FiscalDocumentType.Cancel), grossTotal, totalTax, grossTotal - totalTax,
             docs.Sum(d => orders.GetValueOrDefault(d.OrderId)?.TotalDiscount ?? 0), taxRows, paymentRows,
-            docs.Count(d => d.AtkStatus == AtkStatus.Accepted), docs.Count(d => d.AtkStatus == AtkStatus.Pending), docs.Count(d => d.AtkStatus == AtkStatus.Rejected),
+            docs.Count(d => d.AtkStatus == AtkStatus.Accepted), docs.Count(d => d.AtkStatus is AtkStatus.Pending or AtkStatus.SefManaged), docs.Count(d => d.AtkStatus == AtkStatus.Rejected),
             docs.Min(d => (long?)d.CouponId), docs.Max(d => (long?)d.CouponId)));
     }
 

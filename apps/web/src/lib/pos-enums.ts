@@ -20,8 +20,8 @@ export const PosOrderKind = { Sale: 0, Return: 1, Cancel: 2 } as const;
 export const posOrderKindKey = (k: number) => ["sale", "return", "cancel"][k] ?? "sale";
 
 export const FiscalDocumentType = { Sale: 1, Cancel: 2, Return: 3, Training: 9 } as const;
-export const AtkStatus = { NotSent: 0, Pending: 1, Accepted: 2, Rejected: 3 } as const;
-export const atkStatusKey = (s: number) => ["notSent", "pending", "accepted", "rejected"][s] ?? "notSent";
+export const AtkStatus = { NotSent: 0, Pending: 1, Accepted: 2, Rejected: 3, SefManaged: 4 } as const;
+export const atkStatusKey = (s: number) => ["notSent", "pending", "accepted", "rejected", "sefManaged"][s] ?? "notSent";
 
 // Pako.Domain.Companies.PaymentMethodKind (append-only).
 export const PaymentMethodKind = { Cash: 0, Bank: 1, Card: 2, Voucher: 3, GiftCard: 4, OnAccount: 5, Other: 6 } as const;
