@@ -15,7 +15,12 @@ public sealed class HttpSefGateway(SefClient client, InProcessSefGateway trainin
     public async Task<IssuedCoupon> IssueAsync(SefIssue issue, CancellationToken ct)
     {
         if (issue.Training) return await training.IssueAsync(issue, ct);
-        var request = ToContract(issue.Request, issue.IdempotencyKey, Kind(issue.Request.Type), issue.Request.ReferenceNo);
+        if (issue.SefRegisterId is not { } sefRegisterId)
+        {
+            logger.LogError("Order {OrderId} cannot be issued: register {RegisterId} is not linked to the SEF", issue.OrderId, issue.Request.RegisterId);
+            throw new PosSefRefusedException(localizer["PosSefRegisterNotLinked"].Value);
+        }
+        var request = ToContract(issue.Request, sefRegisterId, issue.IdempotencyKey, Kind(issue.Request.Type), issue.Request.ReferenceNo);
         try
         {
             return ToIssued(await IssueOrAdoptAsync(issue, request, ct));
@@ -98,8 +103,8 @@ public sealed class HttpSefGateway(SefClient client, InProcessSefGateway trainin
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 
-    internal static IssueCouponRequest ToContract(IssueRequest r, string idempotencyKey, CouponKind kind, ulong referenceNo) => new(
-        idempotencyKey, r.RegisterId, kind, r.Time, r.OperatorId,
+    internal static IssueCouponRequest ToContract(IssueRequest r, Guid sefRegisterId, string idempotencyKey, CouponKind kind, ulong referenceNo) => new(
+        idempotencyKey, sefRegisterId, kind, r.Time, r.OperatorId,
         r.Lines.Select(l => new IssueLine(l.Name, l.Quantity, l.UnitPrice, l.LineTotal, l.TaxLetter, l.Category, null, l.Unit)).ToList(),
         r.Payments.Select(p => new IssuePayment(Payment(p.Type), p.Amount)).ToList(),
         referenceNo == 0 ? null : (long)referenceNo, r.TotalDiscount);

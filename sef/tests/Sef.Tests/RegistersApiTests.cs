@@ -355,14 +355,26 @@ public class RegistersApiTests
             sign.GetProperty("application_id").GetUInt64()));
 
         var list = await client.GetStringAsync("/v1/registers");
+        Assert.Equal(certificate.ExportCertificatePem(), body.CertificatePem);
         var secrets = Secrets(pem, held).ToList();
-        foreach (var output in new[] { text, list, h.Logs.All })
+        foreach (var output in new[] { WithoutCertificatePem(text), WithoutCertificatePem(list), h.Logs.All })
         {
             Assert.DoesNotContain("PRIVATE KEY", output, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("fk1.", output);
             foreach (var secret in secrets) Assert.DoesNotContain(secret, output);
         }
         Assert.Contains(h.Logs.Lines, l => l.Contains(register.Id.ToString()));
+    }
+
+    private static string WithoutCertificatePem(string json)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+        foreach (var item in node is System.Text.Json.Nodes.JsonArray array ? array.Select(i => i!.AsObject()) : [node.AsObject()])
+        {
+            Assert.StartsWith("-----BEGIN CERTIFICATE-----", item["certificatePem"]!.GetValue<string>());
+            item.Remove("certificatePem");
+        }
+        return node.ToJsonString();
     }
 
     private static IEnumerable<string> Secrets(string pem, ECDsa key)
@@ -807,11 +819,12 @@ public class RegistersApiTests
         foreach (var item in items)
         {
             var names = item.EnumerateObject().Select(p => p.Name).ToList();
-            Assert.Equal(["id", "branch", "pos", "certificateSubject", "certificateNotAfter", "keyAvailable", "isActive", "certificateThumbprint"], names);
+            Assert.Equal(["id", "branch", "pos", "certificateSubject", "certificateNotAfter", "keyAvailable", "isActive", "certificateThumbprint", "certificatePem"], names);
         }
         Assert.DoesNotContain("fk1.", text);
         Assert.DoesNotContain("PRIVATE", text, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("BEGIN", text);
+        Assert.Equal(text.Split("BEGIN").Length - 1, text.Split("BEGIN CERTIFICATE").Length - 1);
+        Assert.Contains("BEGIN CERTIFICATE", text);
     }
 
     [Fact]

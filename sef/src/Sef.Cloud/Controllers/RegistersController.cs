@@ -65,6 +65,7 @@ public class RegistersController(ICredentialScope tenant, OnboardingService onbo
     {
         string? subject = null;
         string? thumbprint = null;
+        string? pem = null;
         DateTimeOffset? notAfter = null;
         if (!string.IsNullOrEmpty(r.CertificatePem))
         {
@@ -74,11 +75,12 @@ public class RegistersController(ICredentialScope tenant, OnboardingService onbo
                 subject = certificate.Subject;
                 thumbprint = certificate.Thumbprint;
                 notAfter = new DateTimeOffset(certificate.NotAfter.ToUniversalTime(), TimeSpan.Zero);
+                pem = certificate.ExportCertificatePem();
             }
             catch (CryptographicException)
             {
             }
         }
-        return new RegisterResponse(r.Id, r.Branch, r.Pos, subject, notAfter, registers.KeyAvailable(r), r.IsActive, thumbprint);
+        return new RegisterResponse(r.Id, r.Branch, r.Pos, subject, notAfter, registers.KeyAvailable(r), r.IsActive, thumbprint, pem);
     }
 }

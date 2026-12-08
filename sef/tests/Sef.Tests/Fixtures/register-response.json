@@ -6,5 +6,6 @@
   "certificateNotAfter": "2027-12-07T00:00:00+00:00",
   "keyAvailable": true,
   "isActive": true,
-  "certificateThumbprint": "3F2A9C1B7D4E8F6A0B5C2D9E1F7A3B6C8D0E4F2A"
+  "certificateThumbprint": "3F2A9C1B7D4E8F6A0B5C2D9E1F7A3B6C8D0E4F2A",
+  "certificatePem": null
 }

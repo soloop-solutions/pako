@@ -29,6 +29,7 @@ namespace Pako.Tests;
 public partial class PosTests
 {
     private static readonly DateTimeOffset SefNow = new(TillNow.AddSeconds(3), TimeSpan.Zero);
+    private static readonly Guid LinkedSefRegister = Guid.Parse("5ef00000-0000-0000-0000-000000000001");
 
     private sealed class FakeSef : HttpMessageHandler
     {
@@ -138,6 +139,7 @@ public partial class PosTests
         var entity = await c.Db.PosRegisters.SingleAsync();
         entity.CertificatePem = expired.ExportCertificatePem();
         entity.EncryptedPrivateKeyPem = "fk1.unreadable";
+        entity.SefRegisterId = LinkedSefRegister;
         await c.Db.SaveChangesAsync();
         return (c, register, session);
     }
@@ -153,6 +155,7 @@ public partial class PosTests
             var entity = await c.Db.PosRegisters.SingleAsync();
             entity.CertificatePem = certificate;
             entity.EncryptedPrivateKeyPem = Keys.Protect(key.ExportECPrivateKeyPem(), entity.Id);
+            entity.SefRegisterId = LinkedSefRegister;
             await c.Db.SaveChangesAsync();
         }
         return (c, register, session);
@@ -178,7 +181,7 @@ public partial class PosTests
 
         Assert.Equal(201, Assert.IsAssignableFrom<ObjectResult>(result.Result).StatusCode);
         var sent = Assert.Single(fake.Issued);
-        Assert.Equal((register.Id, CouponKind.Sale, $"{register.Id:N}:{clientUuid:N}:Sale", (long?)null), (sent.RegisterId, sent.Kind, sent.IdempotencyKey, sent.ReferenceCouponId));
+        Assert.Equal((LinkedSefRegister, CouponKind.Sale, $"{register.Id:N}:{clientUuid:N}:Sale", (long?)null), (sent.RegisterId, sent.Kind, sent.IdempotencyKey, sent.ReferenceCouponId));
         var line = Assert.Single(sent.Lines);
         Assert.Equal(("Laptop", 1m, 236m, 236m, "E"), (line.Name, line.Quantity, line.UnitPrice, line.LineTotal, line.TaxLetter));
         Assert.Equal((PaymentKind.Cash, 236m), (Assert.Single(sent.Payments).Kind, sent.Payments[0].Amount));
@@ -438,6 +441,127 @@ public partial class PosTests
         {
             Assert.All(logger.Entries, e => Assert.DoesNotContain(secret, e.Message));
         }
+    }
+
+    [Fact]
+    public async Task Remote_Issue_WithoutSefRegisterId_Refused_PosSefRegisterNotLinked()
+    {
+        var (c, _, session) = await RemoteRegisterAsync();
+        var entity = await c.Db.PosRegisters.SingleAsync();
+        entity.SefRegisterId = null;
+        await c.Db.SaveChangesAsync();
+        var fake = new FakeSef();
+
+        var result = Assert.IsAssignableFrom<ObjectResult>((await PosWith(c, Remote(c, fake), new ThrowingKeys()).SubmitOrder(c.Id, OneLaptop(c, session.Id))).Result);
+
+        Assert.Equal((502, (object?)Text("PosSefRegisterNotLinked")), (result.StatusCode, result.Value));
+        Assert.Empty(fake.Paths);
+        await AssertNothingPersisted(c);
+    }
+
+    [Fact]
+    public async Task Remote_Issue_UsesSefRegisterId_ButKeyUsesPakoRegisterId()
+    {
+        var (c, register, session) = await RemoteRegisterAsync();
+        var fake = new FakeSef();
+        var clientUuid = Guid.NewGuid();
+
+        await PosWith(c, Remote(c, fake), new ThrowingKeys()).SubmitOrder(c.Id, OneLaptop(c, session.Id, clientUuid));
+
+        var sent = Assert.Single(fake.Issued);
+        Assert.Equal(LinkedSefRegister, sent.RegisterId);
+        Assert.NotEqual(register.Id, sent.RegisterId);
+        Assert.Equal($"{register.Id:N}:{clientUuid:N}:Sale", sent.IdempotencyKey);
+        Assert.DoesNotContain(LinkedSefRegister.ToString("N"), sent.IdempotencyKey);
+    }
+
+    [Fact]
+    public async Task Shadow_WithoutSefRegisterId_SkipsSilently()
+    {
+        var (c, _, session) = await SignedRegisterAsync();
+        var entity = await c.Db.PosRegisters.SingleAsync();
+        entity.SefRegisterId = null;
+        await c.Db.SaveChangesAsync();
+        var fake = new FakeSef();
+        var logger = new ListLogger<ShadowSefGateway>();
+        var gateway = new ShadowSefGateway(InProcess(c), SefOver(fake), logger);
+
+        var result = await PosWith(c, gateway, Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id));
+        await gateway.LastShadow;
+
+        Assert.Equal(201, Assert.IsAssignableFrom<ObjectResult>(result.Result).StatusCode);
+        Assert.Empty(fake.Paths);
+        Assert.DoesNotContain(logger.Entries, e => e.Level >= LogLevel.Warning);
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Debug);
+    }
+
+    [Fact]
+    public async Task Shadow_SendsTheSefRegisterId()
+    {
+        var (c, _, session) = await SignedRegisterAsync();
+        var fake = new FakeSef();
+        var gateway = new ShadowSefGateway(InProcess(c), SefOver(fake), NullLogger<ShadowSefGateway>.Instance);
+
+        await PosWith(c, gateway, Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id));
+        await gateway.LastShadow;
+
+        Assert.Equal(LinkedSefRegister, Assert.Single(fake.Issued).RegisterId);
+    }
+
+    private static readonly FiscalIssuer SefIssuer = new(811234567, 1, 1, 77, "Prishtinë");
+
+    private static IssueRequest ReturnRequest(decimal unitPrice = 236m, string taxLetter = "E", string category = "TT",
+        FiscalPaymentType payment = FiscalPaymentType.Cash, ulong referenceNo = 1001001) =>
+        new(Guid.NewGuid(), Guid.NewGuid(), 1, 1, SefIssuer, FiscalCouponType.Return, new DateTimeOffset(TillNow, TimeSpan.Zero), "op",
+            [new FiscalCouponLine("Laptop", "copë", 1m, unitPrice, unitPrice, taxLetter, category)], [new FiscalCouponPayment(payment, unitPrice)], referenceNo);
+
+    private static IssueCouponRequest ReturnContract(IssueRequest r, string key, DateTimeOffset time) => new(key, LinkedSefRegister, CouponKind.Return, time, r.OperatorId,
+        r.Lines.Select(l => new IssueLine(l.Name, l.Quantity, l.UnitPrice, l.LineTotal, l.TaxLetter, l.Category, null, l.Unit)).ToList(),
+        r.Payments.Select(p => new IssuePayment((PaymentKind)(int)p.Type, p.Amount)).ToList(), (long)r.ReferenceNo, r.TotalDiscount);
+
+    [Theory]
+    [InlineData("price", "Items")]
+    [InlineData("tax", "TaxGroups")]
+    [InlineData("category", "Items")]
+    [InlineData("payment", "Payments")]
+    [InlineData("reference", "ReferenceNo")]
+    public async Task Remote_AdoptedCoupon_Mismatch_IsRefused(string changed, string field)
+    {
+        var c = await SeedAsync();
+        var fake = new FakeSef();
+        var key = $"{Guid.NewGuid():N}:{Guid.NewGuid():N}:Return";
+        var stored = changed switch
+        {
+            "price" => ReturnRequest(unitPrice: 200m),
+            "tax" => ReturnRequest(taxLetter: "C"),
+            "category" => ReturnRequest(category: "XX"),
+            "payment" => ReturnRequest(payment: FiscalPaymentType.CreditCard),
+            _ => ReturnRequest(referenceNo: 1001002),
+        };
+        var earlier = new DateTimeOffset(TillNow.AddSeconds(-40), TimeSpan.Zero);
+        fake.Store(ReturnContract(stored, key, earlier), earlier);
+        var logger = new ListLogger<HttpSefGateway>();
+
+        await Assert.ThrowsAsync<PosSefCouponMismatchException>(() =>
+            Remote(c, fake, logger).IssueAsync(new SefIssue(ReturnRequest(), key, false, null, Guid.NewGuid(), LinkedSefRegister), CancellationToken.None));
+
+        Assert.Contains(field, Assert.Single(logger.Entries, e => e.Level == LogLevel.Error).Message);
+    }
+
+    [Fact]
+    public async Task Remote_AdoptedCoupon_SameReturn_IsAdopted()
+    {
+        var c = await SeedAsync();
+        var fake = new FakeSef();
+        var key = $"{Guid.NewGuid():N}:{Guid.NewGuid():N}:Return";
+        var request = ReturnRequest();
+        var earlier = new DateTimeOffset(TillNow.AddSeconds(-40), TimeSpan.Zero);
+        var stored = fake.Store(ReturnContract(request, key, earlier), earlier);
+
+        var adopted = await Remote(c, fake).IssueAsync(new SefIssue(request, key, false, null, Guid.NewGuid(), LinkedSefRegister), CancellationToken.None);
+
+        Assert.Equal((ulong)stored.CouponId, adopted.CouponId);
+        Assert.Contains($"GET /v1/coupons/by-key/{Uri.EscapeDataString(key)}", fake.Paths);
     }
 
     [Fact]

@@ -17,6 +17,7 @@ internal static class SefCouponComparison
         if (a.TotalTax != b.TotalTax) fields.Add(nameof(PosCoupon.TotalTax));
         if (a.TotalNoTax != b.TotalNoTax) fields.Add(nameof(PosCoupon.TotalNoTax));
         if (a.TotalDiscount != b.TotalDiscount) fields.Add(nameof(PosCoupon.TotalDiscount));
+        if (a.ReferenceNo != b.ReferenceNo) fields.Add(nameof(PosCoupon.ReferenceNo));
         return fields;
     }
 

@@ -15,7 +15,7 @@ public sealed class SefModeOptions
 
     public override string ToString() => $"SefModeOptions {{ Mode = {Mode}, BaseUrl = {BaseUrl}, ApiKey = {(ApiKey is null ? "(none)" : "(redacted)")} }}";
 
-    public static SefModeOptions From(IConfiguration config, bool development, bool testing = false)
+    public static SefModeOptions From(IConfiguration config, bool development)
     {
         var rawMode = config["Sef:Mode"];
         var mode = SefMode.InProcess;
@@ -26,7 +26,7 @@ public sealed class SefModeOptions
         }
         if (mode == SefMode.InProcess) return new SefModeOptions();
 
-        if (mode == SefMode.Remote && !development && !testing && !string.Equals(config["Sef:AllowRemote"]?.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+        if (mode == SefMode.Remote && !development && !string.Equals(config["Sef:AllowRemote"]?.Trim(), "true", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
                 "Sef:Mode Remote needs Sef:AllowRemote=true outside Development: PAKO still sends coupons to ATK itself, so the SEF and PAKO would both send them.");

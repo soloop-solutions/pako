@@ -3,7 +3,7 @@ using Sef.Fiscal.Xk.Issuing;
 
 namespace Pako.Api.Services.Sef;
 
-public sealed record SefIssue(IssueRequest Request, string IdempotencyKey, bool Training, ECDsa? Key, Guid? OrderId = null);
+public sealed record SefIssue(IssueRequest Request, string IdempotencyKey, bool Training, ECDsa? Key, Guid? OrderId = null, Guid? SefRegisterId = null);
 
 public interface ISefGateway
 {

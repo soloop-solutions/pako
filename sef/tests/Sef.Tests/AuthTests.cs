@@ -419,11 +419,32 @@ public class AuthTests
     }
 
     [Fact]
-    public async Task Testing_WithoutFlag_HasNoDevKey()
+    public void Production_Testing_WithoutKey_RefusesToStart()
     {
-        await using var factory = Hosted("Testing", new Dictionary<string, string?> { ["ConnectionStrings:Sef"] = "Host=localhost;Database=sef_unused" });
+        Assert.Contains("SEF_KEY", StartupError(Hosted("Testing", new Dictionary<string, string?> { ["ConnectionStrings:Sef"] = "Host=localhost;Database=sef_unused" })));
+    }
 
-        Assert.False(factory.Services.GetRequiredService<Sef.Core.Keys.IKeyStore>().HasKey);
+    [Fact]
+    public async Task Testing_WithAllowDevKey_Starts()
+    {
+        await using var factory = Hosted("Testing", new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Sef"] = "Host=localhost;Database=sef_unused", ["Sef:AllowDevKey"] = "true",
+        });
+
+        Assert.True(factory.Services.GetRequiredService<Sef.Core.Keys.IKeyStore>().HasKey);
+    }
+
+    [Theory]
+    [InlineData("Staging")]
+    [InlineData("Production")]
+    [InlineData("Demo")]
+    public void AllowDevKey_InStaging_Refused(string environment)
+    {
+        var settings = ProductionSettings();
+        settings["Sef:AllowDevKey"] = "true";
+
+        Assert.Contains("Sef:AllowDevKey", StartupError(Hosted(environment, settings)));
     }
 
     [Fact]

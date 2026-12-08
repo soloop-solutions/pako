@@ -2154,4 +2154,25 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="PosSefRefused" xml:space="preserve">
     <value>Shërbimi fiskal e refuzoi kërkesën. Shitja nuk u ruajt.</value>
   </data>
+  <data name="PosSefRegisterNotLinked" xml:space="preserve">
+    <value>Kjo arkë ende nuk është e lidhur me shërbimin fiskal. Regjistrojeni përsëri përmes shërbimit fiskal.</value>
+  </data>
+  <data name="PosSefOnboardingInProgress" xml:space="preserve">
+    <value>Një regjistrim tjetër ose ndryshim certifikate i kësaj arke është në vazhdim në shërbimin fiskal. Provoni përsëri pas pak.</value>
+  </data>
+  <data name="PosSefKeyUnreadable" xml:space="preserve">
+    <value>Shërbimi fiskal nuk mund ta lexojë çelësin e nënshkrimit të kësaj arke. Kontaktoni mbështetjen para se ta regjistroni përsëri.</value>
+  </data>
+  <data name="PosSefRegisterAlreadyOnboarded" xml:space="preserve">
+    <value>Kjo arkë është tashmë e regjistruar në shërbimin fiskal: certifikata e saj është e vlefshme dhe çelësi i nënshkrimit ruhet.</value>
+  </data>
+  <data name="PosSefCredentialRefused" xml:space="preserve">
+    <value>Shërbimi fiskal i refuzoi kredencialet e PAKO-s. Kontaktoni mbështetjen.</value>
+  </data>
+  <data name="PosSefOnboardingUnavailable" xml:space="preserve">
+    <value>Shërbimi fiskal ose ATK nuk arrihen. Provoni përsëri më vonë.</value>
+  </data>
+  <data name="PosSefOnboardingRefused" xml:space="preserve">
+    <value>Shërbimi fiskal e refuzoi kërkesën: {0}</value>
+  </data>
 </root>

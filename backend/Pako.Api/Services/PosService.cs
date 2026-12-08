@@ -1127,7 +1127,8 @@ public class PosService
                 r.Time, r.OperatorId, r.Lines, r.Payments, r.ReferenceNo, r.TotalDiscount);
             var kind = training ? "Training" : r.Type.ToString();
             if (!training && !_gateway.HoldsKeysLocally && order.ClientUuid == Guid.Empty) throw Fail("PosClientUuidRequired");
-            return await _gateway.IssueAsync(new SefIssue(request, $"{register.Id:N}:{order.ClientUuid:N}:{kind}", training, key, order.Id), CancellationToken.None);
+            return await _gateway.IssueAsync(new SefIssue(request, $"{register.Id:N}:{order.ClientUuid:N}:{kind}", training, key, order.Id, register.SefRegisterId),
+                CancellationToken.None);
         }
         catch (FiscalCouponIdRangeExhaustedException)
         {

@@ -78,7 +78,8 @@ public record RegisterResponse(
     DateTimeOffset? CertificateNotAfter,
     bool KeyAvailable,
     bool IsActive,
-    string? CertificateThumbprint = null);
+    string? CertificateThumbprint = null,
+    string? CertificatePem = null);
 
 public record CreateRegisterRequest(int Branch, int Pos, ulong BusinessId, string FiscalizationNo, string StoreLocation);
 

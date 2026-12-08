@@ -11,12 +11,18 @@ using Pako.Api.Authorization;
 using Pako.Api.Contracts;
 using Pako.Api.Services;
 using Pako.Api.Services.Fiscal;
+using Pako.Api.Services.Sef;
 using Pako.Domain.Companies;
 using Pako.Domain.Hr;
 using Pako.Domain.Pos;
 using Pako.Domain.Shared;
 using Sef.Fiscal.Xk;
 using Pako.Infrastructure;
+using SefClient = Sef.Client.SefClient;
+using SefProblemException = Sef.Client.SefProblemException;
+using SefUnavailableException = Sef.Client.SefUnavailableException;
+using SefProblemCodes = Sef.Contracts.ProblemCodes;
+using SefRegisterResponse = Sef.Contracts.RegisterResponse;
 
 namespace Pako.Api.Controllers;
 
@@ -181,11 +187,13 @@ public class PosController : ControllerBase
     [HttpPut("registers/{registerId:guid}/certificate", Name = "SavePosRegisterCertificate")]
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<RegisterResponse>> SaveCertificate(Guid companyId, Guid registerId, SaveRegisterCertificateRequest request,
-        [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector)
+        [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector,
+        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClient? sefClient = null)
     {
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
         if (request.CertificatePem.Contains("PRIVATE KEY", StringComparison.OrdinalIgnoreCase)) return BadRequest(_localizer["PosPrivateKeyRefused"].Value);
+        if (sefMode?.Mode == SefMode.Remote) return await SaveCertificateThroughSefAsync(register, request.CertificatePem, sefClient!);
         var holdsKey = !string.IsNullOrEmpty(register.EncryptedPrivateKeyPem);
         if (atkOptions.Strict && atkOptions.CaRoots.Count == 0 && !holdsKey) return BadRequest(_localizer["PosCertificateUploadDisabled"].Value);
 
@@ -273,7 +281,8 @@ public class PosController : ControllerBase
     // ATK onboarding step 1: verify the business and get a verification code.
     [HttpPost("registers/{registerId:guid}/atk-verify", Name = "AtkVerifyRegister")]
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
-    public async Task<ActionResult<Contracts.AtkVerifyResponse>> AtkVerify(Guid companyId, Guid registerId, [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions)
+    public async Task<ActionResult<Contracts.AtkVerifyResponse>> AtkVerify(Guid companyId, Guid registerId, [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions,
+        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClient? sefClient = null)
     {
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
@@ -286,6 +295,20 @@ public class PosController : ControllerBase
         if (nui == 0) return BadRequest(_localizer["PosNuiMissing"].Value);
         if (string.IsNullOrWhiteSpace(register.FiscalizationNumber)) return BadRequest(_localizer["PosFiscalizationNumberMissing"].Value);
         if (store.FiscalBranchNumber <= 0) return BadRequest(_localizer["PosBranchNumberInvalid"].Value);
+
+        if (sefMode?.Mode == SefMode.Remote)
+        {
+            try
+            {
+                var sefRegisterId = await LinkSefRegisterAsync(register, store, nui, sefClient!);
+                var verified = await sefClient!.VerifyRegisterAsync(sefRegisterId, CancellationToken.None);
+                return Ok(new Contracts.AtkVerifyResponse(verified.BusinessName, verified.VerificationCode));
+            }
+            catch (Exception ex) when (ex is SefProblemException or SefUnavailableException)
+            {
+                return SefOnboardingError(ex);
+            }
+        }
 
         try
         {
@@ -306,7 +329,8 @@ public class PosController : ControllerBase
     [HttpPost("registers/{registerId:guid}/atk-onboard", Name = "AtkOnboardRegister")]
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<AtkOnboardResponse>> AtkOnboard(Guid companyId, Guid registerId, [FromBody] AtkOnboardRequest request,
-        [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector)
+        [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector,
+        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClient? sefClient = null)
     {
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
@@ -317,6 +341,23 @@ public class PosController : ControllerBase
 
         var nui = PosService.BusinessIdOf(company);
         if (nui == 0) return BadRequest(_localizer["PosNuiMissing"].Value);
+
+        if (sefMode?.Mode == SefMode.Remote)
+        {
+            try
+            {
+                var sefRegisterId = await LinkSefRegisterAsync(register, store, nui, sefClient!);
+                var onboarded = await sefClient!.OnboardRegisterAsync(sefRegisterId,
+                    new Sef.Contracts.OnboardRegisterRequest(request.VerificationCode, request.BusinessName), CancellationToken.None);
+                if (StoreSefCertificate(register, onboarded, "AtkOnboarded") is not { } saved) return StatusCode(502, _localizer["PosCertificateInvalid"].Value);
+                await _db.SaveChangesAsync();
+                return Ok(new AtkOnboardResponse(saved.NotAfter, saved.Thumbprint));
+            }
+            catch (Exception ex) when (ex is SefProblemException or SefUnavailableException)
+            {
+                return SefOnboardingError(ex);
+            }
+        }
 
         var applicationId = atkOptions.ApplicationId;
 
@@ -394,6 +435,85 @@ public class PosController : ControllerBase
         {
             await _pos.EndSendAsync(docId.Value);
         }
+    }
+
+    private async Task<ActionResult<RegisterResponse>> SaveCertificateThroughSefAsync(PosRegister register, string certificatePem, SefClient sef)
+    {
+        if (register.SefRegisterId is not { } sefRegisterId) return BadRequest(_localizer["PosSefRegisterNotLinked"].Value);
+        try
+        {
+            var saved = await sef.UploadCertificateAsync(sefRegisterId, new Sef.Contracts.UploadCertificateRequest(certificatePem), CancellationToken.None);
+            if (StoreSefCertificate(register, saved, "CertificateSaved") is null) return StatusCode(502, _localizer["PosCertificateInvalid"].Value);
+        }
+        catch (Exception ex) when (ex is SefProblemException or SefUnavailableException)
+        {
+            return SefOnboardingError(ex);
+        }
+        await _db.SaveChangesAsync();
+        return Ok(await RegisterResponseAsync(register));
+    }
+
+    private async Task<Guid> LinkSefRegisterAsync(PosRegister register, Store store, ulong nui, SefClient sef)
+    {
+        if (register.SefRegisterId is { } linked) return linked;
+        SefRegisterResponse created;
+        try
+        {
+            created = await sef.CreateRegisterAsync(new Sef.Contracts.CreateRegisterRequest(store.FiscalBranchNumber, register.FiscalPosNumber, nui,
+                register.FiscalizationNumber?.Trim() ?? string.Empty, store.Location), CancellationToken.None);
+        }
+        catch (SefProblemException ex) when (ex.Code == SefProblemCodes.RegisterExists)
+        {
+            var existing = (await sef.ListRegistersAsync(CancellationToken.None))
+                .FirstOrDefault(r => r.IsActive && r.Branch == store.FiscalBranchNumber && r.Pos == register.FiscalPosNumber);
+            if (existing is null) throw;
+            created = existing;
+        }
+        register.SefRegisterId = created.Id;
+        StageFiscalEvent(register, "SefRegisterLinked", $"sefRegisterId={created.Id}");
+        await _db.SaveChangesAsync();
+        return created.Id;
+    }
+
+    private (DateTime NotAfter, string Thumbprint)? StoreSefCertificate(PosRegister register, SefRegisterResponse saved, string action)
+    {
+        if (string.IsNullOrWhiteSpace(saved.CertificatePem) || saved.CertificatePem.Contains("PRIVATE KEY", StringComparison.OrdinalIgnoreCase)) return null;
+        DateTime notAfter;
+        string thumbprint;
+        try
+        {
+            var (publicKey, _, until, print) = FiscalPki.ReadCertificate(saved.CertificatePem);
+            publicKey.Dispose();
+            (notAfter, thumbprint) = (until, print);
+        }
+        catch (Exception ex) when (ex is FiscalCouponException or System.Security.Cryptography.CryptographicException or ArgumentException)
+        {
+            return null;
+        }
+        if (register.CertificatePem is not null && register.CertificateThumbprint != thumbprint) ArchiveCertificate(register);
+        register.CertificatePem = saved.CertificatePem.Trim();
+        register.CertificateThumbprint = thumbprint;
+        register.CertificateNotAfter = notAfter;
+        StageFiscalEvent(register, action, $"thumbprint={thumbprint}; notAfter={notAfter:O}; sefRegisterId={register.SefRegisterId}");
+        return (notAfter, thumbprint);
+    }
+
+    private ObjectResult SefOnboardingError(Exception error)
+    {
+        if (error is not SefProblemException ex) return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+        return ex.Code switch
+        {
+            SefProblemCodes.KeyUnavailable => StatusCode(503, _localizer["PosFiscalKeyUnavailable"].Value),
+            SefProblemCodes.PendingCoupons => BadRequest(_localizer["PosReonboardPendingCoupons"].Value),
+            SefProblemCodes.AtkRejected when ex.Status == StatusCodes.Status422UnprocessableEntity => StatusCode(502, _localizer["PosCertificateKeyMismatch"].Value),
+            SefProblemCodes.OnboardingInProgress => Conflict(_localizer["PosSefOnboardingInProgress"].Value),
+            SefProblemCodes.KeyUnreadable => Conflict(_localizer["PosSefKeyUnreadable"].Value),
+            SefProblemCodes.RegisterExists => Conflict(_localizer["PosSefRegisterAlreadyOnboarded"].Value),
+            SefProblemCodes.CertificateExpired => BadRequest(_localizer["PosCertificateExpired"].Value),
+            SefProblemCodes.Unauthorized or SefProblemCodes.Forbidden => StatusCode(502, _localizer["PosSefCredentialRefused"].Value),
+            _ when ex.Status >= 500 => StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value),
+            _ => BadRequest(_localizer["PosSefOnboardingRefused", ex.Message].Value),
+        };
     }
 
     private void ArchiveCertificate(PosRegister register)

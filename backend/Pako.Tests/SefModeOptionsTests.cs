@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Pako.Api.Services.Sef;
 
@@ -80,12 +82,30 @@ public class SefModeOptionsTests
     }
 
     [Fact]
-    public void Remote_WithoutAllowRemote_StartsInDevelopmentAndTesting()
+    public void Remote_WithoutAllowRemote_StartsInDevelopmentOnly()
     {
         var config = Config(("Sef:Mode", "Remote"), ("Sef:BaseUrl", "https://sef.example/"), ("Sef:ApiKey", ApiKey));
 
         Assert.Equal(SefMode.Remote, SefModeOptions.From(config, development: true).Mode);
-        Assert.Equal(SefMode.Remote, SefModeOptions.From(config, development: false, testing: true).Mode);
+        Assert.Throws<InvalidOperationException>(() => SefModeOptions.From(config, development: false));
+    }
+
+    [Fact]
+    public void SefModeOptions_Testing_NoLongerExempt()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Testing");
+            b.UseSetting("ConnectionStrings:Default", "Host=localhost;Database=pako_unused");
+            b.UseSetting("Jwt:Key", new string('k', 48));
+            b.UseSetting("Sef:Mode", "Remote");
+            b.UseSetting("Sef:BaseUrl", "https://sef.example/");
+            b.UseSetting("Sef:ApiKey", ApiKey);
+        });
+
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        Assert.Contains("Sef:AllowRemote", ex.ToString());
     }
 
     [Fact]

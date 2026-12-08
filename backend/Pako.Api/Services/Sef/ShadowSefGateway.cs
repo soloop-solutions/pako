@@ -9,7 +9,7 @@ public sealed class ShadowSefGateway(InProcessSefGateway primary, SefClient clie
 {
     public static readonly TimeSpan ShadowTimeout = TimeSpan.FromSeconds(5);
     public const string KeyPrefix = "shadow:";
-    private static readonly string[] NotCompared = [nameof(PosCoupon.Type), nameof(PosCoupon.BranchId), nameof(PosCoupon.PosId)];
+    private static readonly string[] NotCompared = [nameof(PosCoupon.Type), nameof(PosCoupon.BranchId), nameof(PosCoupon.PosId), nameof(PosCoupon.ReferenceNo)];
 
     public bool HoldsKeysLocally => true;
 
@@ -18,7 +18,12 @@ public sealed class ShadowSefGateway(InProcessSefGateway primary, SefClient clie
     public async Task<IssuedCoupon> IssueAsync(SefIssue issue, CancellationToken ct)
     {
         var issued = await primary.IssueAsync(issue, ct);
-        var request = HttpSefGateway.ToContract(issue.Request, KeyPrefix + issue.IdempotencyKey, CouponKind.Training, 0);
+        if (issue.SefRegisterId is not { } sefRegisterId)
+        {
+            logger.LogDebug("Shadow skipped for order {OrderId}: register {RegisterId} is not linked to the SEF", issue.OrderId, issue.Request.RegisterId);
+            return issued;
+        }
+        var request = HttpSefGateway.ToContract(issue.Request, sefRegisterId, KeyPrefix + issue.IdempotencyKey, CouponKind.Training, 0);
         LastShadow = Task.Run(() => ShadowAsync(request, issue.OrderId, issued), CancellationToken.None);
         return issued;
     }

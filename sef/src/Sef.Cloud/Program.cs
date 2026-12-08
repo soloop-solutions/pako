@@ -20,12 +20,12 @@ if (CredentialCli.IsCommand(args))
 var builder = WebApplication.CreateBuilder(args);
 var environment = builder.Environment;
 var allowDevKey = builder.Configuration.GetValue("Sef:AllowDevKey", false);
-if (allowDevKey && environment.IsProduction())
+if (allowDevKey && !environment.IsDevelopment() && !environment.IsEnvironment("Testing"))
 {
-    throw new InvalidOperationException("Sef:AllowDevKey must not be set in Production.");
+    throw new InvalidOperationException("Sef:AllowDevKey is only allowed in Development and Testing.");
 }
 var keyStore = AesGcmKeyStore.From(builder.Configuration, allowDevFallback: environment.IsDevelopment() || allowDevKey, envPrefix: "SEF_KEY");
-if (!keyStore.HasKey && !environment.IsDevelopment() && !environment.IsEnvironment("Testing"))
+if (!keyStore.HasKey && !environment.IsDevelopment())
 {
     throw new InvalidOperationException("SEF_KEY (or SEF_KEY_<ID> with SEF_KEY_ACTIVE) is required outside Development.");
 }
