@@ -139,6 +139,35 @@ public partial class PosTests
         }
 
         [Fact]
+        public async Task Local_Link_Adopted_RaisesSefFloorAbovePakoCoupons_NeverLowers()
+        {
+            var (c, register) = await _t.UnlinkedRegisterAsync();
+            var session = await OpenAsync(c, register.Id);
+            var now = DateTime.UtcNow;
+            await AddFiscalDocumentAsync(c, register.Id, session.Id, PosService.CouponIdFor(1, 1, 20), 7, now, FiscalDocumentType.Sale);
+            var sefFloor = PosService.CouponIdFor(1, 1, 5);
+            var fake = new FakeSefRegisters
+            {
+                ProblemOn = "POST /v1/registers", Problem = new ProblemResponse(ProblemCodes.RegisterExists, "exists"), ProblemStatus = HttpStatusCode.Conflict,
+            };
+            fake.Existing.Add(new SefRegisterResponse(fake.SefId, 1, 1, null, null, true, true, null, null, sefFloor, 0, null));
+
+            var result = await Pos(c).AtkVerify(c.Id, register.Id, AtkOver(new CountingAtkHandler()), Atk77, LocalMode, LocalSef(c, fake));
+
+            Assert.IsType<OkObjectResult>(result.Result);
+            Assert.Equal(["PUT /v1/local/tenant", "POST /v1/registers", "GET /v1/registers", "GET /v1/registers",
+                $"PUT /v1/registers/{fake.SefId}/numbering-floor", $"POST /v1/registers/{fake.SefId}/verify"], fake.Paths);
+            var today = DateOnly.FromDateTime(PosService.LocalTime(DateTime.UtcNow));
+            var raised = Assert.Single(fake.Floors);
+            Assert.Equal(new NumberingFloorRequest(PosService.CouponIdFor(1, 1, 20), 7, today), raised);
+            Assert.True(raised.CouponIdFloor > sefFloor);
+            var entity = await ReloadRegisterAsync(c);
+            Assert.Equal((fake.SefId, (long?)PosService.CouponIdFor(1, 1, 20)), (entity.SefRegisterId, entity.SefCouponIdFloor));
+            Assert.True(await c.Db.AuditEntries.AsNoTracking().AnyAsync(a => a.Action == "SefRegisterAdopted"));
+            Assert.True(await c.Db.AuditEntries.AsNoTracking().AnyAsync(a => a.Action == "SefNumberingFloorRaised"));
+        }
+
+        [Fact]
         public async Task Remote_Link_RegisterExists_StillConflict()
         {
             var (c, register) = await _t.UnlinkedRegisterAsync();
@@ -239,7 +268,7 @@ public partial class PosTests
                 var sq = await SubmitThrough(c, LocalGateway(c, fake), OneLaptop(c, session.Id));
 
                 Assert.Equal((409, (object?)"This PC's clock is wrong, so no fiscal coupon can be signed. Correct the Windows date and time."), (en.StatusCode, en.Value));
-                Assert.Equal((409, (object?)"Ora e këtij kompjuterit është e gabuar, prandaj nuk mund të nënshkruhet asnjë kupon fiskal. Korrigjoni datën dhe orën e Windows-it."),
+                Assert.Equal((409, (object?)"Ora e këtij kompjuteri është e gabuar, prandaj nuk mund të nënshkruhet asnjë kupon fiskal. Korrigjoni datën dhe orën e Windows-it."),
                     (sq.StatusCode, sq.Value));
                 await AssertNothingPersisted(c);
 

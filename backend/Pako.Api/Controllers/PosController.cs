@@ -208,7 +208,7 @@ public class PosController : ControllerBase
         if (request.CertificatePem.Contains("PRIVATE KEY", StringComparison.OrdinalIgnoreCase)) return BadRequest(_localizer["PosPrivateKeyRefused"].Value);
         if (sefMode?.SignsInSef == true)
         {
-            var (sefClient, sefError) = await SefClientForAsync(register, sefClients);
+            var (sefClient, sefError) = await SefClientForAsync(register, sefClients, sefMode.Mode);
             return sefClient is null ? sefError! : await SaveCertificateThroughSefAsync(register, request.CertificatePem, sefClient);
         }
         var holdsKey = !string.IsNullOrEmpty(register.EncryptedPrivateKeyPem);
@@ -315,7 +315,7 @@ public class PosController : ControllerBase
 
         if (sefMode?.SignsInSef == true)
         {
-            var (sefClient, sefError) = await SefClientForAsync(register, sefClients);
+            var (sefClient, sefError) = await SefClientForAsync(register, sefClients, sefMode.Mode);
             if (sefClient is null) return sefError!;
             try
             {
@@ -372,7 +372,7 @@ public class PosController : ControllerBase
 
         if (sefMode?.SignsInSef == true)
         {
-            var (sefClient, sefError) = await SefClientForAsync(register, sefClients);
+            var (sefClient, sefError) = await SefClientForAsync(register, sefClients, sefMode.Mode);
             if (sefClient is null) return sefError!;
             try
             {
@@ -576,9 +576,9 @@ public class PosController : ControllerBase
         return Ok(await RegisterResponseAsync(register));
     }
 
-    private async Task<(SefClient? Client, ObjectResult? Error)> SefClientForAsync(PosRegister register, SefClientFactory? sefClients)
+    private async Task<(SefClient? Client, ObjectResult? Error)> SefClientForAsync(PosRegister register, SefClientFactory? sefClients, SefMode mode)
     {
-        if (sefClients is null) return (null, SefClientMissing(register));
+        if (sefClients is null) return (null, SefClientMissing(register, mode));
         try
         {
             return (await sefClients.ForCompanyAsync(register.CompanyId, CancellationToken.None), null);
@@ -595,10 +595,10 @@ public class PosController : ControllerBase
         }
     }
 
-    private ObjectResult SefClientMissing(PosRegister register)
+    private ObjectResult SefClientMissing(PosRegister register, SefMode mode)
     {
-        _logger.LogError("Sef:Mode is Remote but no SEF client is configured; register {RegisterId} of company {CompanyId} was not onboarded",
-            register.Id, register.CompanyId);
+        _logger.LogError("Sef:Mode is {Mode} but no SEF client is configured; register {RegisterId} of company {CompanyId} was not onboarded",
+            mode, register.Id, register.CompanyId);
         return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
     }
 
@@ -689,7 +689,7 @@ public class PosController : ControllerBase
                 return (Guid.Empty, Conflict(_localizer["PosSefRegisterConflict"].Value));
             }
             register.SefRegisterId = existing.Id;
-            register.SefCouponIdFloor = existing.CouponIdFloor ?? 0;
+            register.SefCouponIdFloor = Math.Max(register.SefCouponIdFloor ?? 0, existing.CouponIdFloor ?? 0);
             StageFiscalEvent(register, "SefRegisterAdopted", $"sefRegisterId={existing.Id}");
             await _db.SaveChangesAsync();
             return await LinkBoundSefRegisterAsync(register, store, nui, sef, localSef);
