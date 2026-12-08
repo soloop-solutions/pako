@@ -2142,4 +2142,7 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="PosCouponBeingSent" xml:space="preserve">
     <value>Ky kupon po dërgohet në ATK pikërisht tani. Prisni pak dhe rifreskoni.</value>
   </data>
+  <data name="PosSefUnavailable" xml:space="preserve">
+    <value>Shërbimi fiskal nuk arrihet. Shitja nuk u ruajt.</value>
+  </data>
 </root>

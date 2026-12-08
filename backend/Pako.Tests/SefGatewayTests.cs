@@ -98,7 +98,7 @@ public partial class PosTests
         var call = Assert.Single(gateway.Calls);
         Assert.Null(call.Key);
         Assert.False(call.Training);
-        Assert.Equal($"{order.Id:N}:Sale", call.IdempotencyKey);
+        Assert.Equal($"{order.ClientUuid:N}:Sale", call.IdempotencyKey);
         Assert.Equal(new DateTimeOffset(TillNow, TimeSpan.Zero), call.Request.Time);
         var doc = await c.Db.FiscalDocuments.AsNoTracking().SingleAsync();
         Assert.Equal((PosService.CouponIdFor(1, 1, 42), 42, "ABCDEF0123456789", "ZGV0YWlscw==", "c2lnbmF0dXJl", "https://qr.example/1", TillNow),

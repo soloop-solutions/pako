@@ -8,6 +8,8 @@ COPY backend/Pako.Infrastructure/Pako.Infrastructure.csproj Pako.Infrastructure/
 COPY backend/Pako.Localization.Xk/Pako.Localization.Xk.csproj Pako.Localization.Xk/
 COPY sef/src/Sef.Fiscal.Xk/Sef.Fiscal.Xk.csproj /sef/src/Sef.Fiscal.Xk/
 COPY sef/src/Sef.Core/Sef.Core.csproj /sef/src/Sef.Core/
+COPY sef/src/Sef.Contracts/Sef.Contracts.csproj /sef/src/Sef.Contracts/
+COPY sef/src/Sef.Client/Sef.Client.csproj /sef/src/Sef.Client/
 COPY backend/Pako.Tests/Pako.Tests.csproj Pako.Tests/
 RUN dotnet restore
 

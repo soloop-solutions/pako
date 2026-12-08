@@ -1126,11 +1126,43 @@ public class PosService
             var request = new IssueRequest(company.Id, register.Id, store.FiscalBranchNumber, register.FiscalPosNumber, r.Issuer, r.Type,
                 r.Time, r.OperatorId, r.Lines, r.Payments, r.ReferenceNo, r.TotalDiscount);
             var kind = training ? "Training" : r.Type.ToString();
-            return await _gateway.IssueAsync(new SefIssue(request, $"{order.Id:N}:{kind}", training, key), CancellationToken.None);
+            return await _gateway.IssueAsync(new SefIssue(request, $"{order.ClientUuid:N}:{kind}", training, key, order.Id), CancellationToken.None);
         }
         catch (FiscalCouponIdRangeExhaustedException)
         {
             throw Fail("PosCouponIdRangeExhausted");
+        }
+    }
+
+    private ECDsa LoadRegisterKey(PosRegister register, DateTime serverIssuedAt)
+    {
+        if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) throw Fail("PosFiscalRequired");
+        var (certificateKey, validFrom, validUntil, _) = ReadRegisterCertificate(register.CertificatePem!);
+        certificateKey.Dispose();
+        if (serverIssuedAt < validFrom || serverIssuedAt > validUntil) throw Fail("PosCertificateExpired");
+        string pem;
+        try
+        {
+            pem = _keys.Unprotect(register.EncryptedPrivateKeyPem, register.Id);
+        }
+        catch (FiscalKeyNotConfiguredException)
+        {
+            throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
+        }
+        catch (FiscalKeyUnreadableException)
+        {
+            throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
+        }
+        var key = ECDsa.Create();
+        try
+        {
+            key.ImportFromPem(pem);
+            return key;
+        }
+        catch
+        {
+            key.Dispose();
+            throw;
         }
     }
 
@@ -1189,9 +1221,9 @@ public class PosService
             {
                 Id = Guid.NewGuid(), CompanyId = company.Id, RegisterId = register.Id, OrderId = order.Id, Type = (FiscalDocumentType)type,
                 CouponId = (long)issued.CouponId, DailyNumber = issued.DailyNumber, ReferenceCouponId = originalDoc?.CouponId,
-                VerificationNo = issued.VerificationNo, IssuedAt = serverIssuedAt, PosCouponDetails = issued.Details, Signature = issued.Signature,
+                VerificationNo = issued.VerificationNo, IssuedAt = issued.IssuedAt.UtcDateTime, PosCouponDetails = issued.Details, Signature = issued.Signature,
                 QrCode = issued.QrCode, AtkStatus = AtkStatus.Pending,
-                SendBy = serverIssuedAt + OfflineDeadline, NextRetryAt = DateTime.UtcNow + SendGrace,
+                SendBy = issued.IssuedAt.UtcDateTime + OfflineDeadline, NextRetryAt = DateTime.UtcNow + SendGrace,
             };
             // ATK send happens AFTER the DB commit — see the controller (T02: Doc 4, Art. 25 §5.1).
             return serverDoc;
@@ -1256,38 +1288,6 @@ public class PosService
     // T01: /citizen/coupon is NOT called — it's for ATK's citizen mobile app only (pos-csharp readme).
     // T03: rejected coupons are retried with exponential backoff (Doc 4 Art. 26 §5).
     // T11: every attempt is logged to fiscal_transmission_logs (Doc 4 Art. 26 §6).
-    private ECDsa LoadRegisterKey(PosRegister register, DateTime serverIssuedAt)
-    {
-        if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) throw Fail("PosFiscalRequired");
-        var (certificateKey, validFrom, validUntil, _) = ReadRegisterCertificate(register.CertificatePem!);
-        certificateKey.Dispose();
-        if (serverIssuedAt < validFrom || serverIssuedAt > validUntil) throw Fail("PosCertificateExpired");
-        string pem;
-        try
-        {
-            pem = _keys.Unprotect(register.EncryptedPrivateKeyPem, register.Id);
-        }
-        catch (FiscalKeyNotConfiguredException)
-        {
-            throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
-        }
-        catch (FiscalKeyUnreadableException)
-        {
-            throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
-        }
-        var key = ECDsa.Create();
-        try
-        {
-            key.ImportFromPem(pem);
-            return key;
-        }
-        catch
-        {
-            key.Dispose();
-            throw;
-        }
-    }
-
     private (ECDsa PublicKey, DateTime NotBefore, DateTime NotAfter, string Thumbprint) ReadRegisterCertificate(string certificatePem)
     {
         try
@@ -1820,3 +1820,5 @@ public class PosService
 public class PosException(string message) : Exception(message);
 
 public class PosFiscalKeyUnavailableException(string message) : PosException(message);
+
+public class PosSefUnavailableException(string message) : PosException(message);

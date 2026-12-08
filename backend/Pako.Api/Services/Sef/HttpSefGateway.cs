@@ -1,0 +1,85 @@
+using Microsoft.Extensions.Localization;
+using Sef.Client;
+using Sef.Contracts;
+using Sef.Fiscal.Xk;
+using Sef.Fiscal.Xk.Issuing;
+
+namespace Pako.Api.Services.Sef;
+
+public sealed class HttpSefGateway(SefClient client, InProcessSefGateway training, IStringLocalizer<ErrorMessages> localizer, ILogger<HttpSefGateway> logger)
+    : ISefGateway
+{
+    public bool HoldsKeysLocally => false;
+
+    public async Task<IssuedCoupon> IssueAsync(SefIssue issue, CancellationToken ct)
+    {
+        if (issue.Training) return await training.IssueAsync(issue, ct);
+        var request = ToContract(issue.Request, issue.IdempotencyKey, Kind(issue.Request.Type), issue.Request.ReferenceNo);
+        try
+        {
+            return ToIssued(await IssueOrAdoptAsync(request, ct));
+        }
+        catch (SefProblemException ex) when (ex.Code == ProblemCodes.KeyUnavailable)
+        {
+            throw new PosFiscalKeyUnavailableException(localizer["PosFiscalKeyUnavailable"].Value);
+        }
+        catch (SefProblemException ex) when (ex.Code == ProblemCodes.CertificateExpired)
+        {
+            throw new PosException(localizer["PosCertificateExpired"].Value);
+        }
+        catch (SefProblemException ex) when (ex.Code == ProblemCodes.RangeExhausted)
+        {
+            throw new FiscalCouponIdRangeExhaustedException();
+        }
+        catch (SefProblemException ex)
+        {
+            logger.LogWarning("The SEF refused coupon {IdempotencyKey}: {Code} ({Status})", issue.IdempotencyKey, ex.Code, ex.Status);
+            throw new PosSefUnavailableException(localizer["PosSefUnavailable"].Value);
+        }
+        catch (SefUnavailableException ex)
+        {
+            logger.LogWarning("The SEF is unreachable for coupon {IdempotencyKey}: {Reason}", issue.IdempotencyKey, ex.Message);
+            throw new PosSefUnavailableException(localizer["PosSefUnavailable"].Value);
+        }
+    }
+
+    private async Task<CouponResponse> IssueOrAdoptAsync(IssueCouponRequest request, CancellationToken ct)
+    {
+        try
+        {
+            return (await client.IssueCouponAsync(request, ct)).Coupon;
+        }
+        catch (SefProblemException ex) when (ex.Code == ProblemCodes.DuplicateKeyDifferentPayload)
+        {
+            return await client.GetCouponByKeyAsync(request.IdempotencyKey, ct);
+        }
+    }
+
+    internal static CouponKind Kind(FiscalCouponType type) => type switch
+    {
+        FiscalCouponType.Sale => CouponKind.Sale,
+        FiscalCouponType.Cancel => CouponKind.Cancel,
+        FiscalCouponType.Return => CouponKind.Return,
+        _ => throw new ArgumentOutOfRangeException(nameof(type)),
+    };
+
+    internal static IssueCouponRequest ToContract(IssueRequest r, string idempotencyKey, CouponKind kind, ulong referenceNo) => new(
+        idempotencyKey, r.RegisterId, kind, r.Time, r.OperatorId,
+        r.Lines.Select(l => new IssueLine(l.Name, l.Quantity, l.UnitPrice, l.LineTotal, l.TaxLetter, l.Category, null, l.Unit)).ToList(),
+        r.Payments.Select(p => new IssuePayment(Payment(p.Type), p.Amount)).ToList(),
+        referenceNo == 0 ? null : (long)referenceNo, r.TotalDiscount);
+
+    internal static IssuedCoupon ToIssued(CouponResponse c) =>
+        new((ulong)c.CouponId, c.DailyNumber, c.VerificationNo, c.IssuedAt, c.Details, c.Signature, c.QrCode);
+
+    private static PaymentKind Payment(FiscalPaymentType type) => type switch
+    {
+        FiscalPaymentType.Cash => PaymentKind.Cash,
+        FiscalPaymentType.CreditCard => PaymentKind.CreditCard,
+        FiscalPaymentType.Voucher => PaymentKind.Voucher,
+        FiscalPaymentType.Cheque => PaymentKind.Cheque,
+        FiscalPaymentType.CryptoCurrency => PaymentKind.CryptoCurrency,
+        FiscalPaymentType.Other => PaymentKind.Other,
+        _ => throw new ArgumentOutOfRangeException(nameof(type)),
+    };
+}

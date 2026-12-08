@@ -171,7 +171,38 @@ builder.Services.AddSingleton<Pako.Api.Services.Fiscal.AtkClockDriftMonitor>();
 builder.Services.AddTransient<Pako.Api.Services.Fiscal.AtkClockDriftHandler>();
 builder.Services.AddScoped<Sef.Fiscal.Xk.Issuing.IFiscalNumbering, Pako.Api.Services.Fiscal.EfFiscalNumbering>();
 builder.Services.AddScoped(sp => new Sef.Fiscal.Xk.Issuing.CouponIssuer(sp.GetRequiredService<Sef.Fiscal.Xk.Issuing.IFiscalNumbering>(), atkOptions.SignatureEncoding));
-builder.Services.AddScoped<Pako.Api.Services.Sef.ISefGateway, Pako.Api.Services.Sef.InProcessSefGateway>();
+var sefMode = Pako.Api.Services.Sef.SefModeOptions.From(builder.Configuration, builder.Environment.IsDevelopment());
+builder.Services.AddSingleton(sefMode);
+builder.Services.AddScoped<Pako.Api.Services.Sef.InProcessSefGateway>();
+if (sefMode.Mode != Pako.Api.Services.Sef.SefMode.InProcess)
+{
+    builder.Services.AddHttpClient<Sef.Client.SefClient>(client =>
+    {
+        client.BaseAddress = sefMode.BaseUrl;
+        client.Timeout = TimeSpan.FromSeconds(10);
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", sefMode.ApiKey);
+    }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        AllowAutoRedirect = false,
+        SslOptions = new System.Net.Security.SslClientAuthenticationOptions
+        {
+            EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13,
+        },
+    });
+}
+switch (sefMode.Mode)
+{
+    case Pako.Api.Services.Sef.SefMode.Remote:
+        builder.Services.AddScoped<Pako.Api.Services.Sef.ISefGateway, Pako.Api.Services.Sef.HttpSefGateway>();
+        break;
+    case Pako.Api.Services.Sef.SefMode.Shadow:
+        builder.Services.AddScoped<Pako.Api.Services.Sef.ISefGateway, Pako.Api.Services.Sef.ShadowSefGateway>();
+        break;
+    default:
+        builder.Services.AddScoped<Pako.Api.Services.Sef.ISefGateway>(sp => sp.GetRequiredService<Pako.Api.Services.Sef.InProcessSefGateway>());
+        break;
+}
 builder.Services.AddHttpClient<Sef.Fiscal.Xk.AtkFiscalClient>(client =>
 {
     client.BaseAddress = atkOptions.BaseUrl;

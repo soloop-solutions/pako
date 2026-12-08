@@ -2142,4 +2142,7 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="PosCouponBeingSent" xml:space="preserve">
     <value>This coupon is being sent to ATK right now. Wait a moment and refresh.</value>
   </data>
+  <data name="PosSefUnavailable" xml:space="preserve">
+    <value>The fiscal service is unreachable. The sale was not saved.</value>
+  </data>
 </root>

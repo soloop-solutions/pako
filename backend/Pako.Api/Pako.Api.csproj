@@ -26,6 +26,7 @@
     <ProjectReference Include="..\Pako.Localization.Xk\Pako.Localization.Xk.csproj" />
     <ProjectReference Include="..\..\sef\src\Sef.Fiscal.Xk\Sef.Fiscal.Xk.csproj" />
     <ProjectReference Include="..\..\sef\src\Sef.Core\Sef.Core.csproj" />
+    <ProjectReference Include="..\..\sef\src\Sef.Client\Sef.Client.csproj" />
   </ItemGroup>
 
 </Project>

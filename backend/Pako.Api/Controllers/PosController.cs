@@ -929,7 +929,7 @@ public class PosController : ControllerBase
             var response = await _pos.ToResponseAsync(result.Order, result.Fiscal);
             return result.Duplicate ? Ok(response) : StatusCode(StatusCodes.Status201Created, response);
         }
-        catch (PosFiscalKeyUnavailableException ex)
+        catch (PosException ex) when (ex is PosFiscalKeyUnavailableException or PosSefUnavailableException)
         {
             _db.ChangeTracker.Clear();
             return StatusCode(StatusCodes.Status503ServiceUnavailable, ex.Message);
