@@ -263,6 +263,52 @@ describe("Till — retries, guards and editing", () => {
     expect(uuids[2]).not.toBe(uuids[0]);
   });
 
+  it("keeps an unanswered fiscal-service sale across a reload and retries it with the same ClientUuid", async () => {
+    sessionStorage.removeItem("pako.pos.sefAttempt.r1");
+    api.getPosBootstrap.mockResolvedValue({ ...BOOT, register: { ...REGISTER, fiscalMode: 1, sefManaged: true } });
+    api.submitPosOrder
+      .mockRejectedValueOnce(new ApiException("unavailable", 503, "The fiscal service is unavailable.", {}, null))
+      .mockImplementation((_c: string, body: { clientUuid: string }) => Promise.resolve(recorded(body)));
+    const first = renderTill();
+    await scanMilk();
+    await payExact();
+    expect(await screen.findByText("Sale not confirmed")).toBeInTheDocument();
+    first.unmount();
+
+    renderTill();
+    const pending = await screen.findByRole("dialog");
+    expect(within(pending).getByText("Sale not confirmed")).toBeInTheDocument();
+    fireEvent.click(within(pending).getByRole("button", { name: "Retry sale" }));
+    await waitFor(() => expect(api.submitPosOrder).toHaveBeenCalledTimes(2));
+    const [sent, retried] = api.submitPosOrder.mock.calls.map((c) => c[1]);
+    expect(retried).toEqual(sent);
+    await waitFor(() => expect(screen.queryByText("Sale not confirmed")).not.toBeInTheDocument());
+    expect(sessionStorage.getItem("pako.pos.sefAttempt.r1")).toBeNull();
+  });
+
+  it("cancels an unanswered fiscal-service sale only after confirmation, then starts a new ClientUuid", async () => {
+    sessionStorage.removeItem("pako.pos.sefAttempt.r1");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    api.getPosBootstrap.mockResolvedValue({ ...BOOT, register: { ...REGISTER, fiscalMode: 1, sefManaged: true } });
+    api.submitPosOrder
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockImplementation((_c: string, body: { clientUuid: string }) => Promise.resolve(recorded(body)));
+    renderTill();
+    await scanMilk();
+    await payExact();
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel sale" }));
+    expect(confirm).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText("Sale not confirmed")).not.toBeInTheDocument());
+    expect(sessionStorage.getItem("pako.pos.sefAttempt.r1")).toBeNull();
+
+    await scanMilk();
+    await payExact();
+    await waitFor(() => expect(api.submitPosOrder).toHaveBeenCalledTimes(2));
+    const uuids = api.submitPosOrder.mock.calls.map((c) => c[1].clientUuid);
+    expect(uuids[1]).not.toBe(uuids[0]);
+    confirm.mockRestore();
+  });
+
   it("does not open payment on F9 while the basket's quote is still on its way", async () => {
     renderTill();
     const search = await scanMilk();

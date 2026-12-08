@@ -57,6 +57,7 @@ import { AppointmentState, addDays, localTime, todayLocal, utcFromLocal } from "
 import { RestaurantBody } from "@/pages/pos/restaurant/RestaurantBody";
 import { ChannelFulfilment, ChannelPayment, channelFulfilmentKey, channelPaymentKey } from "@/lib/pos-enums";
 import { SelfCheckoutBody } from "@/pages/pos/specialist/SelfCheckout";
+import { clearSefAttempt, isSefUnavailable, loadSefAttempt, saveSefAttempt } from "@/pages/pos/sefAttempt";
 import { isPast } from "@/pages/pos/specialist/specialist-utils";
 import { FleetCardDialog, LitresPrompt, NozzlePanel, SubstitutesDialog, TillPartsDialog, TillPrescriptionDialog } from "@/pages/pos/specialist/TillSpecialist";
 import { getPosOperator, setPosOperator, usePosOperator, useTillIdleLock } from "@/lib/pos-operator";
@@ -408,6 +409,7 @@ function TillBody({ boot, sessionId, catalog, onFloorPlan }: {
   // paying again after a failed or lost answer reuses it and the server records the sale once.
   // Only a recorded sale or an emptied basket starts a new one.
   const [saleUuid, setSaleUuid] = useState(() => crypto.randomUUID());
+  const [sefAttempt, setSefAttempt] = useState(() => loadSefAttempt(boot.register.id));
   // The same for returns and cancellations: one ClientUuid per (original order, action).
   const returnUuids = useRef<{ orderId: string; byKind: Record<number, string> } | null>(null);
 
@@ -561,6 +563,20 @@ function TillBody({ boot, sessionId, catalog, onFloorPlan }: {
     setPrescription(null);
     setFleetCard(null);
     setChannelOrder(null);
+  }
+
+  function finishSale(order: PosOrderResponse) {
+    setDialog(null);
+    setBasket([]);
+    setDrafts({});
+    resetExtras();
+    setCustomerOrder(null);
+    setExchangeCredit(null);
+    setAppointment(null);
+    setRepair(null);
+    resetSpecialist();
+    setSaleUuid(crypto.randomUUID());
+    setDone(order);
   }
 
   function clear() {
@@ -1466,6 +1482,18 @@ function TillBody({ boot, sessionId, catalog, onFloorPlan }: {
         </div>
       </section>
 
+      {sefAttempt && (
+        <UnresolvedSaleDialog
+          companyId={companyId}
+          registerId={boot.register.id}
+          request={sefAttempt}
+          onResolved={(order) => {
+            setSefAttempt(null);
+            if (order) finishSale(order);
+            else clear();
+          }}
+        />
+      )}
       {dialog === "pay" && q && (
         <PaymentDialog
           boot={boot}
@@ -1484,18 +1512,10 @@ function TillBody({ boot, sessionId, catalog, onFloorPlan }: {
             ...(exchangeCredit ? [exchangeCredit] : []),
           ]}
           onClose={() => setDialog(null)}
-          onDone={(order) => {
+          onDone={finishSale}
+          onSefPending={(request) => {
             setDialog(null);
-            setBasket([]);
-            setDrafts({});
-            resetExtras();
-            setCustomerOrder(null);
-            setExchangeCredit(null);
-            setAppointment(null);
-            setRepair(null);
-            resetSpecialist();
-            setSaleUuid(crypto.randomUUID());
-            setDone(order);
+            setSefAttempt(request);
           }}
           onOfflineDone={() => {
             setDialog(null);
@@ -1912,8 +1932,58 @@ interface Tender {
   partnerId?: string;
 }
 
+function UnresolvedSaleDialog({ companyId, registerId, request, onResolved }: {
+  companyId: string;
+  registerId: string;
+  request: PosOrderRequest;
+  onResolved: (order: PosOrderResponse | null) => void;
+}) {
+  const intl = useIntl();
+  const t = (id: string) => intl.formatMessage({ id });
+  const confirmDialog = useConfirm();
+  const [error, setError] = useState<string | null>(null);
+  const retry = useMutation({
+    mutationFn: () => apiClient.submitPosOrder(companyId, request),
+    onSuccess: (order) => {
+      clearSefAttempt(registerId);
+      onResolved(order);
+    },
+    onError: (err: unknown) => setError(getApiErrorMessage(err, t("till.saleError"))),
+  });
+  return (
+    <FormDialog open onOpenChange={() => undefined} title={t("till.sefPending.title")} size="sm">
+      <div className="flex flex-col gap-3">
+        <p className="text-sm">{t("till.sefPending.body")}</p>
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="outline"
+            disabled={retry.isPending}
+            onClick={() =>
+              confirmDialog(t("till.sefPending.cancelConfirm"), () => {
+                clearSefAttempt(registerId);
+                onResolved(null);
+              })
+            }
+          >
+            {t("till.sefPending.cancel")}
+          </Button>
+          <Button disabled={retry.isPending} onClick={() => retry.mutate()}>
+            {t("till.sefPending.retry")}
+          </Button>
+        </div>
+      </div>
+    </FormDialog>
+  );
+}
+
 export function PaymentDialog({
   boot, sessionId, clientUuid, lines, extras, total, customerOrderId, offers = [], tabId, allowTip = false, appointmentId, repairTicketId, catalog, onClose, onDone, onOfflineDone,
+  onSefPending,
 }: {
   boot: PosBootstrapResponse;
   sessionId: string;
@@ -1940,6 +2010,7 @@ export function PaymentDialog({
   onDone: (order: PosOrderResponse) => void;
   /** Called instead of onDone when the order was queued offline. */
   onOfflineDone?: () => void;
+  onSefPending?: (request: PosOrderRequest) => void;
 }) {
   const intl = useIntl();
   const t = (id: string, values?: Record<string, string | number>) => intl.formatMessage({ id }, values);
@@ -2088,7 +2159,14 @@ export function PaymentDialog({
       if (order) onDone(order);
       else onOfflineDone?.();
     },
-    onError: (err: unknown) => setError(getApiErrorMessage(err, t("till.saleError"))),
+    onError: (err: unknown) => {
+      if (onSefPending && boot.register.sefManaged && isSefUnavailable(err)) {
+        saveSefAttempt(boot.register.id, orderRequest);
+        onSefPending(orderRequest);
+        return;
+      }
+      setError(getApiErrorMessage(err, t("till.saleError")));
+    },
   });
 
   // P4: sessions from packages are paid by the packages, so a sale of only those needs no tender.
@@ -2651,6 +2729,9 @@ export function SessionReportView({ report }: { report: SessionReportResponse })
       {row(t("till.report.cashExpected"), money(report.cashExpected), true)}
       {report.firstCouponId != null && <p className="text-muted-foreground">{t("till.report.coupons", { first: report.firstCouponId, last: report.lastCouponId ?? "" })}</p>}
       {report.pendingFiscal > 0 && <p className="text-destructive">{t("till.report.pendingFiscal", { count: report.pendingFiscal })}</p>}
+      {(report.sefManagedCoupons ?? 0) > 0 && (
+        <p className="text-muted-foreground">{t("till.report.sefManagedCoupons", { count: report.sefManagedCoupons ?? 0 })}</p>
+      )}
     </div>
   );
 }
