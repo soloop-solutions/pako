@@ -104,6 +104,9 @@ public static class AuditKinds
     public const string RegisterOnboarded = "RegisterOnboarded";
     public const string CredentialMinted = "CredentialMinted";
     public const string CredentialRevoked = "CredentialRevoked";
+    public const string CertificateUploaded = "CertificateUploaded";
+    public const string RegisterCreated = "RegisterCreated";
+    public const string CouponRetried = "CouponRetried";
 }
 
 public class SefAuditEvent

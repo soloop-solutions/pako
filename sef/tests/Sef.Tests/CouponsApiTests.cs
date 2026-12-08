@@ -590,6 +590,30 @@ public class CouponsApiTests
     }
 
     [Fact]
+    public async Task Retry_WritesOneCouponRetriedEvent_RefusedRetryWritesNone()
+    {
+        var clock = MutableClock.StartingNow();
+        var atk = new FakeAtk();
+        await using var api = await SefApi.CreateAsync(clock, atk);
+        var tenant = Guid.NewGuid();
+        var register = await api.AddRegisterAsync(tenant);
+        var coupon = await api.AddCouponAsync(register, clock.UtcNow.AddMinutes(-10), null);
+        var (credential, token) = api.Mint(tenant);
+        var client = api.ClientWithToken(token);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await Retry(api.ClientFor(Guid.NewGuid()), coupon.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Retry(client, coupon.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Retry(client, coupon.Id)).StatusCode);
+
+        await using var db = api.Database.CreateContext();
+        var retried = Assert.Single(await db.AuditEvents.AsNoTracking().ToListAsync());
+        Assert.Equal((AuditKinds.CouponRetried, tenant, (Guid?)credential.Id, (Guid?)register.Id),
+            (retried.Kind, retried.TenantId, retried.CredentialId, retried.RegisterId));
+        Assert.Contains(coupon.CouponId.ToString(System.Globalization.CultureInfo.InvariantCulture), retried.Detail);
+        Assert.DoesNotContain(token, retried.Detail);
+    }
+
+    [Fact]
     public async Task Retry_ExhaustedPending_SendsOnceMore()
     {
         var clock = MutableClock.StartingNow();

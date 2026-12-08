@@ -33,6 +33,7 @@ public sealed class OnboardingService(
             CreatedAt = clock.GetUtcNow().UtcDateTime,
         };
         db.Registers.Add(register);
+        Audit(AuditKinds.RegisterCreated, register, register.CreatedAt, $"Register created for branch {register.Branch}, POS {register.Pos}.");
         try
         {
             await db.SaveChangesAsync(ct);
@@ -215,6 +216,7 @@ public sealed class OnboardingService(
             if (ThumbprintOf(register.CertificatePem) == thumbprint) return register;
             Archive(register, now);
             register.CertificatePem = pem.Trim();
+            Audit(AuditKinds.CertificateUploaded, register, now, $"Certificate {thumbprint} valid until {notAfter:O}.");
             await db.SaveChangesAsync(ct);
             logger.LogInformation("Certificate {Thumbprint} valid until {NotAfter:O} saved for register {RegisterId}", thumbprint, notAfter, register.Id);
         }

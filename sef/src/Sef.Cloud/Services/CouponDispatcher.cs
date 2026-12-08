@@ -11,7 +11,7 @@ using CouponState = Sef.Cloud.Data.CouponState;
 
 namespace Sef.Cloud.Services;
 
-public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeProvider clock, ILogger<CouponDispatcher> logger)
+public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeProvider clock, ICredentialScope caller, ILogger<CouponDispatcher> logger)
 {
     public async Task<bool> TryBeginSendAsync(Guid tenantId, Guid couponId, CancellationToken ct = default)
     {
@@ -83,6 +83,12 @@ public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeP
                 throw new SefProblemException(ProblemCodes.Validation, 409, "The coupon is accepted or is never sent to ATK.");
             }
             await AttemptAsync(coupon);
+            db.AuditEvents.Add(new SefAuditEvent
+            {
+                Id = Guid.NewGuid(), TenantId = tenantId, CredentialId = caller.CredentialId, Kind = AuditKinds.CouponRetried,
+                RegisterId = coupon.RegisterId, At = clock.GetUtcNow().UtcDateTime,
+                Detail = $"Coupon {coupon.CouponId} retried, state {coupon.State}.",
+            });
             await db.SaveChangesAsync(CancellationToken.None);
             return CouponService.ToResponse(coupon);
         }

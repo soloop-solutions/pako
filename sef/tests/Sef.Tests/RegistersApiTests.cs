@@ -796,6 +796,58 @@ public class RegistersApiTests
         Assert.Single(await History(h.Api));
     }
 
+    private static async Task<List<SefAuditEvent>> Events(SefApi api, string kind)
+    {
+        await using var db = api.Database.CreateContext();
+        return await db.AuditEvents.AsNoTracking().Where(e => e.Kind == kind).ToListAsync();
+    }
+
+    [Fact]
+    public async Task Create_WritesOneRegisterCreatedEvent_RefusedCreateWritesNone()
+    {
+        await using var h = await CreateAsync();
+        var tenant = Guid.NewGuid();
+        var (credential, token) = h.Api.Mint(tenant);
+        var client = h.Api.ClientWithToken(token);
+
+        var register = await CreateRegisterAsync(client);
+        var duplicate = await client.PostAsJsonAsync("/v1/registers", Till with { FiscalizationNo = "FN-0002" }, Json);
+        var outOfRange = await client.PostAsJsonAsync("/v1/registers", Till with { Branch = 0 }, Json);
+
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, outOfRange.StatusCode);
+        var created = Assert.Single(await Events(h.Api, AuditKinds.RegisterCreated));
+        Assert.Equal((tenant, (Guid?)credential.Id, (Guid?)register.Id), (created.TenantId, created.CredentialId, created.RegisterId));
+        Assert.Contains("branch 1, POS 1", created.Detail);
+        Assert.DoesNotContain(token, created.Detail);
+    }
+
+    [Fact]
+    public async Task Certificate_Upload_WritesOneCertificateUploadedEvent_RefusedOrUnchangedWritesNone()
+    {
+        await using var h = await CreateAsync();
+        var tenant = Guid.NewGuid();
+        var (credential, token) = h.Api.Mint(tenant);
+        var client = h.Api.ClientWithToken(token);
+        var register = await CreateRegisterAsync(client);
+        using var key = FiscalPki.GenerateKey();
+        using var other = FiscalPki.GenerateKey();
+        await HoldKeyAsync(h.Api, register.Id, key);
+        var pem = SelfSigned(key);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload(client, register.Id, SelfSigned(other))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload(client, register.Id, pem + key.ExportPkcs8PrivateKeyPem())).StatusCode);
+        Assert.Empty(await Events(h.Api, AuditKinds.CertificateUploaded));
+
+        Assert.Equal(HttpStatusCode.OK, (await Upload(client, register.Id, pem)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Upload(client, register.Id, pem)).StatusCode);
+
+        var uploaded = Assert.Single(await Events(h.Api, AuditKinds.CertificateUploaded));
+        Assert.Equal((tenant, (Guid?)credential.Id, (Guid?)register.Id), (uploaded.TenantId, uploaded.CredentialId, uploaded.RegisterId));
+        Assert.Contains(ThumbprintOf(pem), uploaded.Detail);
+        AssertNoKeyMaterial(uploaded.Detail!);
+    }
+
     [Fact]
     public async Task Certificate_ForeignTenantRegister_Returns404()
     {
