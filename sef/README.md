@@ -7,9 +7,9 @@ Fiscal signing service for Kosovo (ATK SEF). `Sef.Cloud` is the HTTP host; its t
 | Setting | Required | Notes |
 | --- | --- | --- |
 | `ConnectionStrings__Sef` | Production | Postgres connection string. |
-| `SEF_KEY` or `SEF_KEY_<ID>` + `SEF_KEY_ACTIVE` | Every environment except Development and Testing | Base64, 32 bytes. Protects register signing keys. |
+| `SEF_KEY` or `SEF_KEY_<ID>` + `SEF_KEY_ACTIVE` | Every environment except Development (Testing runs without it only with `Sef:AllowDevKey=true`) | Base64, 32 bytes. Protects register signing keys. |
 | `SEF_ATK_APPLICATION_ID`, `SEF_ATK_BASE_URL` | Production | https, not ATK's test host. `SEF_ATK_CA_ROOT_PEM` optional. |
-| `Sef:AllowDevKey` | Never in hosted runs | Allows the built-in dev key outside Development (the test host sets it). Production refuses to start with it. |
+| `Sef:AllowDevKey` | Never in hosted runs | Allows the built-in dev key outside Development (the test host sets it). Accepted only in Development and Testing; any other environment refuses to start with it. |
 
 The host refuses to start when these are missing.
 
@@ -34,4 +34,5 @@ dotnet run --project sef/src/Sef.Cloud -- revoke-credential --id <credential gui
 `mint-credential` prints the token once; store it immediately, it cannot be shown again. Both commands refuse to run
 outside the Development environment unless `--allow-production` is passed. Minting and revoking each write a row to the
 write-once `sef.audit_events` table, as does onboarding a register (`RegisterOnboarded`, plus `OnboardKeyReplaced` when
-`replaceUnreadableKey` was used).
+`replaceUnreadableKey` was used), creating a register (`RegisterCreated`), uploading a changed certificate
+(`CertificateUploaded`) and a manual coupon retry (`CouponRetried`).

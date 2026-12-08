@@ -78,7 +78,7 @@ pnpm --filter web build
 - **Audit trail**: `PakoDbContext.SaveChanges` writes hash-chained `audit_entries` rows for `[Audited]` entities in the same transaction (opt-in attribute, admin-only `api/companies/{id}/audit` list/paged/detail/verify/export). `AuditController.Stage` is for semantic events only. Reference: `docs/AUDIT_TRAIL.md`.
 - **ATK security hardening** (`docs/ATK_CERTIFICATION_AUDIT.md` section 18): `FiscalKeyProtector` (`Pako.Api/Services/Fiscal`) encrypts `PosRegister.EncryptedPrivateKeyPem` with AES-256-GCM (`fk1.<keyId>.<nonce>.<ct>.<tag>`, register id as AAD); never read that column except through it, never return or log it. Hosted Production refuses to start without `PAKO_FISCAL_KEY` (base64, 32 bytes; rotation `PAKO_FISCAL_KEY_<ID>` + `PAKO_FISCAL_KEY_ACTIVE`), `ATK_APPLICATION_ID` and an https non-test `ATK_BASE_URL` (one `AtkOptions` object). `fiscal_documents` is write-once: trigger `trg_fiscal_documents_write_once` blocks DELETE and any UPDATE of the signed fields, only the ATK status fields change. Server-signed coupons use the server clock; a till-signed coupon may not be more than 5 min ahead, and one older than 48 h is accepted but audited as `LateOfflineCoupon`. Manual certificate upload is validated (subject, held key, optional `ATK_CA_ROOT_PEM`). The app DB role must not own the tables (see section 18).
 - **Sending a coupon to ATK**: always between `PosService.TryBeginSendAsync`/`EndSendAsync` (per-coupon Postgres advisory lock); never hold a transaction or row lock across the ATK call. `AtkCouponRetryJob` claims with a committed 5-min lease in `NextRetryAt`; new coupons start with `NextRetryAt = now + SendGrace` (2 min) so the job leaves them to the sale's own send.
-- **Coupon issuing** is host-free in `sef/src/Sef.Fiscal.Xk/Issuing` (`IFiscalNumbering`, `IssueRequest`, `IssuedCoupon`, `CouponIssuer`); `PosService` only orchestrates (its server-signed and Training branches call `CouponIssuer.IssueAsync`). `EfFiscalNumbering` reserves (CouponId, DailyNumber) under a pg advisory lock per `company:branch:pos`, needs a current transaction, and refuses past sequence 9_999_999_999 (`PosCouponIdRangeExhausted`). The key is opened before the coupon is built, so an unbuildable order on a register with an unavailable key returns 503. The ATK send happens after commit in `PosController`; the citizen coupon is intentionally never sent (T01). `AtkCouponRetryJob` claims pending coupons with `FOR UPDATE SKIP LOCKED`. Coupon bytes are pinned by golden tests (`FiscalCouponGoldenTests`, `PosFiscalGoldenTests`, `Golden/*.json`): `GOLDEN_UPDATE=1` regenerates them only for a deliberate format change, never to make a failing test pass. Key loss and escrow procedure: `docs/FISCAL_KEY_ESCROW.md`.
+- **Coupon issuing** is host-free in `sef/src/Sef.Fiscal.Xk/Issuing` (`IFiscalNumbering`, `IssueRequest`, `IssuedCoupon`, `CouponIssuer`); `PosService` only orchestrates (its server-signed and Training branches go through `ISefGateway`: `InProcessSefGateway` wraps `CouponIssuer`, `ShadowSefGateway` and `HttpSefGateway` per `Sef:Mode`). `EfFiscalNumbering` reserves (CouponId, DailyNumber) under a pg advisory lock per `company:branch:pos`, needs a current transaction, and refuses past sequence 9_999_999_999 (`PosCouponIdRangeExhausted`). The key is opened before the coupon is built, so an unbuildable order on a register with an unavailable key returns 503. The ATK send happens after commit in `PosController`; the citizen coupon is intentionally never sent (T01). `AtkCouponRetryJob` claims pending coupons with `FOR UPDATE SKIP LOCKED`. Coupon bytes are pinned by golden tests (`FiscalCouponGoldenTests`, `PosFiscalGoldenTests`, `Golden/*.json`): `GOLDEN_UPDATE=1` regenerates them only for a deliberate format change, never to make a failing test pass. Key loss and escrow procedure: `docs/FISCAL_KEY_ESCROW.md`.
 - **Report suite** under `api/companies/{companyId}/reports` (most with an Excel `/export`): general
   ledger, monthly P&L, comparative balance sheet, cash flow, equity statement, expense book, VAT
   declaration in the ATK form (boxes 1-72, from the same rows as the ATK sales/purchase books),
@@ -99,6 +99,21 @@ pnpm --filter web build
 - Report money math: pure calculators in `Pako.Domain/Reporting`; shared services
   `LedgerAggregator`, `TaxReportService`, `VendorLedgerService`, `ExportLabels` in
   `Pako.Api/Services`. Controllers only orchestrate.
+
+## SEF
+
+- `sef/` holds the fiscal service: `src/Sef.Fiscal.Xk` (ATK protocol, signing, issuing), `Sef.Core` (key store,
+  numbering, send policy), `Sef.Contracts`, `Sef.Client` (typed HTTP client), `Sef.Cloud` (host, own Postgres schema
+  `sef`, one squashed migration `InitialSefSchema`), `tests/Sef.Tests`. `Sef.*` never references `Pako.*`.
+- PAKO picks the coupon path with `Sef:Mode`: `InProcess` (default, PAKO signs and sends), `Shadow` (PAKO signs, SEF
+  gets Training copies), `Remote` (SEF signs). Shadow and Remote need `Sef:BaseUrl` and `Sef:ApiKey`.
+- `Remote` is refused outside Development unless `Sef:AllowRemote=true`. PAKO still sends coupons to ATK itself, so
+  Remote must stay off in hosted environments until the blockers in `docs/SEF_CUTOVER.md` section 8 are closed.
+- SEF host: `SEF_KEY` (or `SEF_KEY_<ID>` + `SEF_KEY_ACTIVE`) outside Development; `Sef:AllowDevKey` only in
+  Development and Testing. Config table in `sef/README.md`.
+- `~/dev/sef` is a lifted local copy (history preserved, no remote). It diverges: neutral comments, and its tests read
+  `SEF_TEST_POSTGRES_CONNECTION`. The in-repo `sef/` stays the source of truth; mirror changes. Status and the commits
+  still to re-apply: `docs/SEF_CUTOVER.md` section 9.
 
 ## Conventions
 

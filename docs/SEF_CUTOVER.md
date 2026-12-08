@@ -303,6 +303,21 @@ None of these is built. Remote stays behind `Sef:AllowRemote` until each is clos
   coupon ids unique per `(TenantId, BusinessId)`, `BusinessId` in `RegisterResponse`). Until it is
   decided, a Remote pilot is limited to ONE company per PAKO instance and per SEF tenant.
   `[ERION TO CONFIRM: option A or B, and the one-company pilot limit.]`
+- **(viii) Till-signed (offline) coupons on a Remote register.** Remote onboarding replaces
+  `pos_registers.CertificatePem` with the SEF certificate, so a till-signed coupon then fails
+  `PosFiscalSignatureInvalid` and the 48 h offline path stops working for that register. If a register
+  is linked without replacing the certificate instead, the till's numbering and `SefNumbering` draw
+  from the same branch/POS range and ATK receives duplicate `CouponId`s. Rule until Plans 3/5: a
+  Remote register accepts no till-signed coupons.
+- **(ix) Resend after a crash.** The SEF resends a coupon when it crashed between ATK accepting it and
+  saving the result. This assumes ATK treats a repeated `CouponId` idempotently.
+  `[ERION TO CONFIRM with ATK: unverified.]`
+- **(x) Rejected-coupon queue.** Rejected coupons need a human queue; there is no endpoint yet
+  (`CouponDispatcher.ListRejectedAsync` is unused). It must exist before Remote goes live.
+- **(xi) Register link integrity.** `pos_registers.SefRegisterId` has no unique index, and PAKO's
+  branch, POS and NUI stay editable after linking (the SEF keeps the old values).
+- **(xii) SEF hardening.** `sef.audit_events` is write-once but not hash-chained; API credentials have
+  no expiry and no `LastUsedAt`; failed authentication is not rate limited.
 
 ## 9. The lifted SEF repository
 
@@ -314,3 +329,8 @@ the PAKO side switches to consuming SEF as a package or a submodule
 Already diverged in the lifted copy only: neutral wording of the PAKO mentions in `Sef.Fiscal.Xk`
 comments and two key-store tests, and the test connection variable `SEF_TEST_POSTGRES_CONNECTION`
 (the in-repo tests read `PAKO_TEST_POSTGRES_CONNECTION`).
+
+Status after the final fix wave: `~/dev/sef` (HEAD `49794f8`) is one SEF code commit behind the in-repo
+`sef/`. Re-apply there: `62256e7` (audit events `RegisterCreated`, `CertificateUploaded`,
+`CouponRetried`) and the `sef/README.md` audit-events sentence from the docs commit that follows it.
+`5b41d32` (credential CLI usage text) and the README key-requirement line are already mirrored.
