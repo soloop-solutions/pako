@@ -42,7 +42,7 @@ public record SessionReportResponse(Guid SessionId, string RegisterCode, int Num
     DateTime OpenedAt, DateTime? ClosedAt, decimal OpeningFloat, int Sales, int Returns, int Cancellations,
     decimal GrossSales, decimal Refunds, decimal NetSales, List<ReportTaxRow> Taxes, List<ReportTenderRow> Tenders,
     List<CashMovementResponse> CashMovements, decimal CashExpected, int PendingFiscal, long? FirstCouponId, long? LastCouponId,
-    Guid? JournalEntryId);
+    Guid? JournalEntryId, int? SefManagedCoupons = null);
 public record ReportTaxRow(string TaxLetter, decimal TaxRate, decimal Gross, decimal Net, decimal Tax);
 // T20: fiscal coupon report for ATK inspections.
 public record FiscalReportResponse(DateOnly From, DateOnly To, int TotalCoupons, int Sales, int Returns, int Cancellations,

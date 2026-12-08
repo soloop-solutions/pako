@@ -1748,8 +1748,8 @@ public class PosService
             sales.Sum(o => o.Total), refunds, sales.Sum(o => o.Total) - refunds, taxes, tenders,
             movements.Select(m => new CashMovementResponse(m.Id, m.Kind, m.Amount, m.Reason, m.CounterpartAccountId, m.CreatedAt)).ToList(),
             cashMethod is null ? 0m : PosPricing.Money(expected.GetValueOrDefault(cashMethod.Id)),
-            docs.Count(d => d.AtkStatus is AtkStatus.Pending or AtkStatus.SefManaged), docs.Count == 0 ? null : docs.Min(d => d.CouponId), docs.Count == 0 ? null : docs.Max(d => d.CouponId),
-            session.JournalEntryId);
+            docs.Count(d => d.AtkStatus == AtkStatus.Pending), docs.Count == 0 ? null : docs.Min(d => d.CouponId), docs.Count == 0 ? null : docs.Max(d => d.CouponId),
+            session.JournalEntryId, docs.Count(d => d.AtkStatus == AtkStatus.SefManaged));
     }
 
     // ---- Waiters (P3) ----

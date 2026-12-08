@@ -40813,6 +40813,7 @@ export interface SessionReportResponse {
     firstCouponId: number | undefined;
     lastCouponId: number | undefined;
     journalEntryId: string | undefined;
+    sefManagedCoupons?: number | undefined;
 
     [key: string]: any;
 }

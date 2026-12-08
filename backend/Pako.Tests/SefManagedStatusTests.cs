@@ -148,13 +148,13 @@ public partial class PosTests
     }
 
     [Fact]
-    public async Task SessionReport_CountsSefManagedAsPending()
+    public async Task SessionReport_CountsSefManagedSeparately()
     {
         var (c, _, session, _) = await SefManagedSaleAsync();
 
         var report = Assert.IsType<SessionReportResponse>(Assert.IsType<OkObjectResult>((await Pos(c).SessionReport(c.Id, session.Id)).Result).Value);
 
-        Assert.Equal(1, report.PendingFiscal);
+        Assert.Equal((0, (int?)1), (report.PendingFiscal, report.SefManagedCoupons));
     }
 
     [Fact]
