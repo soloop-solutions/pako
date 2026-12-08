@@ -17,6 +17,7 @@ PAKO chooses how it issues coupons with `Sef:Mode` (read once at startup by `Sef
 | `InProcess` (default) | PAKO, with the key in `pos_registers.EncryptedPrivateKeyPem` | PAKO | never |
 | `Shadow` | PAKO (authoritative) | PAKO | yes, in the background, as Training coupons |
 | `Remote` | the SEF | the SEF only (PAKO stores the coupon as `SefManaged` and never sends it) | on every non-training sale |
+| `Local` | the Sef.Local sidecar of the PAKO desktop | Sef.Local only (PAKO stores `SefManaged`, same as Remote) | on every non-training sale, over loopback; see section 11 |
 
 - `Shadow` and `Remote` need `Sef:BaseUrl` (https; plain http only to localhost in Development);
   PAKO refuses to start without it. Each company has its own SEF tenant (tenant id = PAKO company id)
@@ -28,6 +29,8 @@ PAKO chooses how it issues coupons with `Sef:Mode` (read once at startup by `Sef
   credential that expires; re-mint and `PUT` again before it does.
 - `Remote` outside Development also needs `Sef:AllowRemote=true`, or PAKO refuses to start. The
   Testing environment is no longer exempt: a test that wants Remote sets the flag explicitly.
+- `Local` is desktop-only and is not governed by `Sef:AllowRemote`; its rules are in section 11. The rest of this
+  document (sections 2 to 10) is about `Remote` against Sef.Cloud.
 - Training registers never reach the SEF in any mode.
 - The SEF host refuses to start without `SEF_KEY` (or `SEF_KEY_<ID>` + `SEF_KEY_ACTIVE`) in every
   environment except Development. `Sef:AllowDevKey=true` is accepted only in Development and
@@ -456,3 +459,158 @@ id; the SEF tenant id is the same value. All of this is read-only except the las
 - [ ] ATK duplicate-send answer (blocker (ix)) confirmed in writing. `[ERION TO CONFIRM: not verified.]`
 - [ ] SEF `IssuedAt` confirmed as the legal order time (blocker (iii)). `[ERION TO CONFIRM]`
 - [ ] Erion's written go for the pilot company, naming the register(s) and the PAKO instance. `[ERION TO CONFIRM]`
+
+## 11. Sef.Local on the desktop
+
+Plan 4. Applies only to the PAKO desktop edition (Electron, `apps/desktop`). Verified on macOS only; the Windows
+procedures are at the end. Nothing here was run against ATK production.
+
+### 11.1 Process model
+
+- Start order: Postgres, then Sef.Local, then the PAKO API with `Sef__Mode=Local`. Stop order is the reverse. Sef.Local
+  is `resources/sef/Sef.Local.exe` (self-contained win-x64, published by `scripts/build-desktop.mjs`), single tenant,
+  one `Kestrel` listener on `http://127.0.0.1:<free port>` only.
+- Data directory `<appData>/sef` (`SEF_LOCAL_DATA`): `sef.db` (SQLite, WAL, `synchronous=FULL`, `recursive_triggers=ON`),
+  `sef.lock` (instance lock, held for the process lifetime). Log: `<appData>/logs/Sef.Local.log` (not `sef.log`).
+- Exit codes of Sef.Local: `64` config refused, `75` another instance holds `sef.lock`, `78` `sef.db` has a newer
+  schema than this build. The supervisor emits `sef-down` at once for these three and never restarts. Any other exit or
+  crash restarts after 2, 4, 8, 16, 32 s; the sixth failure emits `sef-down` (`crashed`). The counter resets after a
+  run that stayed healthy for 10 min. A restart whose health check fails counts as a failure.
+- `sef-down` and the status alerts are Electron notifications (EN/SQ by `app.getLocale()`); Sef.Local trouble never
+  shuts PAKO down.
+- Status: the desktop polls `GET /v1/outbox/status` every 5 min (`SEF_POLL_INTERVAL_MS`) and notifies on the bands
+  `Past24h`, `Past36h`, `Overdue` (mutually exclusive bands of Pending, by age since `IssuedAt`) and `Rejected`.
+- The child env is an allowlist (`inheritEnv: false`). It holds only `SEF_LOCAL_DATA`, `SEF_LOCAL_TOKEN`, `SEF_KEY`,
+  `SEF_ATK_APPLICATION_ID`, `SEF_ATK_BASE_URL`, optional `SEF_ATK_CA_ROOT_PEM`, `ASPNETCORE_URLS`,
+  `ASPNETCORE_ENVIRONMENT` (`Staging` for the ATK test host, else `Production`). The PAKO API gets only the token, never
+  `SEF_KEY`.
+
+### 11.2 Secrets and ATK config
+
+- `<appData>/sef-secrets.json`: `{version, sealedMasterKey, sealedToken}`, both sealed with Electron `safeStorage`
+  (DPAPI on Windows), written atomically (temp file, fsync, rename). The master key becomes `SEF_KEY` and protects every
+  register signing key in `sef.db`; the token is the Bearer token PAKO uses.
+- A file that cannot be unsealed or parsed is renamed `sef-secrets.unreadable-<stamp>.json` and never deleted; new
+  secrets are created and the user sees the "keys cannot be read" dialog. Consequence: the register keys already in
+  `sef.db` are unreadable. Every register must be onboarded again: `atk-onboard` returns 409 `PosSefKeyUnreadable`, and
+  the web register page then asks to confirm "replace unreadable key" and resends with `replaceUnreadableKey=true`
+  (audited as `OnboardKeyReplaced`). Check `GET /v1/outbox/status` afterwards: coupons issued with the lost key
+  were signed already, but whether they can still be sent without it is not verified.
+- `atk.json` (`resources/sef/atk.json`, written at build time from `PAKO_DESKTOP_SEF_ATK_APPLICATION_ID`,
+  `PAKO_DESKTOP_SEF_ATK_BASE_URL`, optional `PAKO_DESKTOP_SEF_ATK_CA_ROOT_PEM`) holds no secret. The build refuses the
+  ATK test host `fiskalizimi-test.atk-ks.org` unless `PAKO_DESKTOP_SEF_ALLOW_TEST_ATK=1`; with neither id nor URL set it
+  builds with a warning and no `atk.json`. Dev overrides: `PAKO_DESKTOP_SEF_EXE`, `PAKO_DESKTOP_ATK_CONFIG`.
+- Fiscal intent: a machine with an `atk.json` file always runs `Sef:Mode=Local`. If the file is invalid, or
+  `safeStorage` encryption is unavailable (session-only token, no secrets file), Sef.Local is not started but the API
+  still gets `Local` and the token, so sales fail clearly (502) and a notification says why. PAKO never falls back to
+  `InProcess` signing on such a machine. Only a missing `atk.json` means `InProcess`.
+
+### 11.3 `Sef:Mode=Local` rules
+
+- PAKO refuses to start unless `Desktop:Enabled` is true (also in Development), `Sef:BaseUrl` is exactly
+  `http://127.0.0.1[:port]` (no `localhost`, no `::1`, no https, no LAN) and `Sef:LocalToken` is a well-formed SEF
+  token. `Sef:ApiKey` still refuses first. `Sef:AllowRemote` is never read in Local and must never be set; the desktop
+  does not set it.
+- PAKO never stores a SEF credential in Local: `PUT` and `DELETE api/companies/{id}/pos/sef-credential` answer 409
+  `PosSefCredentialLocal`; `GET` reports configured.
+- Sending is automatic: Sef.Local sends each coupon to ATK on its own (first attempt after a 2 min grace, then a
+  60 s job tick). This reverses the desktop design doc's manual "Submit to ATK" step; the desktop doc is untracked and
+  must be updated (E7). PAKO only reads the state back with `SefCouponSync`.
+- Sef.Local is single tenant: PAKO binds it with `PUT /v1/local/tenant` (tenant id = company id) on the first verify or
+  onboard of a register; a second company is refused (409 `TenantTaken`, `PosSefLocalTenantTaken`). An unbound
+  `GET /v1/tenant` answers 200 with the sentinel `tenantId = 00000000-0000-0000-0000-000000000000`; a sale on an
+  unbound store gets 502 `PosSefRefused`.
+- Adoption: if Sef.Local already has a register with the same branch and POS, PAKO links to it (audited
+  `SefRegisterAdopted`) and raises the numbering floor if PAKO holds higher coupons. It does not compare NUI or the
+  fiscalization number (parked).
+
+### 11.4 Backup and restore
+
+- `sef.db` is never rolled back by a restore. A backup zip holds `db.dump`, `manifest.json` and, when the snapshot
+  worked, `sef.db` (a `VACUUM INTO` copy, WAL mode, made by the CLI below while Sef.Local runs). It never holds
+  `sef-secrets.json`, `atk.json`, the WAL or the lock. A failed snapshot gives a backup without `sef.db` and a
+  notification.
+- Restore order: PAKO database swap, API start and verify; then the fiscal store. The restore extracts the backup's
+  `sef.db` to a staging directory and freezes it there (`mark-restored`); asks `is-pristine --exclusive` with Sef.Local
+  stopped; if the live store has any coupon, register, certificate or transmission row it is `kept` (the backup's store
+  is not placed); if it is pristine (or absent) it is renamed `sef.db.pristine-<stamp>` (WAL, SHM and journal beside
+  it, never deleted) and the frozen copy is placed. Audit rows and the tenant binding alone do not count as data. A
+  failure here never undoes the PAKO restore; it shows a notification.
+- Frozen means `local_settings.RestoredAt = max(clock now, newest register `CreatedAt`, newest coupon `IssuedAt`,
+  existing `RestoredAt`)`. A register created at or before it refuses sales with 409 `RegisterRestored`
+  (`PosSefRegisterRestored`) until it is onboarded again under a new till number (a new register row). Sending of
+  already issued coupons continues. A register onboarded while the clock was behind stays frozen; a far-future
+  training coupon pushes `RestoredAt` out.
+- Residual: the CLI releases `sef.lock` a few ms before the set-aside and place; only PAKO's own supervisor (paused)
+  starts Sef.Local, so this is closed in practice, not by a lock.
+- A crash leaves `.pako-tmp-<hex>/` staging directories in the work directory; remove by hand (contains a copy of
+  `sef.db`, no secrets).
+
+CLI (runs before the host is built, needs no token, key or ATK settings; paths must be fully qualified):
+
+```
+Sef.Local snapshot --data <dir> --to <file>      # VACUUM INTO; refuses an existing target
+Sef.Local mark-restored --data <dir>             # needs sef.lock free
+Sef.Local is-pristine --data <dir> [--exclusive] # prints pristine | not-pristine: coupons=N registers=N ...
+```
+
+Exit codes: `0` ok / pristine; `1` refused or failed (missing `sef.db`, existing target, SQLite or I/O error) or
+not-pristine; `64` usage; `75` lock held (`mark-restored`, or `is-pristine --exclusive`); `78` newer schema or not a
+database. `is-pristine` without `--exclusive` is read-only and works while the host runs.
+
+### 11.5 Clock guard
+
+Sef.Local refuses to sign (409 `ClockRejected`, PAKO `PosSefClockRejected`) when:
+
+- the clock is more than 1 s behind the tenant's highest coupon `IssuedAt` (`IssuedAt` is a single floor per tenant,
+  Training excluded);
+- wall time and monotonic time (`Environment.TickCount64`) diverge by more than 2 min since the anchor;
+- ATK's `Date` header differs from the clock by more than 5 min (projected forward with the monotonic clock).
+
+Each transition into refusal is audited once (`ClockRefused`). It heals by itself when an ATK `Date` observation falls
+within 2 min of the clock (any send), or when the operator calls `POST /v1/local/clock/acknowledge` (Bearer token;
+needs a bound tenant; 204; audited `ClockAcknowledged`; re-anchors the clock and drops the stale ATK observation).
+PAKO has no UI or client method for it. Acknowledge never lowers the highest-`IssuedAt` floor, and that floor has no
+override: a coupon signed with a far-ahead clock blocks signing until real time catches up. While acknowledged, a wrong clock that is not behind the last coupon signs until ATK's `Date`
+contradicts it. Whether `TickCount64` counts sleep and hibernate on Windows is unverified (E3).
+
+### 11.6 Verified only on macOS
+
+Unit and integration tests (Sef.Local.Tests 155, Sef.Tests 360, PAKO Sef filters, desktop 279 with the published
+exe) and the Process tests (4 tills, 100 sales; SIGKILL during a send). Not verified on Windows: the installer, the
+exe running, DPAPI, hard kill (`child.kill` is `TerminateProcess`, no graceful stop), WAL and lock release timing after
+a kill, NTFS and antivirus effects on the snapshot, `TickCount64` across sleep, power loss, signing, SmartScreen.
+
+### 11.7 Steps that need Erion (Windows and ATK)
+
+Pass criteria are in each step. Report failures with the log `%APPDATA%\PAKO\logs\Sef.Local*.log`.
+
+- **E1 Clean Windows VM.** Windows 11 x64, no .NET, Postgres or Node. Build on a machine with the E5 env:
+  `pnpm build:desktop`. Install `PAKO-Setup-<v>.exe`, first launch as main PC, create a company, a store with branch
+  number, a register with POS and fiscalization number; on the register page run ATK verify and onboard (ATK test
+  environment); sell on the till. Pass: within 5 min the order shows Accepted; `%APPDATA%\PAKO\sef\sef.db` exists;
+  `sef-secrets.json` holds no readable value; the Sef.Local log contains no token or key.
+- **E2 safeStorage / DPAPI.** Restart Windows, relaunch: pass if secrets unseal and a sale works. Copy `%APPDATA%\PAKO`
+  to a second Windows user and launch there: pass if the "keys cannot be read" dialog shows, `sef-secrets.unreadable-*.json`
+  is kept, onboarding answers `PosSefKeyUnreadable`, and re-onboarding with replace works.
+- **E3 Clock.** With an onboarded register: sleep 10 min and hibernate 10 min, then sell (must succeed); set the clock
+  back 1 h and sell (refused with the clock message); set it right (sells again); set it 1 h ahead without restarting
+  (refused). Pass: no refusal after sleep. If sleep refuses, `TickCountClock` is wrong on Windows: stop and report.
+- **E4 Power loss.** Sell, and within 1 s power the VM off hard; boot and launch. Pass: the coupon is in the till
+  history and reaches Accepted; `sef.db` opens (no 78, no corruption).
+- **E5 ATK config and certification.** Set `PAKO_DESKTOP_SEF_ATK_APPLICATION_ID` and `_BASE_URL` (production ATK URL,
+  Desktop Windows ApplicationId) for a release build; until then builds use the test host with
+  `PAKO_DESKTOP_SEF_ALLOW_TEST_ATK=1`. Get ATK's answer on blocker (ix) and written confirmation that Sef.Local inside the
+  installer counts as the certified SEF for this entry. Pass: both in writing.
+- **E6 Signed installer.** Supply the code-signing certificate (`WIN_CSC_LINK`), build, install on the VM. Pass: the
+  signature verifies, SmartScreen and Defender do not block, and no firewall prompt appears (loopback only).
+- **E7 Decisions.** Confirm the reversal of manual "Submit to ATK" (automatic sending), update the untracked desktop
+  design doc, and confirm Plan 4 decisions 2, 3, 4 and 5.
+
+### 11.8 Open blockers and parked items
+
+- (ix) repeated send: a crash during a send makes Sef.Local resend, so ATK can see the same coupon twice (the kill test
+  observed 2 sends). ATK's answer is unverified. (iii) legal order time and (iv) production data apply as in section 8.
+- Parked: Albanian text proofread (restore and snapshot messages, SEF status alerts, `restore-sef-*`,
+  `restored-frozen`); a stable error code for `PosSefKeyUnreadable` (the web matches the localized text); adoption does
+  not compare NUI or fiscalization number; hard-kill stop on Windows (Sef.Local has no graceful stop endpoint); scratch report in commit `c9c1521` needs a squash or rewrite before merge; the restore's lock window above.

@@ -1,6 +1,8 @@
 # SEF
 
-Fiscal signing service for Kosovo (ATK SEF). `Sef.Cloud` is the HTTP host; its tables live in Postgres schema `sef`.
+Fiscal signing service for Kosovo (ATK SEF). Two hosts share `Sef.Core` and `Sef.Hosting`: `Sef.Cloud` (multi-tenant, Postgres
+schema `sef`) and `Sef.Local` (single tenant sidecar of the PAKO desktop, SQLite). The rest of this file describes
+`Sef.Cloud` unless a section says Sef.Local; Sef.Local is at the end.
 
 ## Configuration
 
@@ -61,3 +63,38 @@ To connect a company, mint a tenant-wide credential with `mint-credential --tena
 platform administrator store the token with `PUT api/companies/{companyId}/pos/sef-credential`. PAKO calls
 `GET /v1/tenant` (any valid credential; returns `tenantId` and `registerId`, the latter null for a tenant-wide
 credential) and refuses a token whose tenant is not that company.
+
+## Sef.Local
+
+Sidecar of the PAKO desktop, started and supervised by it (`docs/SEF_CUTOVER.md` section 11). Loopback only, one
+tenant, one process per data directory. Same `/v1` API and `SEF_ATK_*` / `SEF_KEY` rules as Sef.Cloud, plus
+`PUT /v1/local/tenant` (bind the tenant once) and `POST /v1/local/clock/acknowledge`. There is no credential table and no
+`mint-credential`: one token from `SEF_LOCAL_TOKEN` is the only credential and it is tenant-wide.
+
+| Setting | Required | Notes |
+| --- | --- | --- |
+| `SEF_LOCAL_DATA` | Always | Fully qualified directory; holds `sef.db` and `sef.lock`. |
+| `SEF_LOCAL_TOKEN` | Always | `sef_<32 hex>_<43 base64url>`; only its SHA-256 is kept in memory. Pass by env, never argv. |
+| `ASPNETCORE_URLS` (or `urls`) | Always | Only `http://127.0.0.1:<port>` entries. `Kestrel:Endpoints` and `HTTP_PORTS`, `HTTPS_PORTS`, `ASPNETCORE_HTTP_PORTS`, `ASPNETCORE_HTTPS_PORTS`, `DOTNET_HTTP_PORTS`, `DOTNET_HTTPS_PORTS` are refused. Port 0 only in Development and Testing. |
+| `SEF_KEY` | Every environment except Development | Base64, 32 bytes; same as Sef.Cloud. |
+| `SEF_ATK_APPLICATION_ID`, `SEF_ATK_BASE_URL` | Yes | Application id is a positive `ulong`. `SEF_ATK_CA_ROOT_PEM` optional. |
+| `Sef:Jobs:Send:Enabled`, `Sef:Jobs:Deadline:Enabled` | No (default true) | Turn the send job and the deadline watch off (tests). |
+
+Startup failures print one line to stderr and exit with a code:
+
+| Exit code | Meaning |
+| --- | --- |
+| `64` | Config refused (missing or malformed setting, non-loopback URL, bad key or ATK settings). |
+| `75` | Another instance holds `<data>/sef.lock`. |
+| `78` | `sef.db` has a newer schema than this build, or is not a database. |
+
+CLI (runs before the host is built; no token, key or ATK settings needed; `--data` must be fully qualified):
+
+```bash
+Sef.Local snapshot --data <dir> --to <file>
+Sef.Local mark-restored --data <dir>
+Sef.Local is-pristine --data <dir> [--exclusive]
+```
+
+Exit codes: `0` ok (`is-pristine`: pristine), `1` refused, failed or not pristine, `64` usage, `75` lock held, `78` newer
+schema. Details of each command: `docs/SEF_CUTOVER.md` section 11.4.
