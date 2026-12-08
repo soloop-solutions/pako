@@ -40,8 +40,7 @@ public sealed class CouponSendJob(IServiceScopeFactory scopes, IConfiguration co
                 UPDATE sef.coupons SET "NextRetryAt" = {lease}
                 WHERE "Id" IN (
                     SELECT "Id" FROM sef.coupons
-                    WHERE "State" = {pending} AND "Attempts" < {SendPolicy.MaxAttempts}
-                      AND ("NextRetryAt" IS NULL OR "NextRetryAt" <= {now})
+                    WHERE "State" = {pending} AND ("NextRetryAt" IS NULL OR "NextRetryAt" <= {now})
                     ORDER BY "SendBy", "IssuedAt"
                     LIMIT {SendPolicy.BatchSize}
                     FOR UPDATE SKIP LOCKED)
@@ -53,20 +52,21 @@ public sealed class CouponSendJob(IServiceScopeFactory scopes, IConfiguration co
 
         foreach (var coupon in claimed.OrderBy(c => c.SendBy).ThenBy(c => c.IssuedAt))
         {
-            await dispatcher.SendAsync(coupon, ct);
+            try
+            {
+                await dispatcher.SendAsync(coupon, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "ATK send failed for coupon {CouponId} of tenant {TenantId}", coupon.CouponId, coupon.TenantId);
+                foreach (var entry in db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).ToList()) entry.State = EntityState.Detached;
+            }
         }
 
         var overdue = claimed.Count(c => c.State == CouponState.Pending && c.SendBy is { } sendBy && sendBy <= now);
         if (overdue > 0)
         {
             logger.LogWarning("ATK: {Count} coupons have passed the 48-hour offline deadline", overdue);
-        }
-
-        var exhausted = claimed.Count(c => c.State == CouponState.Pending && !CouponSender.MaySendAutomatically(c.Attempts));
-        if (exhausted > 0)
-        {
-            logger.LogCritical("ATK: {Count} coupons are still unsent after all {Max} attempts and need a manual retry",
-                exhausted, SendPolicy.MaxAttempts);
         }
     }
 }

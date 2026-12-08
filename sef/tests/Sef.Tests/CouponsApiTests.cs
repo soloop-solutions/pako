@@ -511,7 +511,7 @@ public class CouponsApiTests
         var client = api.ClientFor(tenant);
         HttpStatusCode? status = null;
         ProblemResponse? problem = null;
-        atk.OnSend = async () =>
+        atk.OnSend = async _ =>
         {
             atk.OnSend = null;
             var response = await Retry(client, coupon.Id);
@@ -583,6 +583,25 @@ public class CouponsApiTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(1, atk.Calls);
         Assert.Equal((DataState.Accepted, 11), ((await api.CouponAsync(coupon.Id)).State, (await api.CouponAsync(coupon.Id)).Attempts));
+    }
+
+    [Fact]
+    public async Task Retry_UnreadableOk_StaysPending_AndLogsTheAttempt()
+    {
+        var clock = MutableClock.StartingNow();
+        var atk = new FakeAtk { Respond = _ => FakeAtk.Status(200, "{not json") };
+        await using var api = await SefApi.CreateAsync(clock, atk);
+        var tenant = Guid.NewGuid();
+        var register = await api.AddRegisterAsync(tenant);
+        var coupon = await api.AddCouponAsync(register, clock.UtcNow.AddMinutes(-10), null);
+
+        var response = await Retry(api.ClientFor(tenant), coupon.Id);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(ContractState.Pending, (await response.Content.ReadFromJsonAsync<CouponResponse>(Json))!.State);
+        var row = await api.CouponAsync(coupon.Id);
+        Assert.Equal((DataState.Pending, 1, clock.UtcNow.AddMinutes(1)), (row.State, row.Attempts, row.NextRetryAt));
+        Assert.Single(await api.LogAsync());
     }
 
     [Theory]

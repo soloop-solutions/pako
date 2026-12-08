@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Sef.Cloud.Data;
 using Sef.Contracts;
+using Sef.Core.Sending;
 using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Issuing;
 using ContractState = Sef.Contracts.CouponState;
@@ -14,10 +15,8 @@ namespace Sef.Cloud.Services;
 
 public sealed class CouponService(SefDbContext db, RegisterStore registers, CouponIssuer issuer, TimeProvider clock)
 {
-    public static readonly TimeSpan OfflineDeadline = TimeSpan.FromHours(48);
-    public static readonly TimeSpan SendGrace = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan FutureSkew = TimeSpan.FromMinutes(5);
-    public static readonly TimeSpan MaxAge = OfflineDeadline + FutureSkew;
+    public static readonly TimeSpan MaxAge = SendPolicy.OfflineDeadline + FutureSkew;
     public const string DefaultUnit = "copë";
     public const string DefaultCategory = "TT";
     public const int MaxIdempotencyKeyLength = 128;
@@ -145,8 +144,8 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
             ReferenceCouponId = request.ReferenceCouponId, VerificationNo = issued.VerificationNo, IssuedAt = issuedAt,
             PosCouponDetails = issued.Details, Signature = issued.Signature, QrCode = issued.QrCode,
             State = training ? DataState.NotSent : DataState.Pending,
-            SendBy = training ? null : issuedAt + OfflineDeadline,
-            NextRetryAt = training ? null : now.UtcDateTime + SendGrace,
+            SendBy = training ? null : issuedAt + SendPolicy.OfflineDeadline,
+            NextRetryAt = training ? null : now.UtcDateTime + SendPolicy.Grace,
             CreatedAt = now.UtcDateTime,
         };
     }

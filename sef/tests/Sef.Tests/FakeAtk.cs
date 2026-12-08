@@ -30,7 +30,7 @@ internal sealed class FakeAtk : HttpMessageHandler
 
     public Func<int, HttpResponseMessage> Respond { get; set; } = Accept;
 
-    public Func<Task>? OnSend { get; set; }
+    public Func<string, Task>? OnSend { get; set; }
 
     public int CallsFor(string details) => _callsByDetails.GetValueOrDefault(details);
 
@@ -42,7 +42,7 @@ internal sealed class FakeAtk : HttpMessageHandler
         _order.Enqueue(details);
         var n = Interlocked.Increment(ref _calls);
         var hook = OnSend;
-        if (hook is not null) await hook();
+        if (hook is not null) await hook(details);
         if (Delay > TimeSpan.Zero) await Task.Delay(Delay, cancellationToken);
         return Respond(n);
     }
@@ -50,6 +50,8 @@ internal sealed class FakeAtk : HttpMessageHandler
     public static HttpResponseMessage Accept(int n) => Json(HttpStatusCode.OK, "{\"message\":\"ok\",\"transaction_id\":" + (5000 + n) + "}");
 
     public static HttpResponseMessage Reject(string error) => Json(HttpStatusCode.BadRequest, "{\"error\":\"" + error + "\"}");
+
+    public static HttpResponseMessage Status(int status, string body = "{\"error\":\"refused\"}") => Json((HttpStatusCode)status, body);
 
     public static HttpResponseMessage Unavailable() => Json(HttpStatusCode.ServiceUnavailable, "{\"error\":\"down\"}");
 

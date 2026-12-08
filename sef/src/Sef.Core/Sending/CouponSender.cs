@@ -38,16 +38,36 @@ public abstract record AtkResult
 
 public sealed record SendOutcome(SendState State, ulong? AtkTransactionNo, string? AtkError, DateTime? SentAt, int Attempts, DateTime? NextRetryAt);
 
+public enum RefusalClass
+{
+    Terminal,
+    Retryable,
+    SystemWide,
+}
+
+public static class AtkRefusalPolicy
+{
+    public static RefusalClass Classify(int status) => status switch
+    {
+        >= 200 and < 300 => RefusalClass.Retryable,
+        >= 300 and < 400 => RefusalClass.SystemWide,
+        408 or 425 or 429 => RefusalClass.Retryable,
+        401 or 403 or 404 => RefusalClass.SystemWide,
+        >= 500 => RefusalClass.Retryable,
+        _ => RefusalClass.Terminal,
+    };
+}
+
 public static class CouponSender
 {
-    public static bool MaySendAutomatically(int attempts) => attempts < SendPolicy.MaxAttempts;
+    public static bool ReachesAlertThreshold(int attempt) => attempt == SendPolicy.MaxAttempts;
 
     public static SendOutcome ApplyResult(int attempt, AtkResult result, DateTime now) => result switch
     {
         AtkResult.Accepted a => new SendOutcome(SendState.Accepted, a.TransactionId, null, now, attempt, null),
         AtkResult.Rejected r => new SendOutcome(SendState.Rejected, null, SendPolicy.Truncate(r.Error), null, attempt, null),
         AtkResult.Unavailable u => new SendOutcome(SendState.Pending, null, SendPolicy.Truncate(u.Message), null, attempt,
-            MaySendAutomatically(attempt) ? now + SendPolicy.BackoffFor(attempt) : null),
+            now + SendPolicy.BackoffFor(attempt)),
         _ => throw new ArgumentOutOfRangeException(nameof(result)),
     };
 }

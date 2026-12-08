@@ -56,12 +56,15 @@ public class SendPolicyTests
         Assert.Equal(new SendOutcome(SendState.Pending, null, "down", null, attempt, Now.AddMinutes(minutes)), outcome);
     }
 
-    [Fact]
-    public void Unavailable_AtTheLastAttempt_StaysPending_AndSchedulesNothing()
+    [Theory]
+    [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(50)]
+    public void Unavailable_PastTheAlertThreshold_KeepsRetryingHourly(int attempt)
     {
-        var outcome = CouponSender.ApplyResult(SendPolicy.MaxAttempts, new AtkResult.Unavailable("down"), Now);
+        var outcome = CouponSender.ApplyResult(attempt, new AtkResult.Unavailable("down"), Now);
 
-        Assert.Equal(new SendOutcome(SendState.Pending, null, "down", null, SendPolicy.MaxAttempts, null), outcome);
+        Assert.Equal(new SendOutcome(SendState.Pending, null, "down", null, attempt, Now.AddHours(1)), outcome);
     }
 
     [Fact]
@@ -73,9 +76,32 @@ public class SendPolicyTests
     }
 
     [Theory]
-    [InlineData(0, true)]
-    [InlineData(9, true)]
-    [InlineData(10, false)]
-    public void MaySendAutomatically_BelowTheAttemptCap(int attempts, bool expected) =>
-        Assert.Equal(expected, CouponSender.MaySendAutomatically(attempts));
+    [InlineData(9, false)]
+    [InlineData(10, true)]
+    [InlineData(11, false)]
+    public void AlertThreshold_IsReachedOnceAtMaxAttempts(int attempt, bool expected) =>
+        Assert.Equal(expected, CouponSender.ReachesAlertThreshold(attempt));
+
+    [Theory]
+    [InlineData(400)]
+    [InlineData(409)]
+    [InlineData(410)]
+    [InlineData(413)]
+    [InlineData(422)]
+    public void Refusal_Terminal(int status) => Assert.Equal(RefusalClass.Terminal, AtkRefusalPolicy.Classify(status));
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(408)]
+    [InlineData(425)]
+    [InlineData(429)]
+    [InlineData(503)]
+    public void Refusal_Retryable(int status) => Assert.Equal(RefusalClass.Retryable, AtkRefusalPolicy.Classify(status));
+
+    [Theory]
+    [InlineData(301)]
+    [InlineData(401)]
+    [InlineData(403)]
+    [InlineData(404)]
+    public void Refusal_SystemWide(int status) => Assert.Equal(RefusalClass.SystemWide, AtkRefusalPolicy.Classify(status));
 }

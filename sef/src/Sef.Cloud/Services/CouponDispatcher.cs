@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Google.Protobuf;
 using Microsoft.EntityFrameworkCore;
 using Sef.Cloud.Data;
@@ -17,7 +18,7 @@ public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeP
         await db.Database.OpenConnectionAsync(ct);
         var claimed = await db.Database
             .SqlQuery<bool>($"SELECT pg_try_advisory_lock(hashtextextended({SendLockKey(tenantId, couponId)}, 0)) AS \"Value\"")
-            .SingleAsync(ct);
+            .SingleAsync(CancellationToken.None);
         if (!claimed) await db.Database.CloseConnectionAsync();
         return claimed;
     }
@@ -40,11 +41,12 @@ public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeP
 
     public async Task<bool> SendAsync(SefCoupon coupon, CancellationToken ct)
     {
+        var claimedAttempts = coupon.Attempts;
         if (!await TryBeginSendAsync(coupon.TenantId, coupon.Id, ct)) return false;
         try
         {
             await db.Entry(coupon).ReloadAsync(ct);
-            if (coupon.State != CouponState.Pending || !CouponSender.MaySendAutomatically(coupon.Attempts)) return false;
+            if (coupon.State != CouponState.Pending || coupon.Attempts != claimedAttempts) return false;
             try
             {
                 await AttemptAsync(coupon);
@@ -125,10 +127,31 @@ public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeP
         }
         catch (AtkRejectedException ex)
         {
-            result = new AtkResult.Rejected(ex.StatusCode, ex.Error);
-            logged = SefTransmissionResult.Rejected;
             httpStatus = ex.StatusCode;
             message = ex.Error;
+            var refusal = AtkRefusalPolicy.Classify(ex.StatusCode);
+            if (refusal == RefusalClass.Terminal)
+            {
+                result = new AtkResult.Rejected(ex.StatusCode, ex.Error);
+                logged = SefTransmissionResult.Rejected;
+            }
+            else
+            {
+                result = new AtkResult.Unavailable($"ATK answered {ex.StatusCode}: {ex.Error}");
+                logged = SefTransmissionResult.Unavailable;
+                if (refusal == RefusalClass.SystemWide)
+                {
+                    logger.LogCritical("ATK refused coupon {CouponId} of tenant {TenantId} with {Status}: the SEF's ATK access or endpoint is broken, not the coupon",
+                        coupon.CouponId, coupon.TenantId, ex.StatusCode);
+                }
+            }
+        }
+        catch (JsonException ex)
+        {
+            result = new AtkResult.Unavailable("ATK answered 200 with an unreadable body.");
+            logged = SefTransmissionResult.Unavailable;
+            httpStatus = 200;
+            message = ex.Message;
         }
         sw.Stop();
 
@@ -144,6 +167,12 @@ public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeP
         coupon.SentAt = outcome.SentAt;
         coupon.Attempts = outcome.Attempts;
         coupon.NextRetryAt = outcome.NextRetryAt;
+
+        if (outcome.State == SendState.Pending && CouponSender.ReachesAlertThreshold(attempt))
+        {
+            logger.LogCritical("ATK: coupon {CouponId} of tenant {TenantId} is still unsent after {Attempts} attempts; retrying hourly",
+                coupon.CouponId, coupon.TenantId, attempt);
+        }
 
         if (outcome.State == SendState.Rejected)
         {
