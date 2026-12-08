@@ -97,8 +97,24 @@ public partial class PosTests
                     ? Reply(HttpStatusCode.OK, stored.Coupon)
                     : Reply(HttpStatusCode.NotFound, new ProblemResponse(ProblemCodes.NotFound, "none"));
             }
+            if (request.Method == HttpMethod.Get && path == "/v1/coupons")
+            {
+                var query = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
+                var (from, to) = (DateTimeOffset.Parse(query["from"]!, CultureInfo.InvariantCulture), DateTimeOffset.Parse(query["to"]!, CultureInfo.InvariantCulture));
+                var (page, size) = (int.Parse(query["page"]!, CultureInfo.InvariantCulture), int.Parse(query["pageSize"]!, CultureInfo.InvariantCulture));
+                if (to - from > TimeSpan.FromDays(31)) return Reply(HttpStatusCode.BadRequest, new ProblemResponse(ProblemCodes.Validation, "too wide"));
+                ListWindows.Add((from, to));
+                var all = Stored.Values.Where(s => s.Coupon.IssuedAt >= from && s.Coupon.IssuedAt < to)
+                    .OrderBy(s => s.Coupon.IssuedAt).ThenBy(s => s.Coupon.CouponId)
+                    .Select(s => (s.Coupon, Request: JsonSerializer.Deserialize<IssueCouponRequest>(s.Request, Json)!))
+                    .Select(s => new CouponListItem(s.Coupon.Id, s.Request.IdempotencyKey, s.Coupon.CouponId, s.Request.Kind.ToString(), s.Coupon.IssuedAt, s.Coupon.State))
+                    .ToList();
+                return Reply(HttpStatusCode.OK, new CouponListResponse(all.Skip((page - 1) * size).Take(size).ToList(), all.Count, page, size));
+            }
             return Reply(HttpStatusCode.NotFound, new ProblemResponse(ProblemCodes.NotFound, "none"));
         }
+
+        public List<(DateTimeOffset From, DateTimeOffset To)> ListWindows { get; } = [];
 
         private static HttpResponseMessage Reply<T>(HttpStatusCode status, T body) => new(status) { Content = JsonContent.Create(body, options: Json) };
     }

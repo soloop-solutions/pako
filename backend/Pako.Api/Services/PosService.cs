@@ -346,9 +346,7 @@ public class PosService
         foreach (var line in order.Lines) line.OrderId = order.Id;
         foreach (var payment in order.Payments) payment.OrderId = order.Id;
 
-        var fiscal = await FiscalizeAsync(company, register, store, order, original, request.Fiscal, methods, userId);
         _db.PosOrders.Add(order);
-        _db.FiscalDocuments.Add(fiscal);
         if (request.Kind == PosOrderKind.Cancel) original!.State = PosOrderState.Cancelled;
         if (appointment is not null)
         {
@@ -403,6 +401,9 @@ public class PosService
             await _db.SaveChangesAsync();
             await PostOrdersAsync(company, session, register, new[] { order.Id }, userId, adjustment: true);
         }
+
+        var fiscal = await FiscalizeAsync(company, register, store, order, original, request.Fiscal, methods, userId);
+        _db.FiscalDocuments.Add(fiscal);
         return new SubmitResult(order, fiscal, false);
     }
 

@@ -1,0 +1,16 @@
+[
+  {
+    "idempotencyKey": "5f0c1e2d3b4a49c8a7d6e5f4c3b2a190:9a8b7c6d5e4f43a2b1c0d9e8f7a6b5c4:Sale",
+    "couponId": 1001000000000042,
+    "issuedAt": "2026-12-07T09:41:12.000Z",
+    "state": "Accepted",
+    "kind": "Sale"
+  },
+  {
+    "idempotencyKey": "5f0c1e2d3b4a49c8a7d6e5f4c3b2a190:3c2d1e0f9a8b47c6d5e4f3a2b1c0d9e8:Return",
+    "couponId": 1001000000000043,
+    "issuedAt": "2026-12-07T10:02:55.000Z",
+    "state": "Pending",
+    "kind": "Return"
+  }
+]

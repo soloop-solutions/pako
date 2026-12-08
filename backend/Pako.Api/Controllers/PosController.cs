@@ -484,6 +484,64 @@ public class PosController : ControllerBase
         }
     }
 
+    [HttpGet("sef/orphans", Name = "ListSefOrphanCoupons")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<ActionResult<List<SefOrphanCouponResponse>>> SefOrphans(Guid companyId, [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
+        [FromServices] SefClientFactory? clients = null)
+    {
+        if (clients is null)
+        {
+            _logger.LogError("No SEF client is configured; the orphan coupon report of company {CompanyId} did not run", companyId);
+            return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+        }
+        SefClient sef;
+        try
+        {
+            sef = await clients.ForCompanyAsync(companyId, CancellationToken.None);
+        }
+        catch (SefCredentialMissingException)
+        {
+            return StatusCode(502, _localizer["PosSefCredentialMissing"].Value);
+        }
+        catch (Exception ex) when (ex is FiscalKeyNotConfiguredException or FiscalKeyUnreadableException)
+        {
+            return StatusCode(503, _localizer["PosFiscalKeyUnavailable"].Value);
+        }
+        var start = new DateTimeOffset((from ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30))).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var end = new DateTimeOffset((to ?? DateOnly.FromDateTime(DateTime.UtcNow)).AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var coupons = new List<Sef.Contracts.CouponListItem>();
+        try
+        {
+            for (var windowStart = start; windowStart < end; windowStart = windowStart.AddDays(31))
+            {
+                var windowEnd = windowStart.AddDays(31) < end ? windowStart.AddDays(31) : end;
+                for (var page = 1; ; page++)
+                {
+                    var listed = await sef.ListCouponsAsync(windowStart, windowEnd, page, 500, CancellationToken.None);
+                    coupons.AddRange(listed.Items);
+                    if (listed.Items.Count == 0 || page * listed.PageSize >= listed.Total) break;
+                }
+            }
+        }
+        catch (SefUnavailableException ex)
+        {
+            _logger.LogWarning("The SEF could not be reached for the orphan coupon report of company {CompanyId}: {Reason}", companyId, ex.Message);
+            return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+        }
+        catch (SefProblemException ex)
+        {
+            _logger.LogError("The SEF refused the coupon list of company {CompanyId}: {Code} ({Status})", companyId, ex.Code, ex.Status);
+            return StatusCode(502, _localizer["PosSefRefused"].Value);
+        }
+        var real = coupons.Where(c => c.Kind != nameof(Sef.Contracts.CouponKind.Training)).ToList();
+        var ids = real.Select(c => c.CouponId).Distinct().ToList();
+        var known = (await _db.FiscalDocuments.AsNoTracking()
+            .Where(d => d.CompanyId == companyId && d.Type != FiscalDocumentType.Training && ids.Contains(d.CouponId))
+            .Select(d => d.CouponId).ToListAsync()).ToHashSet();
+        return Ok(real.Where(c => !known.Contains(c.CouponId))
+            .Select(c => new SefOrphanCouponResponse(c.IdempotencyKey, c.CouponId, c.IssuedAt.UtcDateTime, c.State.ToString(), c.Kind)).ToList());
+    }
+
     private async Task<ActionResult<RegisterResponse>> SaveCertificateThroughSefAsync(PosRegister register, string certificatePem, SefClient sef)
     {
         if (register.SefRegisterId is not { } sefRegisterId) return BadRequest(_localizer["PosSefRegisterNotLinked"].Value);
@@ -1109,8 +1167,17 @@ public class PosController : ControllerBase
                 .Select(e => e.PersonalNumber)
                 .FirstOrDefaultAsync();
             var result = await _pos.SubmitOrderAsync(company, register, store, session, request, operatorId, operatorName, operatorCode);
-            await _db.SaveChangesAsync();
-            if (transaction is not null) await transaction.CommitAsync();
+            try
+            {
+                await _db.SaveChangesAsync();
+                if (transaction is not null) await transaction.CommitAsync();
+            }
+            catch when (!result.Duplicate && result.Fiscal.AtkStatus == AtkStatus.SefManaged)
+            {
+                _logger.LogError("SefCouponUncommitted: the SEF issued coupon {CouponId} with idempotency key {IdempotencyKey} but the order was not committed",
+                    result.Fiscal.CouponId, PosService.SefIdempotencyKey(register.Id, result.Order.ClientUuid, PosService.SefKind(result.Fiscal.Type)));
+                throw;
+            }
 
             // T02: send to ATK AFTER the DB commit (Doc 4, Art. 25 §5.1: write-once, read-many).
             if (!result.Duplicate && result.Fiscal.AtkStatus == AtkStatus.Pending && await _pos.TryBeginSendAsync(result.Fiscal.Id))

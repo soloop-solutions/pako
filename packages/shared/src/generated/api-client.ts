@@ -19974,6 +19974,55 @@ export class PakoApiClient {
     /**
      * @param from (optional) 
      * @param to (optional) 
+     * @return OK
+     */
+    listSefOrphanCoupons(companyId: string, from: string | undefined, to: string | undefined): Promise<SefOrphanCouponResponse[]> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/sef/orphans?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (from === null)
+            throw new globalThis.Error("The parameter 'from' cannot be null.");
+        else if (from !== undefined)
+            url_ += "from=" + encodeURIComponent("" + from) + "&";
+        if (to === null)
+            throw new globalThis.Error("The parameter 'to' cannot be null.");
+        else if (to !== undefined)
+            url_ += "to=" + encodeURIComponent("" + to) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processListSefOrphanCoupons(_response);
+        });
+    }
+
+    protected processListSefOrphanCoupons(response: Response): Promise<SefOrphanCouponResponse[]> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as SefOrphanCouponResponse[];
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SefOrphanCouponResponse[]>(null as any);
+    }
+
+    /**
+     * @param from (optional) 
+     * @param to (optional) 
      * @param registerId (optional) 
      * @return OK
      */
@@ -40647,6 +40696,16 @@ export interface SefCredentialResponse {
     configured: boolean;
     tenantId?: string | undefined;
     setAt?: string | undefined;
+
+    [key: string]: any;
+}
+
+export interface SefOrphanCouponResponse {
+    idempotencyKey: string;
+    couponId: number;
+    issuedAt: string;
+    state: string;
+    kind: string;
 
     [key: string]: any;
 }
