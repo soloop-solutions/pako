@@ -33,6 +33,14 @@ public class LocalHostTests
 
     private static string TempDirectory() => Path.Combine(Path.GetTempPath(), "sef-local-host-tests", Guid.NewGuid().ToString("N"));
 
+    private static LocalStartupResult ValidateWith(params (string Key, string Value)[] settings)
+    {
+        var data = new Dictionary<string, string?> { ["SEF_LOCAL_DATA"] = TempDirectory(), ["SEF_LOCAL_TOKEN"] = LocalHost.NewToken() };
+        foreach (var (key, value) in settings) data[key] = value;
+        return LocalStartupResult.Validate(new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .Add(new Microsoft.Extensions.Configuration.Memory.MemoryConfigurationSource { InitialData = data }).Build());
+    }
+
     private static string[] Args(string directory, string? token, params string[] more)
     {
         var args = new List<string> { "--environment", "Testing", $"--SEF_LOCAL_DATA={directory}" };
@@ -180,9 +188,11 @@ public class LocalHostTests
         var directory = TempDirectory();
 
         var exit = await LocalProgram.Main(Args(directory, LocalHost.NewToken(), "--urls", "http://127.0.0.1:5099", "--Kestrel:Endpoints:Http:Url=http://0.0.0.0:0"));
+        var refused = ValidateWith(("urls", "http://127.0.0.1:5099"), ("Kestrel:Endpoints:Http:Url", "http://0.0.0.0:0"));
 
         Assert.Equal(64, exit);
         Assert.False(File.Exists(Path.Combine(directory, "sef.lock")));
+        Assert.Equal((64, "Kestrel:Endpoints is not allowed; Sef.Local listens only on ASPNETCORE_URLS."), (refused.ExitCode, refused.Message));
     }
 
     [Theory]
@@ -195,8 +205,28 @@ public class LocalHostTests
     public async Task HttpPorts_Env_Refused(string key)
     {
         var exit = await LocalProgram.Main(Args(TempDirectory(), LocalHost.NewToken(), "--urls", "http://127.0.0.1:5099", $"--{key}=5000"));
+        var refused = ValidateWith(("urls", "http://127.0.0.1:5099"), (key, "5000"));
 
         Assert.Equal(64, exit);
+        Assert.Equal((64, $"{key} is not allowed; Sef.Local listens only on ASPNETCORE_URLS."), (refused.ExitCode, refused.Message));
+    }
+
+    [Theory]
+    [InlineData("Testing", "http://127.0.0.1:99999")]
+    [InlineData("Testing", "http://127.0.0.1:65536")]
+    [InlineData("Testing", "http://127.0.0.1:5099;http://127.0.0.1:70000")]
+    [InlineData("Production", "http://127.0.0.1:0")]
+    public async Task LoopbackUrl_PortOutOfRange_RefusesToStart(string environment, string urls)
+    {
+        var directory = TempDirectory();
+
+        var exit = await LocalProgram.Main(["--environment", environment, $"--SEF_LOCAL_DATA={directory}", $"--SEF_LOCAL_TOKEN={LocalHost.NewToken()}", "--urls", urls]);
+
+        Assert.Equal(64, exit);
+        Assert.False(File.Exists(Path.Combine(directory, "sef.lock")));
+        Assert.True(LocalOptions.IsLoopbackUrls("http://127.0.0.1:65535"));
+        Assert.True(LocalOptions.IsLoopbackUrls("http://127.0.0.1:0", allowPortZero: true));
+        Assert.False(LocalOptions.IsLoopbackUrls("http://127.0.0.1:0"));
     }
 
     [Fact]

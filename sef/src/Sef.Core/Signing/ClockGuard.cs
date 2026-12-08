@@ -1,0 +1,147 @@
+using System.Collections.Concurrent;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Sef.Contracts;
+using Sef.Core.Store;
+
+namespace Sef.Core.Signing;
+
+public sealed class ClockGuardOptions
+{
+    public TimeSpan BackwardsTolerance { get; init; } = TimeSpan.FromSeconds(1);
+    public TimeSpan JumpTolerance { get; init; } = TimeSpan.FromMinutes(2);
+    public TimeSpan AtkDriftLimit { get; init; } = TimeSpan.FromMinutes(5);
+    public TimeSpan AtkReanchorWithin { get; init; } = TimeSpan.FromMinutes(2);
+}
+
+public sealed record ClockRefusal(Guid TenantId, DateTimeOffset At, string Reason);
+
+public sealed class ClockGuard
+{
+    private sealed record Mark(DateTimeOffset Wall, long Mono);
+
+    private static readonly string Training = CouponKind.Training.ToString();
+
+    private readonly TimeProvider _wall;
+    private readonly IMonotonicClock _mono;
+    private readonly ClockGuardOptions _options;
+    private readonly ILogger<ClockGuard> _logger;
+    private readonly ConcurrentDictionary<Guid, DateTimeOffset> _highest = new();
+    private readonly ConcurrentDictionary<Guid, bool> _refusing = new();
+    private readonly ConcurrentQueue<ClockRefusal> _refusals = new();
+    private Mark _anchor;
+    private Mark? _atk;
+
+    public ClockGuard(TimeProvider wall, IMonotonicClock mono, ClockGuardOptions options, ILogger<ClockGuard> logger)
+    {
+        _wall = wall;
+        _mono = mono;
+        _options = options;
+        _logger = logger;
+        _anchor = new Mark(wall.GetUtcNow(), mono.ElapsedMilliseconds);
+    }
+
+    public bool HasRefusals => !_refusals.IsEmpty;
+
+    public async Task CheckAsync(SefStoreContext db, Guid tenantId, DateTimeOffset now, CancellationToken ct)
+    {
+        var reason = await RefusalAsync(db, tenantId, now, ct);
+        if (reason is null)
+        {
+            _refusing[tenantId] = false;
+            return;
+        }
+        var wasRefusing = true;
+        _refusing.AddOrUpdate(tenantId, _ => { wasRefusing = false; return true; }, (_, previous) => { wasRefusing = previous; return true; });
+        if (!wasRefusing)
+        {
+            _refusals.Enqueue(new ClockRefusal(tenantId, now, reason));
+            _logger.LogError("Fiscal signing refused for tenant {TenantId}: {Reason}", tenantId, reason);
+        }
+        throw new SefProblemException(ProblemCodes.ClockRejected, 409, reason);
+    }
+
+    public void Signed(Guid tenantId, DateTimeOffset issuedAt)
+    {
+        while (_highest.TryGetValue(tenantId, out var current) && issuedAt > current && !_highest.TryUpdate(tenantId, issuedAt, current))
+        {
+        }
+        Volatile.Write(ref _anchor, new Mark(issuedAt, _mono.ElapsedMilliseconds));
+    }
+
+    public void ObserveServerTime(DateTimeOffset serverTime)
+    {
+        var mono = _mono.ElapsedMilliseconds;
+        var wall = _wall.GetUtcNow();
+        Volatile.Write(ref _atk, new Mark(serverTime, mono));
+        if ((serverTime - wall).Duration() <= _options.AtkReanchorWithin) Volatile.Write(ref _anchor, new Mark(wall, mono));
+    }
+
+    public async Task WriteRefusalsAsync(SefStoreContext db, CancellationToken ct)
+    {
+        var taken = new List<ClockRefusal>();
+        while (_refusals.TryDequeue(out var refusal)) taken.Add(refusal);
+        if (taken.Count == 0) return;
+        try
+        {
+            await using var tx = await db.Dialect.BeginWriteAsync(db, ct);
+            foreach (var refusal in taken)
+            {
+                db.AuditEvents.Add(new SefAuditEvent
+                {
+                    Id = Guid.NewGuid(), TenantId = refusal.TenantId, Kind = AuditKinds.ClockRefused, At = refusal.At.UtcDateTime, Detail = refusal.Reason,
+                });
+            }
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            foreach (var refusal in taken) _refusals.Enqueue(refusal);
+            throw;
+        }
+    }
+
+    private async Task<string?> RefusalAsync(SefStoreContext db, Guid tenantId, DateTimeOffset now, CancellationToken ct)
+    {
+        var highest = await HighestAsync(db, tenantId, ct);
+        if (highest - now > _options.BackwardsTolerance)
+        {
+            return $"The computer clock ({now:yyyy-MM-dd HH:mm:ss} UTC) is earlier than the last fiscal coupon ({highest:yyyy-MM-dd HH:mm:ss} UTC). " +
+                "Correct the date and time before issuing.";
+        }
+
+        var mono = _mono.ElapsedMilliseconds;
+        var anchor = Volatile.Read(ref _anchor);
+        var jump = now - anchor.Wall - TimeSpan.FromMilliseconds(mono - anchor.Mono);
+        if (jump.Duration() > _options.JumpTolerance)
+        {
+            return $"The computer clock jumped by {Minutes(jump)} minutes while Sef.Local was running. Set the correct date and time before issuing.";
+        }
+
+        if (Volatile.Read(ref _atk) is { } atk)
+        {
+            var drift = now - (atk.Wall + TimeSpan.FromMilliseconds(mono - atk.Mono));
+            if (drift.Duration() > _options.AtkDriftLimit)
+            {
+                return $"The computer clock differs from ATK's clock by {Minutes(drift)} minutes. Correct the date and time before issuing.";
+            }
+        }
+        return null;
+    }
+
+    private async Task<DateTimeOffset> HighestAsync(SefStoreContext db, Guid tenantId, CancellationToken ct)
+    {
+        if (_highest.TryGetValue(tenantId, out var cached)) return cached;
+        var stored = await db.Coupons.AsNoTracking()
+            .Where(c => c.TenantId == tenantId && c.Kind != Training)
+            .OrderByDescending(c => c.IssuedAt)
+            .Select(c => (DateTime?)c.IssuedAt)
+            .FirstOrDefaultAsync(ct);
+        var highest = stored is { } s ? new DateTimeOffset(DateTime.SpecifyKind(s, DateTimeKind.Utc)) : DateTimeOffset.MinValue;
+        return _highest.AddOrUpdate(tenantId, highest, (_, current) => current > highest ? current : highest);
+    }
+
+    private static string Minutes(TimeSpan span) => span.TotalMinutes.ToString("+0.0;-0.0", System.Globalization.CultureInfo.InvariantCulture);
+}

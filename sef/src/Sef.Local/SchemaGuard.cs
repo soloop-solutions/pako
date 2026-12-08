@@ -1,0 +1,22 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Sef.Local.Data;
+
+namespace Sef.Local;
+
+public static class SchemaGuard
+{
+    public const int ExitNewerSchema = 78;
+
+    public static async Task<string?> CheckAsync(string dataDirectory, CancellationToken ct)
+    {
+        if (!File.Exists(Path.Combine(dataDirectory, "sef.db"))) return null;
+        var connection = new SqliteConnectionStringBuilder(LocalDbContext.ConnectionString(dataDirectory)) { Pooling = false, Mode = SqliteOpenMode.ReadWrite };
+        await using var db = new LocalDbContext(new DbContextOptionsBuilder<LocalDbContext>().UseSqlite(connection.ToString()).Options);
+        var known = db.Database.GetMigrations().ToHashSet(StringComparer.Ordinal);
+        var unknown = (await db.Database.GetAppliedMigrationsAsync(ct)).Where(m => !known.Contains(m)).ToList();
+        return unknown.Count == 0
+            ? null
+            : $"sef.db was migrated by a newer Sef.Local ({string.Join(", ", unknown)}); install that version or newer, this build will not open it.";
+    }
+}

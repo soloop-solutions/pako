@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Sef.Core.Keys;
 using Sef.Core.Sending;
+using Sef.Core.Signing;
 using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Atk;
@@ -21,11 +22,15 @@ internal sealed class LocalHost : ISefHost
 {
     private readonly WebApplicationFactory<LocalProgram> _factory;
     private readonly MutableClock _clock;
+    private readonly bool _ownsDirectory;
 
-    private LocalHost(WebApplicationFactory<LocalProgram> factory, MutableClock clock, FakeAtk atk, string directory, string token, Guid tenantId)
+    private LocalHost(WebApplicationFactory<LocalProgram> factory, MutableClock clock, LinkedMonotonicClock mono, FakeAtk atk, string directory,
+        bool ownsDirectory, string token, Guid tenantId)
     {
         _factory = factory;
         _clock = clock;
+        _ownsDirectory = ownsDirectory;
+        Mono = mono;
         Atk = atk;
         Directory = directory;
         Token = token;
@@ -43,6 +48,8 @@ internal sealed class LocalHost : ISefHost
 
     public FakeAtk Atk { get; }
 
+    public LinkedMonotonicClock Mono { get; }
+
     public DateTimeOffset Now => _clock.Now;
 
     public string CouponsTable => "coupons";
@@ -54,11 +61,15 @@ internal sealed class LocalHost : ISefHost
     public static string NewToken() =>
         $"sef_{Guid.NewGuid():N}_{Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_')}";
 
-    public static async Task<LocalHost> StartAsync(bool bind = true, Action<ILoggingBuilder>? logging = null, string? directory = null)
+    public static string NewDirectory() => Path.Combine(Path.GetTempPath(), "sef-local-host-tests", Guid.NewGuid().ToString("N"));
+
+    public static async Task<LocalHost> StartAsync(bool bind = true, Action<ILoggingBuilder>? logging = null, string? directory = null, Guid? tenantId = null)
     {
-        directory ??= Path.Combine(Path.GetTempPath(), "sef-local-host-tests", Guid.NewGuid().ToString("N"));
+        var ownsDirectory = directory is null;
+        directory ??= NewDirectory();
         var token = NewToken();
         var clock = MutableClock.StartingNow();
+        var mono = new LinkedMonotonicClock(clock);
         var atk = new FakeAtk();
         var factory = new WebApplicationFactory<LocalProgram>().WithWebHostBuilder(b =>
         {
@@ -73,10 +84,11 @@ internal sealed class LocalHost : ISefHost
             b.ConfigureTestServices(s =>
             {
                 s.AddSingleton<TimeProvider>(clock);
+                s.AddSingleton<IMonotonicClock>(mono);
                 s.AddHttpClient<AtkFiscalClient>().ConfigurePrimaryHttpMessageHandler(() => atk);
             });
         });
-        var host = new LocalHost(factory, clock, atk, directory, token, Guid.NewGuid());
+        var host = new LocalHost(factory, clock, mono, atk, directory, ownsDirectory, token, tenantId ?? Guid.NewGuid());
         if (bind) await host.BindDirectlyAsync();
         return host;
     }
@@ -89,6 +101,12 @@ internal sealed class LocalHost : ISefHost
     }
 
     public void SetNow(DateTimeOffset now) => _clock.Now = now;
+
+    public void JumpWall(TimeSpan by)
+    {
+        _clock.Now += by;
+        Mono.Skew -= by;
+    }
 
     public async Task<Guid> OnboardedRegisterAsync(int branch, int pos)
     {
@@ -134,6 +152,7 @@ internal sealed class LocalHost : ISefHost
         Client.Dispose();
         await _factory.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (!_ownsDirectory) return;
         try
         {
             System.IO.Directory.Delete(Directory, true);
@@ -142,4 +161,15 @@ internal sealed class LocalHost : ISefHost
         {
         }
     }
+}
+
+internal sealed class LinkedMonotonicClock(MutableClock wall) : IMonotonicClock
+{
+    private readonly DateTimeOffset _origin = wall.Now;
+
+    public TimeSpan Skew { get; set; }
+
+    public bool Fail { get; set; }
+
+    public long ElapsedMilliseconds => Fail ? throw new InvalidOperationException("Monotonic clock unavailable.") : (long)(wall.Now - _origin + Skew).TotalMilliseconds;
 }

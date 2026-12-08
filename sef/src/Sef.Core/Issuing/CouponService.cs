@@ -85,7 +85,7 @@ public sealed class CouponService(SefStoreContext db, RegisterStore registers, C
             return (Replay(winner, hash), true);
         }
 
-        if (row.State == DataState.Pending) guard.Signed(new DateTimeOffset(DateTime.SpecifyKind(row.IssuedAt, DateTimeKind.Utc)));
+        if (row.State == DataState.Pending) guard.Signed(tenantId, new DateTimeOffset(DateTime.SpecifyKind(row.IssuedAt, DateTimeKind.Utc)));
         var committed = await db.Coupons.AsNoTracking().SingleAsync(c => c.TenantId == tenantId && c.Id == row.Id, ct);
         return (ToResponse(committed), false);
     }

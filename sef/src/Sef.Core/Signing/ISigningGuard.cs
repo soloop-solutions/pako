@@ -6,14 +6,14 @@ public interface ISigningGuard
 {
     Task EnsureCanSignAsync(SefStoreContext db, SefRegister register, DateTimeOffset now, CancellationToken ct);
 
-    void Signed(DateTimeOffset issuedAt);
+    void Signed(Guid tenantId, DateTimeOffset issuedAt);
 }
 
 public sealed class NoSigningGuard : ISigningGuard
 {
     public Task EnsureCanSignAsync(SefStoreContext db, SefRegister register, DateTimeOffset now, CancellationToken ct) => Task.CompletedTask;
 
-    public void Signed(DateTimeOffset issuedAt)
+    public void Signed(Guid tenantId, DateTimeOffset issuedAt)
     {
     }
 }

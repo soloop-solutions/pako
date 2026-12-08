@@ -25,7 +25,7 @@ public class OutboxStatusTests
         public Task EnsureCanSignAsync(SefStoreContext db, SefRegister register, DateTimeOffset now, CancellationToken ct) =>
             Refuse ? throw new SefProblemException(ProblemCodes.Forbidden, 403, "Signing is blocked.") : Task.CompletedTask;
 
-        public void Signed(DateTimeOffset issuedAt) => SignedAt.Add(issuedAt);
+        public void Signed(Guid tenantId, DateTimeOffset issuedAt) => SignedAt.Add(issuedAt);
     }
 
     private static IssueCouponRequest Sale(Guid registerId, string key, CouponKind kind = CouponKind.Sale) => new(
@@ -100,5 +100,22 @@ public class OutboxStatusTests
 
         Assert.Equal(ContractState.NotSent, result.Coupon.State);
         Assert.Empty(guard.SignedAt);
+    }
+
+    [Fact]
+    public async Task Clock_CloudUnaffected()
+    {
+        var clock = MutableClock.StartingNow();
+        await using var api = await SefApi.CreateAsync(clock);
+        var tenant = Guid.NewGuid();
+        var register = await api.AddRegisterAsync(tenant);
+        var client = new SefClient(api.ClientFor(tenant));
+        var first = await client.IssueCouponAsync(Sale(register.Id, "now") with { Time = clock.Now }, CancellationToken.None);
+
+        clock.Now = clock.Now.AddMinutes(-30);
+        var behind = await client.IssueCouponAsync(Sale(register.Id, "behind") with { Time = clock.Now }, CancellationToken.None);
+
+        Assert.IsType<NoSigningGuard>(api.Services.GetRequiredService<ISigningGuard>());
+        Assert.Equal(first.Coupon.IssuedAt.AddMinutes(-30), behind.Coupon.IssuedAt);
     }
 }

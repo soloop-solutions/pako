@@ -115,6 +115,8 @@ public static class AuditKinds
     public const string NumberingFloorSet = "NumberingFloorSet";
     public const string RejectedQueueViewed = "RejectedQueueViewed";
     public const string TenantBound = "TenantBound";
+    public const string ClockRefused = "ClockRefused";
+    public const string RegistersRestored = "RegistersRestored";
 }
 
 public class SefAuditEvent

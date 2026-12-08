@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.EntityFrameworkCore;
 using Sef.Core.Atk;
 using Sef.Core.Keys;
+using Sef.Core.Signing;
 using Sef.Core.Store;
 using Sef.Hosting;
 using Sef.Local.Auth;
@@ -18,14 +19,24 @@ public sealed class LocalProgram
 {
     public static async Task<int> Main(string[] args)
     {
+        if (LocalCli.IsCommand(args)) return await LocalCli.RunAsync(args, Console.Out, Console.Error);
+
         var builder = WebApplication.CreateBuilder(args);
         var environment = builder.Environment;
 
-        var startup = LocalStartupResult.Validate(builder.Configuration);
+        var allowPortZero = environment.IsDevelopment() || environment.IsEnvironment("Testing");
+        var startup = LocalStartupResult.Validate(builder.Configuration, allowPortZero);
         if (startup.Options is not { } local || startup.Lock is not { } instanceLock)
         {
             await Console.Error.WriteLineAsync(startup.Message);
             return startup.ExitCode;
+        }
+
+        if (await SchemaGuard.CheckAsync(local.DataDirectory, CancellationToken.None) is { } newerSchema)
+        {
+            instanceLock.Dispose();
+            await Console.Error.WriteLineAsync(newerSchema);
+            return SchemaGuard.ExitNewerSchema;
         }
 
         SefAtkOptions atkOptions;
@@ -59,6 +70,7 @@ public sealed class LocalProgram
         });
 
         builder.Services.AddSingleton(instanceLock);
+        builder.Services.AddHostedService<InstanceLockRelease>();
         builder.Services.AddSingleton(local);
         builder.Services.AddDbContext<LocalDbContext>(options => options.UseSqlite(LocalDbContext.ConnectionString(local.DataDirectory)));
         builder.Services.AddScoped<SefStoreContext>(sp => sp.GetRequiredService<LocalDbContext>());
@@ -67,7 +79,12 @@ public sealed class LocalProgram
         builder.Services.AddOpenApi();
 
         builder.Services.AddSingleton<IKeyStore>(keyStore);
-        builder.Services.AddSefEngine(builder.Configuration, atkOptions, out _);
+        builder.Services.AddSingleton<IMonotonicClock, TickCountClock>();
+        builder.Services.AddSingleton(new ClockGuardOptions());
+        builder.Services.AddSingleton<ClockGuard>();
+        builder.Services.AddSingleton<ISigningGuard, LocalSigningGuard>();
+        builder.Services.AddSefEngine(builder.Configuration, atkOptions, out var atkClient);
+        atkClient.AddHttpMessageHandler(sp => new AtkDateObserver(sp.GetRequiredService<ClockGuard>()));
         builder.Services.AddAuthentication(LocalTokenAuthenticationHandler.Scheme)
             .AddScheme<AuthenticationSchemeOptions, LocalTokenAuthenticationHandler>(LocalTokenAuthenticationHandler.Scheme, null);
         builder.Services.AddAuthorizationBuilder()
@@ -81,6 +98,7 @@ public sealed class LocalProgram
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseMiddleware<UnboundMiddleware>();
+        app.UseMiddleware<ClockAuditMiddleware>();
         app.MapOpenApi().AllowAnonymous();
         app.MapGet("/healthz", () => Results.Text("ok")).AllowAnonymous().ExcludeFromDescription();
         app.MapControllers();
@@ -89,7 +107,7 @@ public sealed class LocalProgram
         app.Lifetime.ApplicationStarted.Register(() =>
         {
             var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses ?? [];
-            if (addresses.Any(a => !LocalOptions.IsLoopbackUrls(a)))
+            if (addresses.Any(a => !LocalOptions.IsLoopbackUrls(a, allowPortZero)))
             {
                 exitCode = LocalOptions.ExitUsage;
                 Console.Error.WriteLine("Sef.Local is listening on a non-loopback address; stopping.");

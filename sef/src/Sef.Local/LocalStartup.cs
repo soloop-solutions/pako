@@ -7,7 +7,7 @@ public sealed record LocalStartupResult(int ExitCode, string? Message, LocalOpti
 
     public static LocalStartupResult Refuse(int code, string message) => new(code, message, null, null);
 
-    public static LocalStartupResult Validate(IConfiguration config)
+    public static LocalStartupResult Validate(IConfiguration config, bool allowPortZero = false)
     {
         var dataDirectory = config["SEF_LOCAL_DATA"];
         if (string.IsNullOrWhiteSpace(dataDirectory)) return Refuse(LocalOptions.ExitUsage, "SEF_LOCAL_DATA is required.");
@@ -18,7 +18,7 @@ public sealed record LocalStartupResult(int ExitCode, string? Message, LocalOpti
         if (!LocalOptions.TryParseToken(token, out var credentialId)) return Refuse(LocalOptions.ExitUsage, "SEF_LOCAL_TOKEN is malformed.");
 
         var urls = config["urls"] ?? config["ASPNETCORE_URLS"];
-        if (!LocalOptions.IsLoopbackUrls(urls)) return Refuse(LocalOptions.ExitUsage, "ASPNETCORE_URLS must contain only http://127.0.0.1:<port> addresses.");
+        if (!LocalOptions.IsLoopbackUrls(urls, allowPortZero)) return Refuse(LocalOptions.ExitUsage, "ASPNETCORE_URLS must contain only http://127.0.0.1:<port> addresses.");
 
         if (config.GetSection("Kestrel:Endpoints").GetChildren().Any())
         {
