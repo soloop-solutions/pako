@@ -949,7 +949,7 @@ async function start(): Promise<void> {
   let apiTillPort = tillPort
   const moveSefIfPortTaken = async () => {
     if (!sef || !sefPlan) return
-    const port = await sefPortForRestart(sefPlan.port, { isPortFree: (p) => isPortFree(p), getFreePort, reservedPorts: [apiPort, pgPort, config.tillPort] })
+    const port = await sefPortForRestart(sefPlan.port, { isPortFree: (p) => isPortFree(p), getFreePort, reservedPorts: [apiPort, pgPort, config.tillPort, ...(apiTillPort === undefined ? [] : [apiTillPort])] })
     if (port === sefPlan.port) return
     console.error(`[sef] port ${sefPlan.port} is taken by another program; moving Sef.Local to ${port}`)
     sefPlan.port = port
