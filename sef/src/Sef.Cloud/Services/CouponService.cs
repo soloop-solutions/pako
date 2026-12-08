@@ -29,6 +29,13 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
         return row is null ? null : ToResponse(row);
     }
 
+    public async Task<CouponResponse?> FindByKeyAsync(Guid tenantId, string key, Guid? registerId, CancellationToken ct)
+    {
+        var row = await db.Coupons.AsNoTracking()
+            .SingleOrDefaultAsync(c => c.TenantId == tenantId && c.IdempotencyKey == key && (registerId == null || c.RegisterId == registerId), ct);
+        return row is null ? null : ToResponse(row);
+    }
+
     public async Task<(CouponResponse Response, bool Replayed)> IssueAsync(Guid tenantId, IssueCouponRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey) || request.IdempotencyKey.Length > MaxIdempotencyKeyLength)

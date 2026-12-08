@@ -29,6 +29,9 @@ public sealed class SefClient(HttpClient http)
     public async Task<CouponResponse> GetCouponAsync(Guid id, CancellationToken ct) =>
         (await SendAsync<CouponResponse>(HttpMethod.Get, $"v1/coupons/{id}", null, ct)).Body;
 
+    public async Task<CouponResponse> GetCouponByKeyAsync(string idempotencyKey, CancellationToken ct) =>
+        (await SendAsync<CouponResponse>(HttpMethod.Get, $"v1/coupons/by-key/{Uri.EscapeDataString(idempotencyKey)}", null, ct)).Body;
+
     public async Task<CouponResponse> RetryCouponAsync(Guid id, CancellationToken ct) =>
         (await SendAsync<CouponResponse>(HttpMethod.Post, $"v1/coupons/{id}/retry", null, ct)).Body;
 

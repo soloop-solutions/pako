@@ -31,6 +31,14 @@ public class CouponsController(ICredentialScope tenant, CouponService coupons, C
             ? Ok(coupon)
             : NotFound(new ProblemResponse(ProblemCodes.NotFound, "The coupon does not exist."));
 
+    [HttpGet("coupons/by-key/{idempotencyKey}")]
+    [ProducesResponseType<CouponResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetCouponByKey(string idempotencyKey, CancellationToken ct) =>
+        await coupons.FindByKeyAsync(tenant.TenantId, idempotencyKey, tenant.RegisterId, ct) is { } coupon
+            ? Ok(coupon)
+            : NotFound(new ProblemResponse(ProblemCodes.NotFound, "The coupon does not exist."));
+
     [HttpPost("coupons/{id:guid}/retry")]
     [ProducesResponseType<CouponResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemResponse>(StatusCodes.Status404NotFound)]
