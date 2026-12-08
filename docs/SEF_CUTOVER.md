@@ -417,12 +417,11 @@ Already diverged in the lifted copy only: neutral wording of the PAKO mentions i
 comments and two key-store tests, and the test connection variable `SEF_TEST_POSTGRES_CONNECTION`
 (the in-repo tests read `PAKO_TEST_POSTGRES_CONNECTION`).
 
-Status as of 2026-12-08: `~/dev/sef` (HEAD `ff90d3b`) is in sync with the in-repo `sef/` as of worktree commit
-`22edc49` (Plan 4); the mirror was re-applied commit by commit: the 18 `sef/` commits from `81669a3` (Cloud parity pins)
-through `ff18ad8` (`is-pristine` exclusive and read-only), and the `sef/README.md` part of `22edc49` as `ff90d3b`
-(the lifted README kept its own text, the intro and the Sef.Local section were merged in by hand). `dotnet test
-Sef.slnx` there passes 360 of 360 (`Sef.Tests`) and 155 of 155 (`Sef.Local.Tests`), equal to the worktree. The only
-differences left are the divergences above, the lifted README, `.github/` and `docs/` of the lifted repository.
+Status as of 2026-12-09: `~/dev/sef` (HEAD `e03b5d3`) is in sync with the in-repo `sef/` as of worktree commit
+`1fa857b`; the six `sef/` commits since `22edc49` (clock heal, `reset-clock-floor`, restored-register refusal, CLI
+migration, clock floor) were applied with `git am -3`, plus `e03b5d3` (readme wording). `dotnet test Sef.slnx` there
+passes 360 of 360 (`Sef.Tests`) and 176 of 176 (`Sef.Local.Tests`), equal to the worktree. The only differences left
+are the divergences above, the lifted README, `.github/` and `docs/` of the lifted repository.
 Not mirrored: `docs/SEF_CUTOVER.md` section 11 (the README of the mirror points at it).
 
 ## 10. Acceptance before `Sef:AllowRemote`
