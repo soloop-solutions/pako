@@ -363,6 +363,13 @@ public class RegistersApiTests
             Assert.DoesNotContain("fk1.", output);
             foreach (var secret in secrets) Assert.DoesNotContain(secret, output);
         }
+        var scalar = held.ExportParameters(true).D!;
+        foreach (var output in new[] { text, list })
+        {
+            Assert.DoesNotContain(Convert.ToBase64String(scalar), output);
+            Assert.DoesNotContain(Convert.ToBase64String(scalar).Replace("+", "\\u002B"), output);
+            Assert.DoesNotContain(Convert.ToHexString(scalar), output, StringComparison.OrdinalIgnoreCase);
+        }
         Assert.Contains(h.Logs.Lines, l => l.Contains(register.Id.ToString()));
     }
 

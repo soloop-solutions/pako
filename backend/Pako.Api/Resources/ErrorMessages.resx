@@ -2173,6 +2173,12 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
     <value>The fiscal service or ATK cannot be reached. Try again later.</value>
   </data>
   <data name="PosSefOnboardingRefused" xml:space="preserve">
-    <value>The fiscal service refused the request: {0}</value>
+    <value>The fiscal service refused the onboarding request. Check the register's fiscal details and try again.</value>
+  </data>
+  <data name="PosSefRegisterConflict" xml:space="preserve">
+    <value>A register with this branch and POS number already exists in the fiscal service. It was not linked.</value>
+  </data>
+  <data name="PosSefAtkRejected" xml:space="preserve">
+    <value>ATK refused the onboarding request. Check the verification code and the business details, then try again.</value>
   </data>
 </root>

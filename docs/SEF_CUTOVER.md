@@ -18,7 +18,9 @@ PAKO chooses how it issues coupons with `Sef:Mode` (read once at startup by `Sef
 | `Remote` | the SEF | the SEF (and, until blocker (ii) is fixed, PAKO as well) | on every non-training sale |
 
 - `Shadow` and `Remote` need `Sef:BaseUrl` (https; plain http only to localhost in Development) and
-  `Sef:ApiKey` (a tenant-wide SEF credential for the company). PAKO refuses to start without them.
+  `Sef:ApiKey` (one tenant-wide SEF credential, minted with `mint-credential --tenant <guid>`).
+  PAKO refuses to start without them. The key is process-wide: every PAKO company on that instance
+  uses the same SEF tenant (see blocker (vii)).
 - `Remote` outside Development also needs `Sef:AllowRemote=true`, or PAKO refuses to start. The
   Testing environment is no longer exempt: a test that wants Remote sets the flag explicitly.
 - Training registers never reach the SEF in any mode.
@@ -35,8 +37,12 @@ PAKO chooses how it issues coupons with `Sef:Mode` (read once at startup by `Sef
   - the first call creates the SEF register (`POST /v1/registers`) from the PAKO register and its
     store (branch = `pos_stores.FiscalBranchNumber`, POS = `pos_registers.FiscalPosNumber`,
     NUI = the company's fiscal number, fiscalization number, store location) and stores the SEF id in
-    `pos_registers.SefRegisterId`. If the SEF already has a register with that branch and POS for
-    the tenant, PAKO links to it;
+    `pos_registers.SefRegisterId`. PAKO links only a register it created in that call. If the SEF
+    already has a register with that branch and POS in the tenant, PAKO refuses with 409
+    `PosSefRegisterConflict` and links nothing (the existing register may belong to another PAKO
+    company, see blocker (vii));
+  - `atk-onboard` first runs the same PAKO pending-coupon check as in-process onboarding (400
+    `PosReonboardPendingCoupons` while the register has PAKO coupons Pending at ATK);
   - `atk-verify` calls `POST /v1/registers/{id}/verify`, `atk-onboard` calls
     `POST /v1/registers/{id}/onboard`, `certificate` calls `PUT /v1/registers/{id}/certificate`
     (it needs a linked register, otherwise 400 `PosSefRegisterNotLinked`);
@@ -85,6 +91,10 @@ branch/POS. The SEF derives the next `CouponId` from the highest `CouponId` of t
 coupons in that branch/POS range, Training included (`SefNumbering`). It knows nothing about PAKO's
 `fiscal_documents`.
 
+`:sef_tenant_id` below is the SEF tenant guid, the one passed to `mint-credential --tenant` for the
+credential in PAKO's `Sef:ApiKey`. It is not a PAKO company id. `:sef_register_id` is
+`pos_registers."SefRegisterId"` of the register being switched.
+
 Rule: for each register switched to Remote, the first SEF `CouponId` must be strictly greater than
 the highest PAKO `CouponId` for the same branch/POS, Training coupons included:
 
@@ -99,12 +109,15 @@ GROUP BY s."FiscalBranchNumber", r."FiscalPosNumber";
 ```
 
 ```sql
--- SEF: highest coupon id per branch/POS of the tenant
-SELECT r."Branch", r."Pos", max(c."CouponId") AS max_coupon_id
-FROM sef.coupons c
-JOIN sef.registers r ON r."Id" = c."RegisterId"
-WHERE c."TenantId" = :company_id
-GROUP BY r."Branch", r."Pos";
+-- SEF: highest coupon id in the branch/POS range of the register being switched.
+-- SefNumbering takes the max over the whole tenant range, so every SEF register on that
+-- branch/POS counts (a shadow register on the same pair, or another PAKO company's register).
+SELECT r."Id" AS sef_register_id, max(c."CouponId") AS max_coupon_id
+FROM sef.registers target
+JOIN sef.registers r ON r."TenantId" = target."TenantId" AND r."Branch" = target."Branch" AND r."Pos" = target."Pos"
+LEFT JOIN sef.coupons c ON c."TenantId" = r."TenantId" AND c."RegisterId" = r."Id"
+WHERE target."Id" = :sef_register_id AND target."TenantId" = :sef_tenant_id
+GROUP BY r."Id";
 ```
 
 The SEF has no way to seed this floor today (see blocker (v)). Until it does, the only safe state
@@ -112,15 +125,17 @@ is: no register is switched to Remote.
 
 Overlap check before switching (must return no rows): every `CouponId` the SEF holds for the
 branch/POS must be above PAKO's maximum, and no SEF coupon may reuse a number PAKO has reported to
-ATK. Export the SEF coupon ids for the tenant to CSV (`\copy (SELECT "CouponId" FROM sef.coupons
-WHERE "TenantId" = :company_id AND "Kind" <> 'Training') TO 'sef_ids.csv' CSV`), load them into a
-temporary table `sef_ids(coupon_id bigint)` in the PAKO database, then:
+ATK. Export the SEF coupon ids of the register to CSV (`\copy (SELECT "CouponId" FROM sef.coupons
+WHERE "TenantId" = :sef_tenant_id AND "RegisterId" = :sef_register_id AND "Kind" <> 'Training') TO
+'sef_ids.csv' CSV`), load them into a temporary table `sef_ids(coupon_id bigint)` in the PAKO
+database, then:
 
 ```sql
 SELECT d."CouponId", d."AtkStatus", d."IssuedAt"
 FROM fiscal_documents d
+JOIN pos_registers r ON r."Id" = d."RegisterId"
 JOIN sef_ids s ON s.coupon_id = d."CouponId"
-WHERE d."CompanyId" = :company_id;
+WHERE d."CompanyId" = :company_id AND r."SefRegisterId" = :sef_register_id;
 ```
 
 DailyNumber: the SEF counts its own coupons per register per Kosovo day and starts at 1. Switch a
@@ -152,7 +167,8 @@ Pilot on one register of one company, agreed with Erion, before any wider rollou
 1. Close the register's session; check section 4 returns no rows.
 2. Record the PAKO maximum `CouponId` for the register's branch/POS (section 3).
 3. Clear any shadow link: `SefRegisterId` must be NULL or already point to the real SEF register.
-4. Make sure the SEF has a tenant-wide credential for the company and that its
+4. Make sure PAKO's process-wide `Sef:ApiKey` is a tenant-wide credential of the SEF tenant
+   reserved for this pilot company (blocker (vii)), and that the SEF's
    `SEF_ATK_APPLICATION_ID` is the same application id PAKO uses (`ATK_APPLICATION_ID`); the SEF
    signs with its own configured value.
 5. Switch PAKO to `Sef:Mode=Remote` with `Sef:AllowRemote=true` (only after every BLOCKER is closed).
@@ -190,7 +206,7 @@ SEF side, export the tenant's real coupons since the cutover (run on the SEF dat
 \copy (
   SELECT c."IdempotencyKey", c."CouponId", c."Kind", c."IssuedAt"
   FROM sef.coupons c
-  WHERE c."TenantId" = :company_id
+  WHERE c."TenantId" = :sef_tenant_id
     AND c."RegisterId" = :sef_register_id
     AND c."IssuedAt" >= :cutover
     AND c."Kind" <> 'Training'
@@ -278,3 +294,12 @@ None of these is built. Remote stays behind `Sef:AllowRemote` until each is clos
   `[ERION TO CONFIRM: floor column on sef.registers vs importing PAKO's fiscal_documents into sef.coupons as history.]`
 - **(vi) Per-register or per-company switch.** `Sef:Mode` is process-wide; a pilot of one register
   is only possible on a dedicated PAKO instance until a narrower switch exists.
+- **(vii) Tenant isolation between PAKO companies.** One process-wide `Sef:ApiKey` means one SEF
+  tenant for every PAKO company on the instance. Branch/POS pairs and coupon ids then collide across
+  companies (two companies can both have branch 1 / POS 1), and the SEF numbers them from one shared
+  range. A design decision is required before any multi-company Remote use:
+  option A, one SEF tenant per PAKO company, with a per-company encrypted credential stored in PAKO;
+  option B, the NUI in the SEF register identity (unique `(TenantId, BusinessId, Branch, Pos)`,
+  coupon ids unique per `(TenantId, BusinessId)`, `BusinessId` in `RegisterResponse`). Until it is
+  decided, a Remote pilot is limited to ONE company per PAKO instance and per SEF tenant.
+  `[ERION TO CONFIRM: option A or B, and the one-company pilot limit.]`

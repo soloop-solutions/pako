@@ -41,10 +41,12 @@ public class PosController : ControllerBase
     private readonly CompanyAccessContext _access;
 
     private readonly PosOperatorService _operators;
+    private readonly ILogger<PosController> _logger;
 
     public PosController(PakoDbContext db, PosService pos, PriceListService prices, IStringLocalizer<ErrorMessages> localizer, CompanyAccessContext access,
-        PosOperatorService operators)
+        PosOperatorService operators, ILogger<PosController>? logger = null)
     {
+        _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<PosController>.Instance;
         _db = db;
         _pos = pos;
         _prices = prices;
@@ -193,7 +195,10 @@ public class PosController : ControllerBase
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
         if (request.CertificatePem.Contains("PRIVATE KEY", StringComparison.OrdinalIgnoreCase)) return BadRequest(_localizer["PosPrivateKeyRefused"].Value);
-        if (sefMode?.Mode == SefMode.Remote) return await SaveCertificateThroughSefAsync(register, request.CertificatePem, sefClient!);
+        if (sefMode?.Mode == SefMode.Remote)
+        {
+            return sefClient is null ? SefClientMissing(register) : await SaveCertificateThroughSefAsync(register, request.CertificatePem, sefClient);
+        }
         var holdsKey = !string.IsNullOrEmpty(register.EncryptedPrivateKeyPem);
         if (atkOptions.Strict && atkOptions.CaRoots.Count == 0 && !holdsKey) return BadRequest(_localizer["PosCertificateUploadDisabled"].Value);
 
@@ -298,15 +303,16 @@ public class PosController : ControllerBase
 
         if (sefMode?.Mode == SefMode.Remote)
         {
+            if (sefClient is null) return SefClientMissing(register);
             try
             {
-                var sefRegisterId = await LinkSefRegisterAsync(register, store, nui, sefClient!);
-                var verified = await sefClient!.VerifyRegisterAsync(sefRegisterId, CancellationToken.None);
+                if (await LinkSefRegisterAsync(register, store, nui, sefClient) is not { } sefRegisterId) return Conflict(_localizer["PosSefRegisterConflict"].Value);
+                var verified = await sefClient.VerifyRegisterAsync(sefRegisterId, CancellationToken.None);
                 return Ok(new Contracts.AtkVerifyResponse(verified.BusinessName, verified.VerificationCode));
             }
             catch (Exception ex) when (ex is SefProblemException or SefUnavailableException)
             {
-                return SefOnboardingError(ex);
+                return SefOnboardingError(ex, register);
             }
         }
 
@@ -342,12 +348,21 @@ public class PosController : ControllerBase
         var nui = PosService.BusinessIdOf(company);
         if (nui == 0) return BadRequest(_localizer["PosNuiMissing"].Value);
 
+        var applicationId = atkOptions.ApplicationId;
+
+        if (register.CertificatePem is not null
+            && await _db.FiscalDocuments.AnyAsync(d => d.RegisterId == registerId && d.AtkStatus == AtkStatus.Pending))
+        {
+            return BadRequest(_localizer["PosReonboardPendingCoupons"].Value);
+        }
+
         if (sefMode?.Mode == SefMode.Remote)
         {
+            if (sefClient is null) return SefClientMissing(register);
             try
             {
-                var sefRegisterId = await LinkSefRegisterAsync(register, store, nui, sefClient!);
-                var onboarded = await sefClient!.OnboardRegisterAsync(sefRegisterId,
+                if (await LinkSefRegisterAsync(register, store, nui, sefClient) is not { } sefRegisterId) return Conflict(_localizer["PosSefRegisterConflict"].Value);
+                var onboarded = await sefClient.OnboardRegisterAsync(sefRegisterId,
                     new Sef.Contracts.OnboardRegisterRequest(request.VerificationCode, request.BusinessName), CancellationToken.None);
                 if (StoreSefCertificate(register, onboarded, "AtkOnboarded") is not { } saved) return StatusCode(502, _localizer["PosCertificateInvalid"].Value);
                 await _db.SaveChangesAsync();
@@ -355,16 +370,8 @@ public class PosController : ControllerBase
             }
             catch (Exception ex) when (ex is SefProblemException or SefUnavailableException)
             {
-                return SefOnboardingError(ex);
+                return SefOnboardingError(ex, register);
             }
-        }
-
-        var applicationId = atkOptions.ApplicationId;
-
-        if (register.CertificatePem is not null
-            && await _db.FiscalDocuments.AnyAsync(d => d.RegisterId == registerId && d.AtkStatus == AtkStatus.Pending))
-        {
-            return BadRequest(_localizer["PosReonboardPendingCoupons"].Value);
         }
 
         // Generate ECDSA P-256 key and CSR.
@@ -447,13 +454,20 @@ public class PosController : ControllerBase
         }
         catch (Exception ex) when (ex is SefProblemException or SefUnavailableException)
         {
-            return SefOnboardingError(ex);
+            return SefOnboardingError(ex, register, certificateUpload: true);
         }
         await _db.SaveChangesAsync();
         return Ok(await RegisterResponseAsync(register));
     }
 
-    private async Task<Guid> LinkSefRegisterAsync(PosRegister register, Store store, ulong nui, SefClient sef)
+    private ObjectResult SefClientMissing(PosRegister register)
+    {
+        _logger.LogError("Sef:Mode is Remote but no SEF client is configured; register {RegisterId} of company {CompanyId} was not onboarded",
+            register.Id, register.CompanyId);
+        return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+    }
+
+    private async Task<Guid?> LinkSefRegisterAsync(PosRegister register, Store store, ulong nui, SefClient sef)
     {
         if (register.SefRegisterId is { } linked) return linked;
         SefRegisterResponse created;
@@ -464,10 +478,9 @@ public class PosController : ControllerBase
         }
         catch (SefProblemException ex) when (ex.Code == SefProblemCodes.RegisterExists)
         {
-            var existing = (await sef.ListRegistersAsync(CancellationToken.None))
-                .FirstOrDefault(r => r.IsActive && r.Branch == store.FiscalBranchNumber && r.Pos == register.FiscalPosNumber);
-            if (existing is null) throw;
-            created = existing;
+            _logger.LogError("The SEF already holds a register for register {RegisterId} of company {CompanyId} (branch/POS taken); it was not linked",
+                register.Id, register.CompanyId);
+            return null;
         }
         register.SefRegisterId = created.Id;
         StageFiscalEvent(register, "SefRegisterLinked", $"sefRegisterId={created.Id}");
@@ -498,9 +511,14 @@ public class PosController : ControllerBase
         return (notAfter, thumbprint);
     }
 
-    private ObjectResult SefOnboardingError(Exception error)
+    private ObjectResult SefOnboardingError(Exception error, PosRegister register, bool certificateUpload = false)
     {
-        if (error is not SefProblemException ex) return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+        if (error is not SefProblemException ex)
+        {
+            _logger.LogWarning("The SEF could not be reached while onboarding register {RegisterId}: {Reason}", register.Id, error.Message);
+            return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+        }
+        _logger.LogWarning("The SEF refused onboarding of register {RegisterId}: {Code} ({Status}) {Message}", register.Id, ex.Code, ex.Status, ex.Message);
         return ex.Code switch
         {
             SefProblemCodes.KeyUnavailable => StatusCode(503, _localizer["PosFiscalKeyUnavailable"].Value),
@@ -511,8 +529,11 @@ public class PosController : ControllerBase
             SefProblemCodes.RegisterExists => Conflict(_localizer["PosSefRegisterAlreadyOnboarded"].Value),
             SefProblemCodes.CertificateExpired => BadRequest(_localizer["PosCertificateExpired"].Value),
             SefProblemCodes.Unauthorized or SefProblemCodes.Forbidden => StatusCode(502, _localizer["PosSefCredentialRefused"].Value),
+            SefProblemCodes.NotFound => BadRequest(_localizer["PosSefRegisterNotLinked"].Value),
+            SefProblemCodes.AtkRejected => BadRequest(_localizer["PosSefAtkRejected"].Value),
+            SefProblemCodes.Validation when certificateUpload => BadRequest(_localizer["PosCertificateInvalid"].Value),
             _ when ex.Status >= 500 => StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value),
-            _ => BadRequest(_localizer["PosSefOnboardingRefused", ex.Message].Value),
+            _ => BadRequest(_localizer["PosSefOnboardingRefused"].Value),
         };
     }
 

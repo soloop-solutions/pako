@@ -2173,6 +2173,12 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
     <value>Shërbimi fiskal ose ATK nuk arrihen. Provoni përsëri më vonë.</value>
   </data>
   <data name="PosSefOnboardingRefused" xml:space="preserve">
-    <value>Shërbimi fiskal e refuzoi kërkesën: {0}</value>
+    <value>Shërbimi fiskal e refuzoi kërkesën për regjistrim. Kontrolloni të dhënat fiskale të arkës dhe provoni përsëri.</value>
+  </data>
+  <data name="PosSefRegisterConflict" xml:space="preserve">
+    <value>Një arkë me këtë numër dege dhe POS ekziston tashmë në shërbimin fiskal. Ajo nuk u lidh.</value>
+  </data>
+  <data name="PosSefAtkRejected" xml:space="preserve">
+    <value>ATK e refuzoi kërkesën për regjistrim. Kontrolloni kodin e verifikimit dhe të dhënat e biznesit, pastaj provoni përsëri.</value>
   </data>
 </root>

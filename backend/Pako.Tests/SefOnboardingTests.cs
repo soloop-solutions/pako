@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Pako.Api;
 using Pako.Api.Contracts;
+using Pako.Api.Services;
 using Pako.Api.Services.Fiscal;
 using Pako.Api.Services.Sef;
 using Pako.Domain.Pos;
@@ -155,22 +156,73 @@ public partial class PosTests
     }
 
     [Fact]
-    public async Task Remote_Onboard_RegisterExistsAtSef_AdoptsItByBranchAndPos()
+    public async Task Remote_Onboard_RegisterExistsAtSef_IsRefused_NotAdopted()
     {
         var (c, register) = await UnlinkedRegisterAsync();
         var fake = new FakeSefRegisters
         {
             ProblemOn = "POST /v1/registers", Problem = new ProblemResponse(ProblemCodes.RegisterExists, "exists"), ProblemStatus = HttpStatusCode.Conflict,
         };
-        fake.Existing.Add(new SefRegisterResponse(Guid.NewGuid(), 2, 1, null, null, false, true));
-        fake.Existing.Add(new SefRegisterResponse(fake.SefId, 1, 1, null, null, false, true));
+        fake.Existing.Add(new SefRegisterResponse(fake.SefId, 1, 1, null, null, true, true));
 
-        var result = await Pos(c).AtkVerify(c.Id, register.Id, AtkOver(new CountingAtkHandler()), new AtkOptions { ApplicationId = 77 }, RemoteMode, SefOver(fake));
+        var onboard = await Pos(c).AtkOnboard(c.Id, register.Id, new AtkOnboardRequest("123456", "Market Co"), AtkOver(new CountingAtkHandler()),
+            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(fake));
+        var verify = await Pos(c).AtkVerify(c.Id, register.Id, AtkOver(new CountingAtkHandler()), new AtkOptions { ApplicationId = 77 }, RemoteMode, SefOver(fake));
 
-        var verified = (Pako.Api.Contracts.AtkVerifyResponse)Assert.IsType<OkObjectResult>(result.Result).Value!;
-        Assert.Equal(("Market Co", "654321"), (verified.BusinessName, verified.VerificationCode));
-        Assert.Equal(["POST /v1/registers", "GET /v1/registers", $"POST /v1/registers/{fake.SefId}/verify"], fake.Paths);
-        Assert.Equal(fake.SefId, (await ReloadRegisterAsync(c)).SefRegisterId);
+        foreach (var result in new[] { onboard.Result, verify.Result })
+        {
+            var error = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal((409, (object?)Text("PosSefRegisterConflict")), (error.StatusCode, error.Value));
+        }
+        Assert.Equal(["POST /v1/registers", "POST /v1/registers"], fake.Paths);
+        Assert.Empty(fake.Onboarded);
+        var entity = await ReloadRegisterAsync(c);
+        Assert.Equal(((Guid?)null, (string?)null, (string?)null), (entity.SefRegisterId, entity.CertificatePem, entity.EncryptedPrivateKeyPem));
+    }
+
+    [Fact]
+    public async Task Remote_Onboard_PendingPakoCoupons_RefusedBeforeSef()
+    {
+        var (c, register) = await UnlinkedRegisterAsync();
+        var session = await OpenAsync(c, register.Id);
+        var (key, certificate) = TillCertificate(811234567);
+        using (key)
+        {
+            Assert.IsType<OkObjectResult>((await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(certificate), new AtkOptions(), Keys)).Result);
+            Assert.IsAssignableFrom<ObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) },
+                fiscal: SignedCoupon(key, PosService.CouponIdFor(1, 1, 1), 1m, 236m))));
+        }
+        Assert.Equal(AtkStatus.Pending, (await c.Db.FiscalDocuments.AsNoTracking().SingleAsync()).AtkStatus);
+        var fake = new FakeSefRegisters();
+
+        var result = await Pos(c).AtkOnboard(c.Id, register.Id, new AtkOnboardRequest("123456", "Market Co"), AtkOver(new CountingAtkHandler()),
+            new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(fake));
+
+        Assert.Equal(Text("PosReonboardPendingCoupons"), Assert.IsType<BadRequestObjectResult>(result.Result).Value);
+        Assert.Empty(fake.Paths);
+        Assert.Null((await ReloadRegisterAsync(c)).SefRegisterId);
+    }
+
+    [Fact]
+    public async Task Remote_WithoutSefClient_Returns503_AndNeverTouchesTheKey()
+    {
+        var (c, register) = await UnlinkedRegisterAsync();
+        var (key, pem) = TillCertificate(811234567);
+        key.Dispose();
+
+        var results = new[]
+        {
+            (await Pos(c).AtkVerify(c.Id, register.Id, AtkOver(new CountingAtkHandler()), new AtkOptions { ApplicationId = 77 }, RemoteMode)).Result,
+            (await Pos(c).AtkOnboard(c.Id, register.Id, new AtkOnboardRequest("123456", "Market Co"), AtkOver(new CountingAtkHandler()),
+                new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode)).Result,
+            (await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(pem), new AtkOptions(), new ThrowingKeys(), RemoteMode)).Result,
+        };
+
+        foreach (var result in results)
+        {
+            var error = Assert.IsAssignableFrom<ObjectResult>(result);
+            Assert.Equal((503, (object?)Text("PosSefOnboardingUnavailable")), (error.StatusCode, error.Value));
+        }
     }
 
     [Fact]
@@ -214,10 +266,11 @@ public partial class PosTests
     }
 
     [Theory]
-    [InlineData(ProblemCodes.Validation, HttpStatusCode.BadRequest)]
-    [InlineData(ProblemCodes.AtkRejected, HttpStatusCode.BadRequest)]
-    [InlineData(ProblemCodes.RegisterNotReady, HttpStatusCode.Conflict)]
-    public async Task Remote_Onboard_OtherRefusals_CarryTheSefReason(string code, HttpStatusCode status)
+    [InlineData(ProblemCodes.Validation, HttpStatusCode.BadRequest, "PosSefOnboardingRefused")]
+    [InlineData(ProblemCodes.AtkRejected, HttpStatusCode.BadRequest, "PosSefAtkRejected")]
+    [InlineData(ProblemCodes.RegisterNotReady, HttpStatusCode.Conflict, "PosSefOnboardingRefused")]
+    [InlineData(ProblemCodes.NotFound, HttpStatusCode.NotFound, "PosSefRegisterNotLinked")]
+    public async Task Remote_Onboard_OtherRefusals_AreLocalized_NotTheSefText(string code, HttpStatusCode status, string expectedKey)
     {
         var (c, register) = await UnlinkedRegisterAsync();
         var fake = new FakeSefRegisters { ProblemOn = "/onboard", Problem = new ProblemResponse(code, "sef says no"), ProblemStatus = status };
@@ -226,7 +279,8 @@ public partial class PosTests
             new AtkOptions { ApplicationId = 77 }, new ThrowingKeys(), RemoteMode, SefOver(fake));
 
         var error = Assert.IsType<BadRequestObjectResult>(result.Result);
-        Assert.Equal(new NullStringLocalizer<ErrorMessages>()["PosSefOnboardingRefused", "sef says no"].Value, error.Value);
+        Assert.Equal(Text(expectedKey), error.Value);
+        Assert.DoesNotContain("sef says no", (string)error.Value!);
     }
 
     [Fact]
@@ -283,7 +337,7 @@ public partial class PosTests
 
         var result = await Pos(c).SaveCertificate(c.Id, register.Id, new SaveRegisterCertificateRequest(pem), new AtkOptions(), new ThrowingKeys(), RemoteMode, SefOver(fake));
 
-        Assert.Equal(new NullStringLocalizer<ErrorMessages>()["PosSefOnboardingRefused", "subject"].Value, Assert.IsType<BadRequestObjectResult>(result.Result).Value);
+        Assert.Equal(Text("PosCertificateInvalid"), Assert.IsType<BadRequestObjectResult>(result.Result).Value);
         Assert.Null((await ReloadRegisterAsync(c)).CertificatePem);
     }
 
@@ -326,7 +380,7 @@ public partial class PosTests
         try
         {
             foreach (var key in new[] { "PosSefRegisterNotLinked", "PosSefOnboardingInProgress", "PosSefKeyUnreadable", "PosSefRegisterAlreadyOnboarded",
-                         "PosSefCredentialRefused", "PosSefOnboardingUnavailable", "PosSefOnboardingRefused" })
+                         "PosSefCredentialRefused", "PosSefOnboardingUnavailable", "PosSefOnboardingRefused", "PosSefRegisterConflict", "PosSefAtkRejected" })
             {
                 System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("en");
                 var en = Text(key);
