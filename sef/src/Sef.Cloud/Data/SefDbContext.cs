@@ -1,0 +1,74 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+
+namespace Sef.Cloud.Data;
+
+public class SefDbContext(DbContextOptions<SefDbContext> options) : DbContext(options)
+{
+    public const string Schema = "sef";
+
+    public DbSet<SefRegister> Registers => Set<SefRegister>();
+    public DbSet<SefCoupon> Coupons => Set<SefCoupon>();
+    public DbSet<SefTransmissionLog> TransmissionLog => Set<SefTransmissionLog>();
+    public DbSet<SefApiCredential> ApiCredentials => Set<SefApiCredential>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasDefaultSchema(Schema);
+
+        modelBuilder.Entity<SefRegister>(b =>
+        {
+            b.ToTable("registers");
+            b.HasKey(r => r.Id);
+            b.Property(r => r.NuiOrFiscalNo).IsRequired().HasMaxLength(32);
+            b.Property(r => r.StoreLocation).IsRequired().HasMaxLength(256);
+        });
+
+        modelBuilder.Entity<SefCoupon>(b =>
+        {
+            b.ToTable("coupons");
+            b.HasKey(c => c.Id);
+            b.Property(c => c.IdempotencyKey).IsRequired().HasMaxLength(128);
+            b.Property(c => c.RequestHash).IsRequired().HasMaxLength(128);
+            b.Property(c => c.Kind).IsRequired().HasMaxLength(16);
+            b.Property(c => c.State).HasConversion<string>().HasMaxLength(16);
+            b.Property(c => c.VerificationNo).IsRequired().HasMaxLength(16);
+            b.Property(c => c.PosCouponDetails).IsRequired();
+            b.Property(c => c.Signature).IsRequired().HasMaxLength(256);
+            b.Property(c => c.QrCode).IsRequired();
+            b.Property(c => c.AtkError).HasMaxLength(1000);
+            b.HasIndex(c => new { c.TenantId, c.IdempotencyKey }).IsUnique();
+            b.HasIndex(c => new { c.TenantId, c.RegisterId, c.CouponId }).IsUnique();
+            b.HasIndex(c => new { c.State, c.NextRetryAt });
+            b.HasOne<SefRegister>().WithMany().HasForeignKey(c => c.RegisterId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SefTransmissionLog>(b =>
+        {
+            b.ToTable("transmission_log");
+            b.HasKey(l => l.Id);
+            b.Property(l => l.Result).HasConversion<string>().HasMaxLength(16);
+            b.Property(l => l.AtkMessage).HasMaxLength(1000);
+            b.Property(l => l.CouponTotal).HasPrecision(18, 2);
+            b.HasIndex(l => new { l.TenantId, l.Timestamp });
+            b.HasIndex(l => new { l.TenantId, l.RegisterId, l.Timestamp });
+        });
+
+        modelBuilder.Entity<SefApiCredential>(b =>
+        {
+            b.ToTable("api_credentials");
+            b.HasKey(c => c.Id);
+            b.Property(c => c.KeyHash).IsRequired().HasMaxLength(128);
+            b.HasIndex(c => c.KeyHash).IsUnique();
+            b.HasIndex(c => c.TenantId);
+        });
+    }
+}
+
+public class SefDbContextDesignTimeFactory : IDesignTimeDbContextFactory<SefDbContext>
+{
+    public SefDbContext CreateDbContext(string[] args) =>
+        new(new DbContextOptionsBuilder<SefDbContext>()
+            .UseNpgsql(Environment.GetEnvironmentVariable("SEF_DESIGN_CONNECTION") ?? "Host=localhost;Database=sef_design")
+            .Options);
+}

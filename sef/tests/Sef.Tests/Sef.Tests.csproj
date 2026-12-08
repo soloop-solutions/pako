@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sef.Core\Sef.Core.csproj" />
+    <ProjectReference Include="..\..\src\Sef.Cloud\Sef.Cloud.csproj" />
   </ItemGroup>
 
 </Project>
