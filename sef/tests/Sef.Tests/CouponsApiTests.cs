@@ -5,15 +5,15 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Google.Protobuf;
 using Microsoft.EntityFrameworkCore;
-using Sef.Cloud.Data;
 using Sef.Cloud.Services;
 using Sef.Contracts;
 using Sef.Core.Keys;
+using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Atk;
 using Sef.Fiscal.Xk.Issuing;
 using ContractState = Sef.Contracts.CouponState;
-using DataState = Sef.Cloud.Data.CouponState;
+using DataState = Sef.Core.Store.CouponState;
 
 namespace Sef.Tests;
 

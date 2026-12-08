@@ -4,6 +4,7 @@ using Sef.Cloud.Data;
 using Sef.Cloud.Services;
 using Sef.Contracts;
 using Sef.Core.Keys;
+using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 
 namespace Sef.Tests;

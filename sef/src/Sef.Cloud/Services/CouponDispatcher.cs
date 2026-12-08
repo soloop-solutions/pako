@@ -5,44 +5,25 @@ using Microsoft.EntityFrameworkCore;
 using Sef.Cloud.Data;
 using Sef.Contracts;
 using Sef.Core.Sending;
+using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Atk;
-using CouponState = Sef.Cloud.Data.CouponState;
+using CouponState = Sef.Core.Store.CouponState;
 
 namespace Sef.Cloud.Services;
 
 public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeProvider clock, ICredentialScope caller, ILogger<CouponDispatcher> logger)
 {
-    public async Task<bool> TryBeginSendAsync(Guid tenantId, Guid couponId, CancellationToken ct = default)
-    {
-        await db.Database.OpenConnectionAsync(ct);
-        var claimed = await db.Database
-            .SqlQuery<bool>($"SELECT pg_try_advisory_lock(hashtextextended({SendLockKey(tenantId, couponId)}, 0)) AS \"Value\"")
-            .SingleAsync(CancellationToken.None);
-        if (!claimed) await db.Database.CloseConnectionAsync();
-        return claimed;
-    }
-
-    public async Task EndSendAsync(Guid tenantId, Guid couponId)
-    {
-        try
-        {
-            await db.Database
-                .SqlQuery<bool>($"SELECT pg_advisory_unlock(hashtextextended({SendLockKey(tenantId, couponId)}, 0)) AS \"Value\"")
-                .SingleAsync(CancellationToken.None);
-        }
-        finally
-        {
-            await db.Database.CloseConnectionAsync();
-        }
-    }
+    public Task<IAsyncDisposable?> TryBeginSendAsync(Guid tenantId, Guid couponId, CancellationToken ct = default) =>
+        db.Dialect.TryAcquireAsync(db, SendLockKey(tenantId, couponId), ct);
 
     private static string SendLockKey(Guid tenantId, Guid couponId) => $"sef-send:{tenantId:D}:{couponId:D}";
 
     public async Task<bool> SendAsync(SefCoupon coupon, CancellationToken ct)
     {
         var claimedAttempts = coupon.Attempts;
-        if (!await TryBeginSendAsync(coupon.TenantId, coupon.Id, ct)) return false;
+        var held = await TryBeginSendAsync(coupon.TenantId, coupon.Id, ct);
+        if (held is null) return false;
         try
         {
             await db.Entry(coupon).ReloadAsync(ct);
@@ -60,7 +41,7 @@ public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeP
         }
         finally
         {
-            await EndSendAsync(coupon.TenantId, coupon.Id);
+            await held.DisposeAsync();
         }
     }
 
@@ -70,7 +51,8 @@ public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeP
         {
             throw new SefProblemException(ProblemCodes.NotFound, 404, "The coupon does not exist.");
         }
-        if (!await TryBeginSendAsync(tenantId, couponId, ct))
+        var held = await TryBeginSendAsync(tenantId, couponId, ct);
+        if (held is null)
         {
             throw new SefProblemException(ProblemCodes.CouponBeingSent, 409, "The coupon is being sent to ATK right now.");
         }
@@ -94,7 +76,7 @@ public sealed class CouponDispatcher(SefDbContext db, AtkFiscalClient atk, TimeP
         }
         finally
         {
-            await EndSendAsync(tenantId, couponId);
+            await held.DisposeAsync();
         }
     }
 

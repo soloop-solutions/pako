@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Sef.Cloud.Data;
+using Sef.Core.Store;
 using Sef.Fiscal.Xk.Issuing;
 
 namespace Sef.Cloud.Services;
@@ -42,7 +43,7 @@ public sealed class SefNumbering(SefDbContext db) : IFiscalNumbering
     }
 
     public static Task LockRangeAsync(SefDbContext db, Guid tenantId, int branch, int pos, CancellationToken ct) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({$"{tenantId}:{branch}:{pos}"}, 0))", ct);
+        db.Dialect.LockNumberingAsync(db, tenantId, branch, pos, ct);
 
     public static Task<long?> RangeMaxAsync(SefDbContext db, Guid tenantId, int branch, int pos, CancellationToken ct)
     {

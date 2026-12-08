@@ -1,4 +1,4 @@
-namespace Sef.Cloud.Data;
+namespace Sef.Core.Store;
 
 public enum CouponState
 {

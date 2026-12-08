@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Sef.Cloud.Data;
+using Sef.Core.Store;
 
 namespace Sef.Cloud.Auth;
 

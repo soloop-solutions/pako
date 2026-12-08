@@ -5,6 +5,7 @@ using Npgsql;
 using Sef.Cloud.Data;
 using Sef.Contracts;
 using Sef.Core.Keys;
+using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Issuing;
 
@@ -124,14 +125,14 @@ public sealed class OnboardingService(
 
     public async Task<SefRegister> OnboardAsync(Guid tenantId, Guid registerId, OnboardRegisterRequest request, CancellationToken ct)
     {
-        if (!await TryLockAsync(tenantId, registerId, ct)) throw Busy();
+        var held = await TryLockAsync(tenantId, registerId, ct) ?? throw Busy();
         try
         {
             return await OnboardLockedAsync(tenantId, registerId, request, ct);
         }
         finally
         {
-            await UnlockAsync(tenantId, registerId);
+            await UnlockAsync(held, registerId);
         }
     }
 
@@ -149,7 +150,7 @@ public sealed class OnboardingService(
         {
             throw new SefProblemException(ProblemCodes.RegisterExists, 409, "The register is already onboarded: its certificate is valid and its signing key is held.");
         }
-        if (await db.Coupons.AnyAsync(c => c.TenantId == tenantId && c.RegisterId == registerId && c.State == Data.CouponState.Pending, ct))
+        if (await db.Coupons.AnyAsync(c => c.TenantId == tenantId && c.RegisterId == registerId && c.State == Sef.Core.Store.CouponState.Pending, ct))
         {
             throw new SefProblemException(ProblemCodes.PendingCoupons, 409, "The register has coupons waiting to be sent to ATK.");
         }
@@ -202,14 +203,14 @@ public sealed class OnboardingService(
 
     public async Task<SefRegister> UploadCertificateAsync(Guid tenantId, Guid registerId, UploadCertificateRequest request, CancellationToken ct)
     {
-        if (!await TryLockAsync(tenantId, registerId, ct)) throw Busy();
+        var held = await TryLockAsync(tenantId, registerId, ct) ?? throw Busy();
         try
         {
             return await UploadLockedAsync(tenantId, registerId, request, ct);
         }
         finally
         {
-            await UnlockAsync(tenantId, registerId);
+            await UnlockAsync(held, registerId);
         }
     }
 
@@ -315,30 +316,14 @@ public sealed class OnboardingService(
         }
     }
 
-    private async Task<bool> TryLockAsync(Guid tenantId, Guid registerId, CancellationToken ct)
-    {
-        await db.Database.OpenConnectionAsync(ct);
-        var claimed = await db.Database
-            .SqlQuery<bool>($"SELECT pg_try_advisory_lock(hashtextextended({LockKey(tenantId, registerId)}, 0)) AS \"Value\"")
-            .SingleAsync(CancellationToken.None);
-        if (!claimed) await db.Database.CloseConnectionAsync();
-        return claimed;
-    }
+    private Task<IAsyncDisposable?> TryLockAsync(Guid tenantId, Guid registerId, CancellationToken ct) =>
+        db.Dialect.TryAcquireAsync(db, LockKey(tenantId, registerId), ct);
 
-    private async Task UnlockAsync(Guid tenantId, Guid registerId)
+    private async Task UnlockAsync(IAsyncDisposable held, Guid registerId)
     {
         try
         {
-            try
-            {
-                await db.Database
-                    .SqlQuery<bool>($"SELECT pg_advisory_unlock(hashtextextended({LockKey(tenantId, registerId)}, 0)) AS \"Value\"")
-                    .SingleAsync(CancellationToken.None);
-            }
-            finally
-            {
-                await db.Database.CloseConnectionAsync();
-            }
+            await held.DisposeAsync();
         }
         catch (Exception ex)
         {

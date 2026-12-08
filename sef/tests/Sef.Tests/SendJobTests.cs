@@ -3,11 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Sef.Cloud.Data;
 using Sef.Cloud.Services;
 using Sef.Contracts;
 using Sef.Core.Sending;
-using DataState = Sef.Cloud.Data.CouponState;
+using Sef.Core.Store;
+using DataState = Sef.Core.Store.CouponState;
 
 namespace Sef.Tests;
 

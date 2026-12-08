@@ -2,14 +2,14 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Sef.Cloud.Data;
 using Sef.Contracts;
 using Sef.Core.Sending;
+using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Issuing;
 using ContractState = Sef.Contracts.CouponState;
-using DataState = Sef.Cloud.Data.CouponState;
+using DataState = Sef.Core.Store.CouponState;
 
 namespace Sef.Cloud.Services;
 
@@ -76,7 +76,7 @@ public sealed class CouponService(SefDbContext db, RegisterStore registers, Coup
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: IdempotencyIndex })
+        catch (DbUpdateException ex) when (db.Dialect.IsUniqueViolation(ex, IdempotencyIndex))
         {
             await tx.RollbackAsync(ct);
             db.ChangeTracker.Clear();

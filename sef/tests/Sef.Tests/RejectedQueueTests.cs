@@ -3,9 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Sef.Client;
-using Sef.Cloud.Data;
 using Sef.Contracts;
-using DataState = Sef.Cloud.Data.CouponState;
+using Sef.Core.Store;
+using DataState = Sef.Core.Store.CouponState;
 
 namespace Sef.Tests;
 

@@ -150,7 +150,7 @@ public class CloudParityTests
         Verify("openapi-v1.json", document.ToJsonString(Pretty) + "\n");
     }
 
-    private static async Task<Sef.Cloud.Data.SefCoupon> FindAsync(SefApi api, string key)
+    private static async Task<Sef.Core.Store.SefCoupon> FindAsync(SefApi api, string key)
     {
         await using var db = api.Database.CreateContext();
         return await db.Coupons.AsNoTracking().SingleAsync(c => c.IdempotencyKey == key);

@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 
-namespace Sef.Cloud.Data;
+namespace Sef.Core.Store;
 
 public static class AuditChain
 {
@@ -31,11 +31,11 @@ public static class AuditChain
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
-    internal static async Task ChainAsync(SefDbContext db, List<SefAuditEvent> pending, CancellationToken ct)
+    internal static async Task ChainAsync(SefStoreContext db, List<SefAuditEvent> pending, CancellationToken ct)
     {
         foreach (var tenantId in pending.Select(e => e.TenantId).Distinct().Order())
         {
-            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({LockKey(tenantId)}, 0))", ct);
+            await db.Dialect.LockAuditChainAsync(db, tenantId, ct);
             var last = await db.AuditEvents.AsNoTracking()
                 .Where(e => e.TenantId == tenantId)
                 .OrderByDescending(e => e.Sequence)
@@ -54,7 +54,7 @@ public static class AuditChain
         }
     }
 
-    public static async Task<long?> VerifyAsync(SefDbContext db, Guid tenantId, CancellationToken ct)
+    public static async Task<long?> VerifyAsync(SefStoreContext db, Guid tenantId, CancellationToken ct)
     {
         var expected = 1L;
         var previous = GenesisHash;

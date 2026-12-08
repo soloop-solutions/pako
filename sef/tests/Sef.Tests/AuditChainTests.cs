@@ -8,9 +8,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Sef.Cloud.Auth;
-using Sef.Cloud.Data;
 using Sef.Cloud.Services;
 using Sef.Contracts;
+using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Issuing;
 
@@ -221,7 +221,7 @@ public class AuditChainTests
 
         SefRegister register;
         await using (var db = api.Database.CreateContext()) register = await db.Registers.AsNoTracking().SingleAsync(r => r.Id == registerId);
-        var coupon = await api.AddCouponAsync(register, DateTime.UtcNow.AddMinutes(-5), null, Sef.Cloud.Data.CouponState.Rejected);
+        var coupon = await api.AddCouponAsync(register, DateTime.UtcNow.AddMinutes(-5), null, Sef.Core.Store.CouponState.Rejected);
         atk.Respond = () => FakeAtkCa.Json(HttpStatusCode.ServiceUnavailable, "{}");
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/v1/coupons/{coupon.Id}/retry", null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/v1/coupons/rejected")).StatusCode);

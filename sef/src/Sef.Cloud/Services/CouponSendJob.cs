@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Sef.Cloud.Data;
 using Sef.Core.Sending;
+using Sef.Core.Store;
 
 namespace Sef.Cloud.Services;
 
@@ -33,20 +34,8 @@ public sealed class CouponSendJob(IServiceScopeFactory scopes, IConfiguration co
         var dispatcher = scope.ServiceProvider.GetRequiredService<CouponDispatcher>();
         var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
         var lease = now + SendPolicy.Lease;
-        var pending = nameof(CouponState.Pending);
 
-        var claimed = await db.Coupons
-            .FromSqlInterpolated($"""
-                UPDATE sef.coupons SET "NextRetryAt" = {lease}
-                WHERE "Id" IN (
-                    SELECT "Id" FROM sef.coupons
-                    WHERE "State" = {pending} AND ("NextRetryAt" IS NULL OR "NextRetryAt" <= {now})
-                    ORDER BY "SendBy", "IssuedAt"
-                    LIMIT {SendPolicy.BatchSize}
-                    FOR UPDATE SKIP LOCKED)
-                RETURNING *
-                """)
-            .ToListAsync(ct);
+        var claimed = await db.Dialect.ClaimDueAsync(db, now, lease, SendPolicy.BatchSize, ct);
 
         if (claimed.Count == 0) return;
 

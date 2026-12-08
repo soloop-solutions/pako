@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Sef.Cloud.Data;
 using Sef.Contracts;
+using Sef.Core.Store;
 
 namespace Sef.Cloud.Auth;
 

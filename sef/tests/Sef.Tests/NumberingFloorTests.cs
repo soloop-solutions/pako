@@ -4,11 +4,11 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Sef.Client;
-using Sef.Cloud.Data;
 using Sef.Cloud.Services;
 using Sef.Contracts;
+using Sef.Core.Store;
 using Sef.Fiscal.Xk.Issuing;
-using CouponState = Sef.Cloud.Data.CouponState;
+using CouponState = Sef.Core.Store.CouponState;
 
 namespace Sef.Tests;
 

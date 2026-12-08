@@ -2,10 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Sef.Client;
-using Sef.Cloud.Data;
 using Sef.Contracts;
+using Sef.Core.Store;
 using ContractState = Sef.Contracts.CouponState;
-using DataState = Sef.Cloud.Data.CouponState;
+using DataState = Sef.Core.Store.CouponState;
 using SefProblemException = Sef.Client.SefProblemException;
 
 namespace Sef.Tests;

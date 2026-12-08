@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Sef.Cloud.Data;
 using Sef.Contracts;
 using Sef.Core.Keys;
+using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 
 namespace Sef.Cloud.Services;

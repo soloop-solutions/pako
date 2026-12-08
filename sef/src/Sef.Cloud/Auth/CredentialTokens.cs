@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using Sef.Cloud.Data;
+using Sef.Core.Store;
 
 namespace Sef.Cloud.Auth;
 

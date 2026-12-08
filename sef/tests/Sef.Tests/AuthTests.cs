@@ -12,9 +12,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Sef.Cloud.Auth;
-using Sef.Cloud.Data;
 using Sef.Cloud.Services;
 using Sef.Contracts;
+using Sef.Core.Store;
 
 namespace Sef.Tests;
 
@@ -119,7 +119,7 @@ public class AuthTests
         var tenantA = Guid.NewGuid();
         var tenantB = Guid.NewGuid();
         var register = await api.AddRegisterAsync(tenantB);
-        var coupon = await api.AddCouponAsync(register, DateTime.UtcNow, null, Sef.Cloud.Data.CouponState.Rejected);
+        var coupon = await api.AddCouponAsync(register, DateTime.UtcNow, null, Sef.Core.Store.CouponState.Rejected);
         var a = api.ClientFor(tenantA);
 
         Assert.Equal(ProblemCodes.NotFound, (await Problem(await a.GetAsync($"/v1/coupons/{coupon.Id}"), HttpStatusCode.NotFound)).Code);
@@ -136,7 +136,7 @@ public class AuthTests
         var tenant = Guid.NewGuid();
         var mine = await api.AddRegisterAsync(tenant, pos: 1);
         var other = await api.AddRegisterAsync(tenant, pos: 2);
-        var otherCoupon = await api.AddCouponAsync(other, DateTime.UtcNow, null, Sef.Cloud.Data.CouponState.Rejected);
+        var otherCoupon = await api.AddCouponAsync(other, DateTime.UtcNow, null, Sef.Core.Store.CouponState.Rejected);
         var scoped = api.ClientFor(tenant, mine.Id);
 
         var crossIssue = await scoped.PostAsJsonAsync("/v1/coupons", Sale(other.Id, "cross-1"), Json);

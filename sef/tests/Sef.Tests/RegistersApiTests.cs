@@ -8,9 +8,9 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Sef.Cloud.Data;
 using Sef.Cloud.Services;
 using Sef.Contracts;
+using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 
 namespace Sef.Tests;

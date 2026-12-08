@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Sef.Cloud.Data;
 using Sef.Cloud.Services;
+using Sef.Core.Store;
 using Sef.Fiscal.Xk.Issuing;
 
 namespace Sef.Tests;

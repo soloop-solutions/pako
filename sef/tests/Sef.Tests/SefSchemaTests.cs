@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Sef.Cloud.Data;
+using Sef.Core.Store;
 
 namespace Sef.Tests;
 

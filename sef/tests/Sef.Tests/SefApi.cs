@@ -8,9 +8,9 @@ using Google.Protobuf;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Sef.Cloud.Auth;
-using Sef.Cloud.Data;
 using Sef.Cloud.Services;
 using Sef.Core.Keys;
+using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Atk;
 
