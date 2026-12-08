@@ -4,8 +4,9 @@ How PAKO moves a register from signing coupons itself (in-process) to the SEF se
 and how to undo it. This document describes a procedure; nothing in it has been run against
 production. Every production step needs Erion's explicit go.
 
-Read the BLOCKERS section first. As of 2026-12-08, `Sef:AllowRemote` must not be set in
-Production.
+Read the BLOCKERS section first. As of 2026-12-08 the Plan 3 code has closed most blockers, but
+blockers (iv) and (ix) are open and nobody has run section 10. `Sef:AllowRemote` must not be set in
+Production until every item of section 10 is checked and Erion has given his written go.
 
 ## 1. Modes
 
@@ -15,7 +16,7 @@ PAKO chooses how it issues coupons with `Sef:Mode` (read once at startup by `Sef
 | --- | --- | --- | --- |
 | `InProcess` (default) | PAKO, with the key in `pos_registers.EncryptedPrivateKeyPem` | PAKO | never |
 | `Shadow` | PAKO (authoritative) | PAKO | yes, in the background, as Training coupons |
-| `Remote` | the SEF | the SEF (and, until blocker (ii) is fixed, PAKO as well) | on every non-training sale |
+| `Remote` | the SEF | the SEF only (PAKO stores the coupon as `SefManaged` and never sends it) | on every non-training sale |
 
 - `Shadow` and `Remote` need `Sef:BaseUrl` (https; plain http only to localhost in Development);
   PAKO refuses to start without it. Each company has its own SEF tenant (tenant id = PAKO company id)
@@ -23,7 +24,8 @@ PAKO chooses how it issues coupons with `Sef:Mode` (read once at startup by `Sef
   administrator with `PUT api/companies/{companyId}/pos/sef-credential`; PAKO checks it against the
   SEF's `GET /v1/tenant` and keeps only the ciphertext (`sef_credentials`, AAD
   `pako-sef-credential:<companyId>`). A company without one gets `PosSefCredentialMissing`.
-  `Sef:ApiKey` is retired: PAKO refuses to start while it is set.
+  `Sef:ApiKey` is retired: PAKO refuses to start while it is set. Mint with `--expires-days <n>` (1 to 3650) for a
+  credential that expires; re-mint and `PUT` again before it does.
 - `Remote` outside Development also needs `Sef:AllowRemote=true`, or PAKO refuses to start. The
   Testing environment is no longer exempt: a test that wants Remote sets the flag explicitly.
 - Training registers never reach the SEF in any mode.
@@ -55,7 +57,15 @@ PAKO chooses how it issues coupons with `Sef:Mode` (read once at startup by `Sef
   (Debug log only).
 - The SEF register cannot be edited from PAKO. If a store's branch number, the register's POS
   number, the NUI or the fiscalization number changes after linking, the SEF register keeps the old
-  values. Treat those fields as frozen once `SefRegisterId` is set.
+  values. These fields are frozen once `SefRegisterId` is set: PAKO answers 409 `PosSefRegisterFieldsFrozen` to an
+  edit of the store's branch number, the register's store, POS number or fiscalization number, and of the company's
+  business or fiscal number. `pos_registers.SefRegisterId` has a unique index (filtered on not null).
+- An unlinked register in Remote is unsupported: a till-signed coupon is refused on every register while the process
+  is Remote (400 `PosSefTillSignedRefused`), and the `SefManaged` flag on the register response needs a link.
+- `Pako:AllowDevFiscalKey` lets PAKO use a built-in dev fiscal key. It is accepted only in Development and Testing
+  (PAKO refuses to start with it elsewhere) and must never be set in Staging or Production; the test hosts set it.
+- Dev databases that applied the earlier PAKO `AddSefRemoteSupport` migration or the earlier SEF
+  `InitialSefSchema` ids must be recreated (both migrations were regenerated in place, unmerged).
 
 ## 2. Shadow soak
 
@@ -71,14 +81,19 @@ Set-up:
 2. Onboarding a register in Shadow mode stays local, so the shadow link is set by hand:
    `UPDATE pos_registers SET "SefRegisterId" = '<shadow SEF register id>' WHERE "Id" = '<PAKO register id>';`
    `[ERION TO CONFIRM: is a manual SQL link acceptable for the soak, or should an admin endpoint exist?]`
-3. Set `Sef:Mode=Shadow` with the SEF URL and key, restart PAKO.
+3. Set `Sef:Mode=Shadow` with `Sef:BaseUrl`, store the company's SEF credential (section 1), restart PAKO.
 
-Pass criteria, per register taking part:
+Measure the soak with `GET api/companies/{companyId}/pos/sef/shadow-summary?days=<1..90>` (platform admin only). It
+returns one row per day from `sef_shadow_results` (PAKO writes one row per shadowed sale on a separate connection):
+`date`, `matched`, `mismatch`, `failed`. Outcomes are `Matched`, `Mismatch` (SEF coupon differs from PAKO's) and
+`Failed` (SEF unreachable or refused). Counts can include sales PAKO later rolled back, because the shadow row is
+written on its own connection; a mismatch or failure is still real, treat the matched total as an upper bound.
 
-- at least N = 200 consecutive Training shadow sales (non-training PAKO sales shadowed as SEF
-  Training coupons),
+Pass criteria, per company taking part:
+
+- at least N = 200 shadow sales with outcome `Matched` (non-training PAKO sales shadowed as SEF Training coupons),
 - spread over at least 3 calendar days,
-- zero `SefShadowMismatch` warnings and zero `SefShadowFailed` warnings in that window.
+- zero `mismatch` and zero `failed` in that window.
 
 Any mismatch or failure resets the count. Not compared in shadow: coupon type, branch, POS and
 the reference number (shadow always sends Training, with no reference, to another branch/POS).
@@ -87,22 +102,26 @@ Before cutover, clear the shadow link (`UPDATE pos_registers SET "SefRegisterId"
 every register that will be onboarded for real; otherwise Remote onboarding would reuse the shadow
 SEF register.
 
-## 3. Numbering seed rule
+## 3. Numbering floor
 
-ATK requires `CouponId` unique per business, and PAKO has already reported coupons for each
-branch/POS. The SEF derives the next `CouponId` from the highest `CouponId` of the tenant's SEF
-coupons in that branch/POS range, Training included (`SefNumbering`). It knows nothing about PAKO's
-`fiscal_documents`.
+ATK requires `CouponId` unique per business, and PAKO has already reported coupons for each branch/POS. The SEF
+derives the next `CouponId` from the highest of the register's range maximum (Training included, `SefNumbering`)
+and its stored floor, so a floor lifts the first SEF number above PAKO's. PAKO seeds it; nobody seeds by hand.
 
-`:sef_tenant_id` below is the SEF tenant guid, the one passed to `mint-credential --tenant` for the
-credential in PAKO's `Sef:ApiKey`. It is not a PAKO company id. `:sef_register_id` is
-`pos_registers."SefRegisterId"` of the register being switched.
+- On link (`atk-verify` or `atk-onboard` creating the SEF register) PAKO sends the highest `CouponId` of its
+  `fiscal_documents` in that branch/POS range as `CouponIdFloor`, plus the highest `DailyNumber` of the register's
+  Kosovo day and that date, in `POST /v1/registers`.
+- On every later `atk-verify`/`atk-onboard` of an already linked register PAKO re-seeds: if its maximum is above the
+  floor the SEF holds, it calls `PUT /v1/registers/{id}/numbering-floor` (tenant-wide credential). The SEF floor is
+  raise-only (lowering it, or moving the daily floor to an earlier day, is refused with 409; a value equal to the
+  current floor is a no-op) and may be raised at any time. The SEF refuses a floor below the highest coupon number
+  already issued in the range; PAKO then answers 502 `PosSefRefused` and logs the reason.
+- Each raise writes a `NumberingFloorSet` audit row in the SEF and a `SefNumberingFloorRaised` audit event in PAKO.
 
-Rule: for each register switched to Remote, the first SEF `CouponId` must be strictly greater than
-the highest PAKO `CouponId` for the same branch/POS, Training coupons included:
+To read the floor the SEF holds, call `GET /v1/registers` with the company credential: each register carries
+`couponIdFloor`, `dailyNumberFloor` and `dailyNumberFloorDate`. PAKO's maximum per branch/POS:
 
 ```sql
--- PAKO: highest coupon id per branch/POS of a company (Training included)
 SELECT s."FiscalBranchNumber" AS branch, r."FiscalPosNumber" AS pos, max(d."CouponId") AS max_coupon_id
 FROM fiscal_documents d
 JOIN pos_registers r ON r."Id" = d."RegisterId"
@@ -111,10 +130,11 @@ WHERE d."CompanyId" = :company_id
 GROUP BY s."FiscalBranchNumber", r."FiscalPosNumber";
 ```
 
+The floor must be at or above that maximum (the next SEF number is above both the floor and anything the SEF issued).
+SEF-side range maximum, if the SEF database is reachable (a shadow register or another register on the same
+branch/POS counts, because `SefNumbering` takes the maximum over the whole tenant range):
+
 ```sql
--- SEF: highest coupon id in the branch/POS range of the register being switched.
--- SefNumbering takes the max over the whole tenant range, so every SEF register on that
--- branch/POS counts (a shadow register on the same pair, or another PAKO company's register).
 SELECT r."Id" AS sef_register_id, max(c."CouponId") AS max_coupon_id
 FROM sef.registers target
 JOIN sef.registers r ON r."TenantId" = target."TenantId" AND r."Branch" = target."Branch" AND r."Pos" = target."Pos"
@@ -123,12 +143,11 @@ WHERE target."Id" = :sef_register_id AND target."TenantId" = :sef_tenant_id
 GROUP BY r."Id";
 ```
 
-The SEF has no way to seed this floor today (see blocker (v)). Until it does, the only safe state
-is: no register is switched to Remote.
+`:sef_tenant_id` is the PAKO company id (one SEF tenant per company); `:sef_register_id` is
+`pos_registers."SefRegisterId"`.
 
-Overlap check before switching (must return no rows): every `CouponId` the SEF holds for the
-branch/POS must be above PAKO's maximum, and no SEF coupon may reuse a number PAKO has reported to
-ATK. Export the SEF coupon ids of the register to CSV (`\copy (SELECT "CouponId" FROM sef.coupons
+Overlap check before switching (must return no rows): no SEF coupon may reuse a number PAKO has reported to ATK.
+Export the SEF coupon ids of the register to CSV (`\copy (SELECT "CouponId" FROM sef.coupons
 WHERE "TenantId" = :sef_tenant_id AND "RegisterId" = :sef_register_id AND "Kind" <> 'Training') TO
 'sef_ids.csv' CSV`), load them into a temporary table `sef_ids(coupon_id bigint)` in the PAKO
 database, then:
@@ -162,6 +181,7 @@ GROUP BY d."AtkStatus";
 - `Rejected` must be 0 or each one explicitly resolved with the accountant; a rejected coupon left
   behind stays PAKO's responsibility after the switch.
 - The register's session must be closed.
+- `NotSent` rows are Training coupons and are never owed to ATK. `SefManaged` rows belong to the SEF, not to PAKO.
 
 ## 5. Pilot re-onboarding, per register
 
@@ -170,26 +190,45 @@ Pilot on one register of one company, agreed with Erion, before any wider rollou
 1. Close the register's session; check section 4 returns no rows.
 2. Record the PAKO maximum `CouponId` for the register's branch/POS (section 3).
 3. Clear any shadow link: `SefRegisterId` must be NULL or already point to the real SEF register.
-4. Make sure PAKO's process-wide `Sef:ApiKey` is a tenant-wide credential of the SEF tenant
-   reserved for this pilot company (blocker (vii)), and that the SEF's
+4. Mint a tenant-wide credential for the pilot company (`mint-credential --tenant <PAKO company id>`, optionally
+   `--expires-days <n>`), store it with `PUT api/companies/{companyId}/pos/sef-credential`, and make sure the SEF's
    `SEF_ATK_APPLICATION_ID` is the same application id PAKO uses (`ATK_APPLICATION_ID`); the SEF
    signs with its own configured value.
 5. Switch PAKO to `Sef:Mode=Remote` with `Sef:AllowRemote=true` (only after every BLOCKER is closed).
    The mode is process-wide, so every non-training register of every company on that PAKO instance
-   goes Remote at once. `[ERION TO CONFIRM: a pilot needs either a dedicated PAKO instance or a per-register switch; the per-register switch does not exist.]`
+   goes Remote at once; a company without a stored credential gets `PosSefCredentialMissing` on every sale.
+   `[ERION TO CONFIRM: a pilot needs either a dedicated PAKO instance or a per-register switch; the per-register switch does not exist.]`
 6. Run `atk-verify` for the register (creates and links the SEF register, returns ATK's
    verification code), then `atk-onboard` with that code and the business name. The SEF generates
    the new key and gets the certificate from ATK; PAKO stores only the public certificate.
-7. Verify the SEF numbering floor (section 3) before the first sale.
+7. Verify the SEF numbering floor (section 3, `GET /v1/registers`) before the first sale.
 8. Make one real low-value sale and check: PAKO `fiscal_documents` row with the SEF coupon id, SEF
-   coupon state `Accepted` after the outbox run, and only one submission to ATK for that coupon
-   (blocker (ii)).
-9. Run the order check (section 6) at the end of the first day and daily during the pilot.
+   coupon state `Accepted` after the outbox run, the PAKO `AtkStatus` moving `SefManaged` -> `Accepted` after the
+   next sync, and only one submission to ATK for that coupon.
+9. Run the order check and the orphan report (section 6) at the end of the first day and daily during the pilot.
 
 ## 6. Post-cutover order check
 
 Every PAKO order after the cutover has a coupon, and every SEF coupon has a PAKO order.
 `:cutover` is the UTC instant the register was switched.
+
+Orphan report (SEF coupons PAKO has no fiscal document for): `GET api/companies/{companyId}/pos/sef/orphans?from=<date>&to=<date>`
+(company admin with the POS module; default last 30 days, at most 400 days). It lists the company's non-Training SEF
+coupons whose `CouponId` is not in PAKO's `fiscal_documents` (`idempotencyKey`, `couponId`, `issuedAt`, `state`,
+`kind`) and must return `[]`. PAKO signs after every PAKO refusal now, so an orphan means a crash between the SEF call
+and PAKO's save, or a bug; triage each row with Erion.
+
+ATK status of SEF coupons: PAKO stores them as `AtkStatus = 'SefManaged'` and never sends them. `SefCouponSync` reads the
+state back from the SEF (`GET /v1/coupons/by-key/...`) and moves a row to `Accepted` once the SEF reports it accepted.
+The sync runs as a hosted job every 5 minutes in Remote (only with `BackgroundJobs:Enabled`), takes rows at least
+2 minutes old, in batches of 100, and logs `SEF coupon sync: ...` only when it checked something. Admins can run it for
+one company with `POST api/companies/{companyId}/pos/sef/sync`. A `SefManaged` row may carry a non-null `NextRetryAt`:
+that is the sync's 5-minute lease, never an ATK retry time, and it is also why a second manual sync within 5 minutes
+skips the rows the first one claimed. A coupon the SEF reports missing (404) stays `SefManaged` and is logged as
+`SefCouponMissing` each pass. A `Rejected` SEF coupon stays `SefManaged` in PAKO and is handled in the SEF's rejected
+queue (`GET /v1/coupons/rejected`).
+
+The SQL checks below complement the orphan report; the SEF-side ones need the SEF export.
 
 PAKO side, orders without a coupon (must return no rows):
 
@@ -270,57 +309,56 @@ What rollback cannot undo:
   `[ERION TO CONFIRM: is re-onboarding with ATK acceptable as the rollback path for a pilot register?]`
 - The SEF register and its key stay in the SEF; `SefRegisterId` can stay set (it is only read in
   Shadow and Remote).
+- Rollback rule: PAKO issues numbers again while in InProcess, and the SEF floor is raise-only and does not follow.
+  After any rollback Remote -> InProcess the operator MUST re-run `atk-verify` (link/verify) for every linked register
+  to re-seed the SEF numbering floor from PAKO's new maximum before returning to Remote. Skipping it can make the SEF
+  reuse a `CouponId` PAKO issued during the rollback.
 
 ## 8. BLOCKERS: required before `Sef:AllowRemote` may be set in Production
 
-None of these is built. Remote stays behind `Sef:AllowRemote` until each is closed and reviewed.
+Status after Plan 3 (2026-12-08). Closed items are closed in code only: nothing was run against production or ATK.
+Open: (iv), (ix). Narrowed: (vi). Section 10 is the acceptance checklist.
 
-- **(i) No orphan SEF coupons.** In Remote mode the SEF signs and numbers the coupon before PAKO
-  has finished its own checks. `FiscalizeAsync` must run after every PAKO refusal (gift cards,
-  serials, loyalty, tickets, memberships, lock dates, the final `SaveChanges`), or a SEF
-  void/reconciliation path must exist. Today a sale PAKO refuses after the SEF signed leaves a
-  signed, numbered SEF coupon that the SEF outbox still sends to ATK.
-- **(ii) PAKO must stop sending SEF-issued coupons to ATK.** PAKO still stores Remote coupons as
-  `AtkStatus.Pending`, and its retry job, the controller's post-commit send and the session-close
-  pending check all act on them, while the SEF outbox sends the same signed coupon. A SEF-owned
-  status that all three skip, with the ATK status read back from the SEF, is required.
-- **(iii) OrderedAt vs coupon IssuedAt.** For an online Remote sale the coupon carries the SEF
-  clock (`IssuedAt`) while `pos_orders.OrderedAt` is PAKO's clock, so the two can differ by the call
-  latency. A policy is needed (adopt the SEF time for online server-signed orders, or document the
-  difference for reports and the ATK books). `[ERION TO CONFIRM: which time is the legal order time?]`
-- **(iv) Removing PAKO's own fiscal data is a separate, production-data change.** Dropping
+- **(i) No orphan SEF coupons. CLOSED** by `c682bf3` (`FiscalizeAsync` now runs after every PAKO refusal, immediately
+  before the final save; orphan report `GET pos/sef/orphans`) and `2557c0d` (the order graph is validated before the SEF
+  signs). Residual: a crash between the SEF call and PAKO's save still leaves an orphan; the report finds it.
+- **(ii) PAKO stops sending SEF-issued coupons to ATK. CLOSED** by `4999523` (`AtkStatus.SefManaged`: the retry job,
+  post-commit send, manual retry (409 `PosSefManagedCoupon`) and the session-close check skip it) and `74aed40`
+  (`SefCouponSync` reads the ATK state back from the SEF).
+- **(iii) OrderedAt vs coupon IssuedAt. CLOSED** by `b534082`: for an online Remote sale `pos_orders.OrderedAt` is set to
+  the SEF coupon's `IssuedAt` (offline-created orders keep the till time). Limitation: the lock-date check and the journal
+  date still use the earlier PAKO time, so an order within the call latency of a lock-date boundary posts to the earlier
+  period. `[ERION TO CONFIRM: that the SEF time is the legal order time.]`
+- **(iv) Removing PAKO's own fiscal data is a separate, production-data change. OPEN.** Dropping
   `pos_registers.EncryptedPrivateKeyPem`, `fiscal_documents` or `PAKO_FISCAL_KEY` from PAKO is not
   part of this plan and needs Erion's explicit go, after the pilot.
-- **(v) SEF numbering floor.** The SEF cannot be seeded above PAKO's highest `CouponId` for a
-  branch/POS (section 3). A per-register floor (or an import of PAKO's numbers into the SEF) must be
-  built and tested before the first real Remote sale.
-  `[ERION TO CONFIRM: floor column on sef.registers vs importing PAKO's fiscal_documents into sef.coupons as history.]`
-- **(vi) Per-register or per-company switch.** `Sef:Mode` is process-wide; a pilot of one register
-  is only possible on a dedicated PAKO instance until a narrower switch exists.
-- **(vii) Tenant isolation between PAKO companies.** One process-wide `Sef:ApiKey` means one SEF
-  tenant for every PAKO company on the instance. Branch/POS pairs and coupon ids then collide across
-  companies (two companies can both have branch 1 / POS 1), and the SEF numbers them from one shared
-  range. A design decision is required before any multi-company Remote use:
-  option A, one SEF tenant per PAKO company, with a per-company encrypted credential stored in PAKO;
-  option B, the NUI in the SEF register identity (unique `(TenantId, BusinessId, Branch, Pos)`,
-  coupon ids unique per `(TenantId, BusinessId)`, `BusinessId` in `RegisterResponse`). Until it is
-  decided, a Remote pilot is limited to ONE company per PAKO instance and per SEF tenant.
-  `[ERION TO CONFIRM: option A or B, and the one-company pilot limit.]`
-- **(viii) Till-signed (offline) coupons on a Remote register.** Remote onboarding replaces
-  `pos_registers.CertificatePem` with the SEF certificate, so a till-signed coupon then fails
-  `PosFiscalSignatureInvalid` and the 48 h offline path stops working for that register. If a register
-  is linked without replacing the certificate instead, the till's numbering and `SefNumbering` draw
-  from the same branch/POS range and ATK receives duplicate `CouponId`s. Rule until Plans 3/5: a
-  Remote register accepts no till-signed coupons.
-- **(ix) Resend after a crash.** The SEF resends a coupon when it crashed between ATK accepting it and
+- **(v) SEF numbering floor. CLOSED** by `3abe06c` (floor and daily floor on `sef.registers`), `ff66c2f` (PAKO seeds it at
+  link), `323fbeb` (raise-only) and `8e01037` (PAKO re-seeds linked registers on re-link). See section 3 and the rollback
+  rule in section 7.
+- **(vi) Per-register or per-company switch. NARROWED.** The credential is per company (`c3681c5`), but `Sef:Mode` is
+  still process-wide, so a pilot of one register or one company needs a dedicated PAKO instance until a narrower switch
+  exists.
+- **(vii) Tenant isolation between PAKO companies. CLOSED** by `508631a` (`GET /v1/tenant`, purpose-bound key store) and
+  `c3681c5` (option A: one SEF tenant per PAKO company, tenant id = company id, per-company encrypted credential
+  `sef_credentials`, checked against `GET /v1/tenant`; `Sef:ApiKey` retired).
+- **(viii) Till-signed (offline) coupons on a Remote register. CLOSED** by `b534082`: every register refuses a
+  till-signed order in Remote (400 `PosSefTillSignedRefused`), so the offline path is not available in Remote.
+- **(ix) Resend after a crash. OPEN.** The SEF resends a coupon when it crashed between ATK accepting it and
   saving the result. This assumes ATK treats a repeated `CouponId` idempotently.
   `[ERION TO CONFIRM with ATK: unverified.]`
-- **(x) Rejected-coupon queue.** Rejected coupons need a human queue; there is no endpoint yet
-  (`CouponDispatcher.ListRejectedAsync` is unused). It must exist before Remote goes live.
-- **(xi) Register link integrity.** `pos_registers.SefRegisterId` has no unique index, and PAKO's
-  branch, POS and NUI stay editable after linking (the SEF keeps the old values).
-- **(xii) SEF hardening.** `sef.audit_events` is write-once but not hash-chained; API credentials have
-  no expiry and no `LastUsedAt`; failed authentication is not rate limited.
+- **(x) Rejected-coupon queue. CLOSED** by `9240816`: `GET /v1/coupons/rejected` (SEF, any valid credential; each read
+  writes a `RejectedQueueViewed` audit row, so do not poll it). Someone must still triage the rows.
+- **(xi) Register link integrity. CLOSED** by `211b231`: unique index on `pos_registers.SefRegisterId` and the frozen
+  fields rule (section 1).
+- **(xii) SEF hardening. CLOSED** by `9240816` (audit events hash-chained per tenant, `verify-audit`; credential expiry
+  and `LastUsedAt`) and `466a088` (failed-auth limiter, hardened `LastUsedAt` write). The limiter is per process and
+  in memory (10 failures a minute per client IP, IPv6 per /64, capped table), valid credentials are never limited, and
+  `X-Forwarded-For` is ignored: behind a proxy configure `ForwardedHeaders` with the proxy as a known proxy. Deleting
+  the newest audit rows is not detectable.
+
+Known limitation (Remote order path): for a late order on an already posted session PAKO's audit advisory lock on
+`audit:company` can be held across the SEF HTTP call, blocking other audited writes of that company for the call's
+duration.
 
 ## 9. The lifted SEF repository
 
@@ -337,3 +375,37 @@ Status after the final fix wave: `~/dev/sef` (HEAD `49794f8`) is one SEF code co
 `sef/`. Re-apply there: `62256e7` (audit events `RegisterCreated`, `CertificateUploaded`,
 `CouponRetried`) and the `sef/README.md` audit-events sentence from the docs commit that follows it.
 `5b41d32` (credential CLI usage text) and the README key-requirement line are already mirrored.
+
+## 10. Acceptance before `Sef:AllowRemote`
+
+Every box needs its evidence recorded (command, output, date) for the pilot company. `:company_id` is the PAKO company
+id; the SEF tenant id is the same value. All of this is read-only except the last item.
+
+- [ ] Credential set and bound to the company: as platform admin `PUT api/companies/{companyId}/pos/sef-credential`
+  succeeded, and `GET /v1/tenant` on the SEF with that token returns `tenantId` equal to `:company_id`.
+- [ ] Shadow soak passed: `GET api/companies/{companyId}/pos/sef/shadow-summary?days=14` shows at least 200 `matched`
+  in total over at least 3 distinct dates, with every `mismatch` and `failed` equal to 0 in the window (section 2).
+- [ ] Drain is zero for every register of the company (no Pending or Rejected PAKO-signed coupons, including
+  till-signed ones waiting; `NotSent` is Training and never owed). The query must return no rows:
+  ```sql
+  SELECT d."RegisterId", d."AtkStatus", count(*)
+  FROM fiscal_documents d
+  WHERE d."CompanyId" = :company_id AND d."AtkStatus" IN ('Pending', 'Rejected')
+  GROUP BY d."RegisterId", d."AtkStatus";
+  ```
+- [ ] Floor at or above PAKO's maximum for every linked register: `couponIdFloor` from `GET /v1/registers` (company
+  credential) compared with `max_coupon_id` of the PAKO query in section 3, per branch/POS.
+- [ ] Orphan report empty after 24 h of pilot: `GET api/companies/{companyId}/pos/sef/orphans` returns `[]`.
+- [ ] Sync job running and nothing stale: `POST api/companies/{companyId}/pos/sef/sync` answers 200 (credential
+  usable), and
+  ```sql
+  SELECT count(*), min(d."IssuedAt")
+  FROM fiscal_documents d
+  WHERE d."CompanyId" = :company_id AND d."AtkStatus" = 'SefManaged' AND d."IssuedAt" < now() - interval '36 hours';
+  ```
+  returns 0. The job is only registered when `Sef:Mode=Remote` and `BackgroundJobs:Enabled` is not false.
+- [ ] Rejected queue empty or every row triaged with the accountant: `GET /v1/coupons/rejected` (company credential).
+- [ ] Audit chain intact: `dotnet run --project sef/src/Sef.Cloud -- verify-audit --tenant <PAKO company id>` prints
+  `OK` (exit code 1 and `Broken at sequence N.` otherwise).
+- [ ] ATK duplicate-send answer (blocker (ix)) confirmed in writing. `[ERION TO CONFIRM: not verified.]`
+- [ ] Erion's written go for the pilot company, naming the register(s) and the PAKO instance. `[ERION TO CONFIRM]`

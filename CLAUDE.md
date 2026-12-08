@@ -109,8 +109,14 @@ pnpm --filter web build
   gets Training copies), `Remote` (SEF signs). Shadow and Remote need `Sef:BaseUrl`; each company's SEF
   credential is stored encrypted in `sef_credentials` (platform admin, `PUT api/companies/{id}/pos/sef-credential`,
   checked against `GET /v1/tenant`). `Sef:ApiKey` is retired: PAKO refuses to start while it is set.
-- `Remote` is refused outside Development unless `Sef:AllowRemote=true`. PAKO still sends coupons to ATK itself, so
-  Remote must stay off in hosted environments until the blockers in `docs/SEF_CUTOVER.md` section 8 are closed.
+- `Remote` is refused outside Development unless `Sef:AllowRemote=true`, and that flag stays off in hosted environments.
+  In Remote the SEF signs and sends; PAKO stores `AtkStatus.SefManaged` (never sent by PAKO), reads the state back with
+  `SefCouponSync`, refuses till-signed coupons, seeds the SEF numbering floor at link and freezes the fiscal identity
+  of a linked register. Blockers (iv) and (ix) in `docs/SEF_CUTOVER.md` section 8 are still open, `Sef:Mode` is still
+  process-wide, and the section 10 acceptance checklist must be complete (with Erion's written go) first.
+  After a rollback to InProcess, re-run `atk-verify` on every linked register before going Remote again.
+- Dev fiscal key needs `Pako:AllowDevFiscalKey` (Development and Testing only, never elsewhere). Dev databases from
+  before Plan 3 must be recreated (migrations `AddSefRemoteSupport` and SEF `InitialSefSchema` were regenerated).
 - SEF host: `SEF_KEY` (or `SEF_KEY_<ID>` + `SEF_KEY_ACTIVE`) outside Development; `Sef:AllowDevKey` only in
   Development and Testing. Config table in `sef/README.md`.
 - `~/dev/sef` is a lifted local copy (history preserved, no remote). It diverges: neutral comments, and its tests read
