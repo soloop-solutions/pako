@@ -39,6 +39,11 @@ public sealed class HttpSefGateway(SefClientFactory clients, InProcessSefGateway
         {
             throw new FiscalCouponIdRangeExhaustedException();
         }
+        catch (SefProblemException ex) when (ex.Code is ProblemCodes.ClockRejected or ProblemCodes.RegisterRestored)
+        {
+            logger.LogError("The SEF refused coupon {IdempotencyKey}: {Code} ({Status})", issue.IdempotencyKey, ex.Code, ex.Status);
+            throw new PosSefConflictException(localizer[ex.Code == ProblemCodes.ClockRejected ? "PosSefClockRejected" : "PosSefRegisterRestored"].Value);
+        }
         catch (SefProblemException ex) when (ex.Status >= 500)
         {
             logger.LogWarning("The SEF failed coupon {IdempotencyKey}: {Code} ({Status})", issue.IdempotencyKey, ex.Code, ex.Status);

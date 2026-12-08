@@ -176,7 +176,7 @@ builder.Services.AddSingleton<Pako.Api.Services.Fiscal.AtkClockDriftMonitor>();
 builder.Services.AddTransient<Pako.Api.Services.Fiscal.AtkClockDriftHandler>();
 builder.Services.AddScoped<Sef.Fiscal.Xk.Issuing.IFiscalNumbering, Pako.Api.Services.Fiscal.EfFiscalNumbering>();
 builder.Services.AddScoped(sp => new Sef.Fiscal.Xk.Issuing.CouponIssuer(sp.GetRequiredService<Sef.Fiscal.Xk.Issuing.IFiscalNumbering>(), atkOptions.SignatureEncoding));
-var sefMode = Pako.Api.Services.Sef.SefModeOptions.From(builder.Configuration, builder.Environment.IsDevelopment());
+var sefMode = Pako.Api.Services.Sef.SefModeOptions.From(builder.Configuration, builder.Environment.IsDevelopment(), desktop.Enabled);
 builder.Services.AddSingleton(sefMode);
 builder.Services.AddScoped<Pako.Api.Services.Sef.InProcessSefGateway>();
 builder.Services.AddScoped<Pako.Api.Services.Sef.SefCredentialStore>();
@@ -190,6 +190,7 @@ builder.Services.AddScoped<Pako.Api.Services.Sef.SefShadowSummary>();
 switch (sefMode.Mode)
 {
     case Pako.Api.Services.Sef.SefMode.Remote:
+    case Pako.Api.Services.Sef.SefMode.Local:
         builder.Services.AddScoped<Pako.Api.Services.Sef.ISefGateway, Pako.Api.Services.Sef.HttpSefGateway>();
         if (builder.Configuration.GetValue("BackgroundJobs:Enabled", true))
         {

@@ -31325,6 +31325,12 @@ export class PakoApiClient {
             return response.text().then((_responseText) => {
             return;
             });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as string;
+            return throwException("Conflict", status, _responseText, _headers, result409);
+            });
         } else if (status !== 200 && status !== 204) {
             return response.text().then((_responseText) => {
             return throwException("An unexpected server error occurred.", status, _responseText, _headers);
@@ -34199,6 +34205,7 @@ export interface AssetCategoryResponse {
 export interface AtkOnboardRequest {
     verificationCode: string;
     businessName: string;
+    replaceUnreadableKey?: boolean;
 
     [key: string]: any;
 }

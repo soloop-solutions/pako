@@ -206,7 +206,7 @@ public class PosController : ControllerBase
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
         if (request.CertificatePem.Contains("PRIVATE KEY", StringComparison.OrdinalIgnoreCase)) return BadRequest(_localizer["PosPrivateKeyRefused"].Value);
-        if (sefMode?.Mode == SefMode.Remote)
+        if (sefMode?.SignsInSef == true)
         {
             var (sefClient, sefError) = await SefClientForAsync(register, sefClients);
             return sefClient is null ? sefError! : await SaveCertificateThroughSefAsync(register, request.CertificatePem, sefClient);
@@ -313,13 +313,13 @@ public class PosController : ControllerBase
         if (string.IsNullOrWhiteSpace(register.FiscalizationNumber)) return BadRequest(_localizer["PosFiscalizationNumberMissing"].Value);
         if (store.FiscalBranchNumber <= 0) return BadRequest(_localizer["PosBranchNumberInvalid"].Value);
 
-        if (sefMode?.Mode == SefMode.Remote)
+        if (sefMode?.SignsInSef == true)
         {
             var (sefClient, sefError) = await SefClientForAsync(register, sefClients);
             if (sefClient is null) return sefError!;
             try
             {
-                var (sefRegisterId, linkError) = await LinkSefRegisterAsync(register, store, nui, sefClient);
+                var (sefRegisterId, linkError) = await LinkSefRegisterAsync(register, store, nui, sefClient, sefMode.Mode == SefMode.Local);
                 if (linkError is not null) return linkError;
                 var verified = await sefClient.VerifyRegisterAsync(sefRegisterId, CancellationToken.None);
                 return Ok(new Contracts.AtkVerifyResponse(verified.BusinessName, verified.VerificationCode));
@@ -370,16 +370,16 @@ public class PosController : ControllerBase
             return BadRequest(_localizer["PosReonboardPendingCoupons"].Value);
         }
 
-        if (sefMode?.Mode == SefMode.Remote)
+        if (sefMode?.SignsInSef == true)
         {
             var (sefClient, sefError) = await SefClientForAsync(register, sefClients);
             if (sefClient is null) return sefError!;
             try
             {
-                var (sefRegisterId, linkError) = await LinkSefRegisterAsync(register, store, nui, sefClient);
+                var (sefRegisterId, linkError) = await LinkSefRegisterAsync(register, store, nui, sefClient, sefMode.Mode == SefMode.Local);
                 if (linkError is not null) return linkError;
                 var onboarded = await sefClient.OnboardRegisterAsync(sefRegisterId,
-                    new Sef.Contracts.OnboardRegisterRequest(request.VerificationCode, request.BusinessName), CancellationToken.None);
+                    new Sef.Contracts.OnboardRegisterRequest(request.VerificationCode, request.BusinessName, request.ReplaceUnreadableKey), CancellationToken.None);
                 if (StoreSefCertificate(register, onboarded, "AtkOnboarded") is not { } saved) return StatusCode(502, _localizer["PosCertificateInvalid"].Value);
                 await _db.SaveChangesAsync();
                 return Ok(new AtkOnboardResponse(saved.NotAfter, saved.Thumbprint));
@@ -602,7 +602,25 @@ public class PosController : ControllerBase
         return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
     }
 
-    private async Task<(Guid Id, ObjectResult? Error)> LinkSefRegisterAsync(PosRegister register, Store store, ulong nui, SefClient sef)
+    private async Task<(Guid Id, ObjectResult? Error)> LinkSefRegisterAsync(PosRegister register, Store store, ulong nui, SefClient sef, bool localSef)
+    {
+        if (localSef)
+        {
+            try
+            {
+                await sef.BindLocalTenantAsync(register.CompanyId, CancellationToken.None);
+            }
+            catch (SefProblemException ex) when (ex.Code == SefProblemCodes.TenantTaken)
+            {
+                _logger.LogError("The fiscal service on this PC belongs to another company; register {RegisterId} of company {CompanyId} was not linked",
+                    register.Id, register.CompanyId);
+                return (Guid.Empty, Conflict(_localizer["PosSefLocalTenantTaken"].Value));
+            }
+        }
+        return await LinkBoundSefRegisterAsync(register, store, nui, sef, localSef);
+    }
+
+    private async Task<(Guid Id, ObjectResult? Error)> LinkBoundSefRegisterAsync(PosRegister register, Store store, ulong nui, SefClient sef, bool localSef)
     {
         var first = PosService.CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 1);
         var last = PosService.CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 9_999_999_999L);
@@ -659,6 +677,22 @@ public class PosController : ControllerBase
             created = await sef.CreateRegisterAsync(new Sef.Contracts.CreateRegisterRequest(store.FiscalBranchNumber, register.FiscalPosNumber, nui,
                 register.FiscalizationNumber?.Trim() ?? string.Empty, store.Location, couponIdFloor, dailyFloor,
                 dailyFloor is null ? null : DateOnly.FromDateTime(local)), CancellationToken.None);
+        }
+        catch (SefProblemException ex) when (ex.Code == SefProblemCodes.RegisterExists && localSef)
+        {
+            var existing = (await sef.ListRegistersAsync(CancellationToken.None))
+                .FirstOrDefault(r => r.IsActive && r.Branch == store.FiscalBranchNumber && r.Pos == register.FiscalPosNumber);
+            if (existing is null)
+            {
+                _logger.LogError("The fiscal service on this PC holds an inactive register for register {RegisterId} of company {CompanyId}; it was not linked",
+                    register.Id, register.CompanyId);
+                return (Guid.Empty, Conflict(_localizer["PosSefRegisterConflict"].Value));
+            }
+            register.SefRegisterId = existing.Id;
+            register.SefCouponIdFloor = existing.CouponIdFloor ?? 0;
+            StageFiscalEvent(register, "SefRegisterAdopted", $"sefRegisterId={existing.Id}");
+            await _db.SaveChangesAsync();
+            return await LinkBoundSefRegisterAsync(register, store, nui, sef, localSef);
         }
         catch (SefProblemException ex) when (ex.Code == SefProblemCodes.RegisterExists)
         {
@@ -1278,7 +1312,7 @@ public class PosController : ControllerBase
             _db.ChangeTracker.Clear();
             return StatusCode(StatusCodes.Status502BadGateway, ex.Message);
         }
-        catch (Exception ex) when (ex is PosSefCouponMismatchException or PosSefFloorStaleException)
+        catch (Exception ex) when (ex is PosSefCouponMismatchException or PosSefFloorStaleException or PosSefConflictException)
         {
             _db.ChangeTracker.Clear();
             return Conflict(ex.Message);

@@ -39,6 +39,8 @@ public partial class PosTests
         public ProblemResponse? Problem { get; set; }
         public HttpStatusCode ProblemStatus { get; set; } = HttpStatusCode.Conflict;
         public bool Down { get; set; }
+        public Guid? BoundTenant { get; set; }
+        public List<Guid> Binds { get; } = [];
 
         public SefRegisterResponse Onboard(string pem)
         {
@@ -55,6 +57,14 @@ public partial class PosTests
             Paths.Add(route);
             if (Down) throw new HttpRequestException("the SEF is down in this test");
             if (Problem is { } problem && ProblemOn is not null && route.EndsWith(ProblemOn, StringComparison.Ordinal)) return Reply(ProblemStatus, problem);
+            if (request.Method == HttpMethod.Put && path == "/v1/local/tenant")
+            {
+                var bind = (await request.Content!.ReadFromJsonAsync<LocalTenantRequest>(Json, cancellationToken))!;
+                Binds.Add(bind.TenantId);
+                if (BoundTenant is { } bound && bound != bind.TenantId) return Reply(HttpStatusCode.Conflict, new ProblemResponse(ProblemCodes.TenantTaken, "taken"));
+                BoundTenant = bind.TenantId;
+                return Reply(HttpStatusCode.OK, new TenantResponse(bind.TenantId, null));
+            }
             if (request.Method == HttpMethod.Post && path == "/v1/registers")
             {
                 Created.Add((await request.Content!.ReadFromJsonAsync<CreateRegisterRequest>(Json, cancellationToken))!);

@@ -24,10 +24,12 @@ public class SefCredentialController(PakoDbContext db, SefCredentialStore creden
     private Guid CurrentUserId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     [HttpGet(Name = "GetSefCredential")]
-    public async Task<ActionResult<SefCredentialResponse>> Get(Guid companyId) =>
-        Ok(await credentials.FindAsync(companyId, HttpContext.RequestAborted) is { } c
-            ? new SefCredentialResponse(true, c.TenantId, c.SetAt)
-            : new SefCredentialResponse(false));
+    public async Task<ActionResult<SefCredentialResponse>> Get(Guid companyId, [FromServices] SefModeOptions? sefMode = null) =>
+        sefMode?.Mode == SefMode.Local
+            ? Ok(new SefCredentialResponse(true))
+            : Ok(await credentials.FindAsync(companyId, HttpContext.RequestAborted) is { } c
+                ? new SefCredentialResponse(true, c.TenantId, c.SetAt)
+                : new SefCredentialResponse(false));
 
     [HttpPut(Name = "SaveSefCredential")]
     [ProducesResponseType(typeof(SefCredentialResponse), StatusCodes.Status200OK)]
@@ -35,8 +37,9 @@ public class SefCredentialController(PakoDbContext db, SefCredentialStore creden
     [ProducesResponseType(typeof(string), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(string), StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<SefCredentialResponse>> Put(Guid companyId, SaveSefCredentialRequest request,
-        [FromServices] SefClientFactory? sefClients = null)
+        [FromServices] SefClientFactory? sefClients = null, [FromServices] SefModeOptions? sefMode = null)
     {
+        if (sefMode?.Mode == SefMode.Local) return Conflict(localizer["PosSefCredentialLocal"].Value);
         if (!await db.Companies.AnyAsync(c => c.Id == companyId, HttpContext.RequestAborted)) return NotFound();
         if (!SefCredentialStore.IsWellFormed(request.Token?.Trim())) return BadRequest(localizer["PosSefCredentialRefused"].Value);
         var token = request.Token!.Trim();
@@ -89,8 +92,10 @@ public class SefCredentialController(PakoDbContext db, SefCredentialStore creden
 
     [HttpDelete(Name = "DeleteSefCredential")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> Delete(Guid companyId)
+    [ProducesResponseType(typeof(string), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Delete(Guid companyId, [FromServices] SefModeOptions? sefMode = null)
     {
+        if (sefMode?.Mode == SefMode.Local) return Conflict(localizer["PosSefCredentialLocal"].Value);
         if (await credentials.RemoveAsync(companyId, HttpContext.RequestAborted))
         {
             AuditController.Stage(db, companyId, EntityType, companyId.ToString(), "SefCredentialCleared", CurrentUserId.ToString());

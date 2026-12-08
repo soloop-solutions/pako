@@ -2205,4 +2205,16 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="PosSefCouponIdCollision" xml:space="preserve">
     <value>The fiscal service issued a coupon number PAKO already holds. The sale was not saved. Stop selling on this register and contact support.</value>
   </data>
+  <data name="PosSefCredentialLocal" xml:space="preserve">
+    <value>This PC's fiscal service uses its own credential; it cannot be changed here.</value>
+  </data>
+  <data name="PosSefLocalTenantTaken" xml:space="preserve">
+    <value>The fiscal service on this PC already belongs to another company.</value>
+  </data>
+  <data name="PosSefClockRejected" xml:space="preserve">
+    <value>This PC's clock is wrong, so no fiscal coupon can be signed. Correct the Windows date and time.</value>
+  </data>
+  <data name="PosSefRegisterRestored" xml:space="preserve">
+    <value>This till's fiscal data came from a backup. Onboard it under a new till number to keep selling.</value>
+  </data>
 </root>

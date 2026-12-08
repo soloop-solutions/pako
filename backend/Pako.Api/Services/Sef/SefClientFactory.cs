@@ -2,12 +2,12 @@ using Sef.Client;
 
 namespace Pako.Api.Services.Sef;
 
-public sealed class SefClientFactory(IHttpClientFactory http, SefCredentialStore credentials)
+public sealed class SefClientFactory(IHttpClientFactory http, SefCredentialStore credentials, SefModeOptions? options = null)
 {
     public const string HttpClientName = "sef";
 
     public async Task<SefClient> ForCompanyAsync(Guid companyId, CancellationToken ct) =>
-        ForToken(await credentials.GetTokenAsync(companyId, ct));
+        options?.Mode == SefMode.Local ? ForToken(options.LocalToken!) : ForToken(await credentials.GetTokenAsync(companyId, ct));
 
     public SefClient ForToken(string token) => new(http.CreateClient(HttpClientName), token);
 

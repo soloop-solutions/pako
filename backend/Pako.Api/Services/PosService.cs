@@ -1852,3 +1852,5 @@ public class PosSefRefusedException(string message) : PosException(message);
 public class PosSefCouponMismatchException(string message) : PosException(message);
 
 public class PosSefFloorStaleException(string message) : PosException(message);
+
+public class PosSefConflictException(string message) : PosException(message);
