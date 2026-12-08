@@ -16,7 +16,7 @@ public record SaveStoreRequest(string Code, string Name, string? Address, int Fi
 // CertificateNotAfter is null until the till has been onboarded with ATK.
 public record RegisterResponse(Guid Id, Guid StoreId, string StoreName, string Code, string Name, RegisterProfile Profile,
     FiscalMode FiscalMode, int FiscalPosNumber, string? FiscalizationNumber, Guid CashAccountId, bool IsActive,
-    DateTime? CertificateNotAfter, Guid? OpenSessionId);
+    DateTime? CertificateNotAfter, Guid? OpenSessionId, bool SefManaged = false);
 public record SaveRegisterRequest(Guid StoreId, string Code, string Name, RegisterProfile Profile, FiscalMode FiscalMode,
     int FiscalPosNumber, Guid CashAccountId, string? FiscalizationNumber = null, bool IsActive = true);
 // The certificate ATK signed for this till (PEM); the private key never leaves the till.

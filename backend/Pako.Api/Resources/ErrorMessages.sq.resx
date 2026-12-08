@@ -2190,4 +2190,7 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="PosSefManagedCoupon" xml:space="preserve">
     <value>Ky kupon dërgohet nga shërbimi fiskal; riprovojeni atje.</value>
   </data>
+  <data name="PosSefTillSignedRefused" xml:space="preserve">
+    <value>Kjo arkë fiskalizohet nga shërbimi fiskal dhe nuk mund të nënshkruajë kupona offline.</value>
+  </data>
 </root>

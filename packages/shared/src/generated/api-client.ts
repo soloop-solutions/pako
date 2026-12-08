@@ -39272,6 +39272,7 @@ export interface RegisterResponse {
     isActive: boolean;
     certificateNotAfter: string | undefined;
     openSessionId: string | undefined;
+    sefManaged?: boolean;
 
     [key: string]: any;
 }

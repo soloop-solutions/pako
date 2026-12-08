@@ -797,7 +797,7 @@ public class PosController : ControllerBase
         var store = await _db.PosStores.AsNoTracking().Where(s => s.Id == r.StoreId).Select(s => s.Name).FirstOrDefaultAsync() ?? "?";
         var open = await _db.PosSessions.AsNoTracking().Where(s => s.RegisterId == r.Id && s.State == PosSessionState.Open).Select(s => (Guid?)s.Id).FirstOrDefaultAsync();
         return new RegisterResponse(r.Id, r.StoreId, store, r.Code, r.Name, r.Profile, r.FiscalMode, r.FiscalPosNumber, r.FiscalizationNumber,
-            r.CashAccountId, r.IsActive, r.CertificateNotAfter, open);
+            r.CashAccountId, r.IsActive, r.CertificateNotAfter, open, _pos.SefManages(r));
     }
 
     // ---- The till ----

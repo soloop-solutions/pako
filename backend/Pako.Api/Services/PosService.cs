@@ -194,6 +194,7 @@ public class PosService
             return new SubmitResult(existing, doc, true);
         }
 
+        if (!_gateway.HoldsKeysLocally && request.Fiscal is not null) throw Fail("PosSefTillSignedRefused");
         var requestedAt = ToUtc(request.OrderedAt);
         EnsureNotInTheFuture(requestedAt, "PosOrderTimeInvalid");
         if (request.Fiscal is null) EnsureNotTooOld(requestedAt, "PosOrderTimeInvalid");
@@ -404,6 +405,7 @@ public class PosService
 
         await _db.SaveChangesAsync();
         var fiscal = await FiscalizeAsync(company, register, store, order, original, request.Fiscal, methods, userId);
+        if (fiscal.AtkStatus == AtkStatus.SefManaged && !request.CreatedOffline) order.OrderedAt = fiscal.IssuedAt;
         _db.FiscalDocuments.Add(fiscal);
         return new SubmitResult(order, fiscal, false);
     }
@@ -1120,6 +1122,8 @@ public class PosService
     // ATK CouponId must be unique across the business without the tills talking to each other:
     // branch (3 digits) · POS (3 digits) · the till's own running number (10 digits).
     public static long CouponIdFor(int branch, int pos, long sequence) => CouponIds.CouponIdFor(branch, pos, sequence);
+
+    public bool SefManages(PosRegister register) => !_gateway.HoldsKeysLocally && register.SefRegisterId is not null;
 
     public static string SefIdempotencyKey(Guid registerId, Guid clientUuid, string kind) => $"{registerId:N}:{clientUuid:N}:{kind}";
 
