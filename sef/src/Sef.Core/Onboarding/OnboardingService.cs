@@ -6,6 +6,7 @@ using Sef.Contracts;
 using Sef.Core.Atk;
 using Sef.Core.Issuing;
 using Sef.Core.Keys;
+using Sef.Core.Signing;
 using Sef.Core.Store;
 using Sef.Fiscal.Xk;
 using Sef.Fiscal.Xk.Issuing;
@@ -19,6 +20,7 @@ public sealed class OnboardingService(
     SefAtkOptions options,
     TimeProvider clock,
     ICredentialScope caller,
+    ISigningGuard guard,
     ILogger<OnboardingService> logger)
 {
     public async Task<SefRegister> CreateAsync(Guid tenantId, CreateRegisterRequest request, CancellationToken ct)
@@ -140,6 +142,7 @@ public sealed class OnboardingService(
     private async Task<SefRegister> OnboardLockedAsync(Guid tenantId, Guid registerId, OnboardRegisterRequest request, CancellationToken ct)
     {
         var register = await FindAsync(tenantId, registerId, ct);
+        await guard.EnsureCanOnboardAsync(db, register, ct);
         if (string.IsNullOrWhiteSpace(request.VerificationCode) || string.IsNullOrWhiteSpace(request.BusinessName))
         {
             throw Invalid("The verification code and business name from ATK's verification are required.");

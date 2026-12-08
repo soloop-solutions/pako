@@ -25,6 +25,8 @@ public class OutboxStatusTests
         public Task EnsureCanSignAsync(SefStoreContext db, SefRegister register, DateTimeOffset now, CancellationToken ct) =>
             Refuse ? throw new SefProblemException(ProblemCodes.Forbidden, 403, "Signing is blocked.") : Task.CompletedTask;
 
+        public Task EnsureCanOnboardAsync(SefStoreContext db, SefRegister register, CancellationToken ct) => Task.CompletedTask;
+
         public void Signed(Guid tenantId, DateTimeOffset issuedAt) => SignedAt.Add(issuedAt);
     }
 
