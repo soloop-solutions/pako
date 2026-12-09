@@ -197,35 +197,55 @@ public class SyncAdminController : ControllerBase
 
     [HttpGet("network-stock", Name = "SyncNetworkStock")]
     [RequireCompanyAccess]
-    public Task<ActionResult<PaginatedResponse<NetworkStockRow>>> NetworkStockStub(
+    public async Task<ActionResult<PaginatedResponse<NetworkStockRow>>> NetworkStock(
         Guid companyId,
+        [FromServices] NetworkStockService service,
+        [FromServices] IStringLocalizer<ErrorMessages> localizer,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50,
         [FromQuery] Guid? warehouseId = null,
         [FromQuery] string? search = null,
-        [FromQuery] bool negativeOnly = false) =>
-        Wrap(new PaginatedResponse<NetworkStockRow>(
-            new List<NetworkStockRow>
-            {
-                new(SourceWarehouseId, ItemId, "1001", "Kafe Lavazza 250g", 12m, 5m, HomeId, Now.AddMinutes(-5)),
-                new(DestinationWarehouseId, ItemId, "1001", "Kafe Lavazza 250g", 240m, 0m, null, null)
-            },
-            2, 1, 50));
+        [FromQuery] bool negativeOnly = false)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
+        if (warehouseId is { } w && !await service.WarehouseExistsAsync(companyId, w, HttpContext.RequestAborted))
+        {
+            return Coded(localizer, StatusCodes.Status400BadRequest, "SyncNetworkStockWarehouseUnknown");
+        }
+        var (items, total) = await service.PageAsync(companyId, warehouseId, search, negativeOnly, page, pageSize, HttpContext.RequestAborted);
+        return Ok(new PaginatedResponse<NetworkStockRow>(items, total, page, pageSize));
+    }
 
     [ProducesXlsx]
     [HttpGet("network-stock/export", Name = "SyncNetworkStockExport")]
     [RequireCompanyAccess]
-    public Task<IActionResult> NetworkStockExportStub(
+    public async Task<IActionResult> NetworkStockExport(
         Guid companyId,
+        [FromServices] NetworkStockService service,
+        [FromServices] ExportLabels labels,
+        [FromServices] IStringLocalizer<ErrorMessages> localizer,
         [FromQuery] Guid? warehouseId = null,
         [FromQuery] string? search = null,
         [FromQuery] bool negativeOnly = false)
     {
-        using var workbook = new XLWorkbook();
-        workbook.AddWorksheet("Network stock");
-        using var stream = new MemoryStream();
-        workbook.SaveAs(stream);
-        return Task.FromResult<IActionResult>(File(stream.ToArray(), ExcelExportService.XlsxContentType, "network-stock.xlsx"));
+        if (warehouseId is { } w && !await service.WarehouseExistsAsync(companyId, w, HttpContext.RequestAborted))
+        {
+            return Coded(localizer, StatusCodes.Status400BadRequest, "SyncNetworkStockWarehouseUnknown");
+        }
+        var rows = await service.ExportAsync(companyId, warehouseId, search, negativeOnly, HttpContext.RequestAborted);
+        var headers = new[]
+        {
+            labels["NetworkStock_Warehouse"], labels["Stock_Col_Code"], labels["Stock_Col_Name"], labels["Stock_Col_Quantity"],
+            labels["NetworkStock_InTransit"], labels["NetworkStock_Home"], labels["Stock_Col_AsOf"],
+        };
+        var data = rows.Select(r => (IReadOnlyList<object?>)new object?[]
+        {
+            r.WarehouseName, r.Row.ItemCode, r.Row.ItemName, r.Row.Quantity, r.Row.InTransit,
+            r.Row.HomeId == null ? labels["NetworkStock_Cloud"] : r.HomeName, r.Row.AsOf?.UtcDateTime,
+        }).ToList();
+        var bytes = ExcelExportService.BuildWorkbook(labels["NetworkStock_Sheet"], headers, data);
+        return File(bytes, ExcelExportService.XlsxContentType, $"network-stock-{DateTime.UtcNow:yyyy-MM-dd}.xlsx");
     }
 
     [HttpGet("transfers", Name = "SyncTransfers")]

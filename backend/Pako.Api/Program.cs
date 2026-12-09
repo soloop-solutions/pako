@@ -302,6 +302,7 @@ builder.Services.AddAuthorization(o => o.AddPolicy(Pako.Api.Auth.HomeTokenAuthen
     .AddAuthenticationSchemes(Pako.Api.Auth.HomeTokenAuthenticationHandler.SchemeName)
     .RequireClaim(Pako.Api.Auth.HomeTokenAuthenticationHandler.HomeIdClaim)));
 builder.Services.AddScoped<Pako.Api.Services.Sync.HomeRegistry>();
+builder.Services.AddScoped<Pako.Api.Services.Sync.NetworkStockService>();
 builder.Services.AddSingleton(syncOptions);
 builder.Services.AddScoped<Pako.Api.Services.Sync.SyncLinkService>();
 builder.Services.AddSingleton(_ => new Pako.Api.Services.Sync.EpochWitness(desktop.DataDirectory ?? string.Empty));

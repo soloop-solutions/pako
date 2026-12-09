@@ -2327,4 +2327,22 @@ Hapni arkën në atë kompjuter dhe zgjidhini: {appUrl}/sync/homes</value>
   <data name="HomeTransferLinesInvalid" xml:space="preserve">
     <value>Çdo rresht kërkon një artikull dhe një sasi pozitive, dhe çdo artikull dhe lot mund të shfaqet vetëm një herë.</value>
   </data>
+  <data name="Export_NetworkStock_Warehouse" xml:space="preserve">
+    <value>Magazina</value>
+  </data>
+  <data name="Export_NetworkStock_InTransit" xml:space="preserve">
+    <value>Në tranzit</value>
+  </data>
+  <data name="Export_NetworkStock_Home" xml:space="preserve">
+    <value>Kompjuteri</value>
+  </data>
+  <data name="Export_NetworkStock_Cloud" xml:space="preserve">
+    <value>Cloud</value>
+  </data>
+  <data name="Export_NetworkStock_Sheet" xml:space="preserve">
+    <value>Stoku i rrjetit</value>
+  </data>
+  <data name="SyncNetworkStockWarehouseUnknown" xml:space="preserve">
+    <value>Ky magazinë nuk i përket kësaj kompanie.</value>
+  </data>
 </root>

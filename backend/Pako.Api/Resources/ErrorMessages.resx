@@ -2327,4 +2327,22 @@ Open the till on that PC and resolve them: {appUrl}/sync/homes</value>
   <data name="HomeTransferLinesInvalid" xml:space="preserve">
     <value>Each line needs an item and a positive quantity, and each item and lot may appear only once.</value>
   </data>
+  <data name="Export_NetworkStock_Warehouse" xml:space="preserve">
+    <value>Warehouse</value>
+  </data>
+  <data name="Export_NetworkStock_InTransit" xml:space="preserve">
+    <value>In transit</value>
+  </data>
+  <data name="Export_NetworkStock_Home" xml:space="preserve">
+    <value>PC</value>
+  </data>
+  <data name="Export_NetworkStock_Cloud" xml:space="preserve">
+    <value>Cloud</value>
+  </data>
+  <data name="Export_NetworkStock_Sheet" xml:space="preserve">
+    <value>Network stock</value>
+  </data>
+  <data name="SyncNetworkStockWarehouseUnknown" xml:space="preserve">
+    <value>That warehouse does not belong to this company.</value>
+  </data>
 </root>

@@ -79,19 +79,13 @@ public sealed class SyncContractTests
     }
 
     [Fact]
-    public async Task Stub_GetNetworkStock_ReturnsFixture()
+    public void Fixture_NetworkStock_MatchesRecord()
     {
-        var result = await new SyncAdminController().NetworkStockStub(CompanyId);
-        Assert.Equal(Fixture<PaginatedResponse<NetworkStockRow>>("sync-network-stock.json"), Json(Ok(result)));
-    }
-
-    [Fact]
-    public async Task Stub_GetNetworkStockExport_AnswersXlsx()
-    {
-        var result = await new SyncAdminController().NetworkStockExportStub(CompanyId);
-        var file = Assert.IsType<FileContentResult>(result);
-        Assert.Equal(ExcelExportService.XlsxContentType, file.ContentType);
-        Assert.NotEmpty(file.FileContents);
+        var page = FixtureValue<PaginatedResponse<NetworkStockRow>>("sync-network-stock.json");
+        Assert.Equal(2, page.Items.Count);
+        Assert.Equal(5m, page.Items[0].InTransit);
+        Assert.NotNull(page.Items[1].AsOf);
+        Assert.Equal(Fixture<PaginatedResponse<NetworkStockRow>>("sync-network-stock.json"), Json(page));
     }
 
     private static WebApplicationFactory<Program> Host(string connection, bool desktop) =>
