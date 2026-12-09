@@ -30,23 +30,21 @@ using static Pako.Tests.StockReportTestSupport;
 
 namespace Pako.Tests;
 
-[Collection(SyncXminCollection.Name)]
-[Trait("Category", "SyncScenario")]
-public sealed class SyncScenarioTests : IAsyncLifetime
+public abstract class SyncScenarioHarness : IAsyncLifetime
 {
-    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
-    private static readonly DateTimeOffset PairedAt = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+    private protected static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+    private protected static readonly DateTimeOffset PairedAt = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
 
-    private readonly List<PakoDbContext> _contexts = new();
-    private readonly ManualClock _clock = new(DateTimeOffset.UtcNow);
-    private string _cloudCs = null!;
-    private WebApplicationFactory<Program> _cloud = null!;
-    private StockCo _cloudCo = null!;
-    private Guid _cloudMouse;
-    private Site _a = null!;
-    private Site _b = null!;
+    private protected readonly List<PakoDbContext> _contexts = new();
+    private protected readonly ManualClock _clock = new(DateTimeOffset.UtcNow);
+    private protected string _cloudCs = null!;
+    private protected WebApplicationFactory<Program> _cloud = null!;
+    private protected StockCo _cloudCo = null!;
+    private protected Guid _cloudMouse;
+    private protected Site _a = null!;
+    private protected Site _b = null!;
 
-    private sealed class Site
+    private protected sealed class Site
     {
         public required string Name { get; init; }
         public required Guid Id { get; init; }
@@ -63,9 +61,9 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         public required SyncOptions Options { get; init; }
     }
 
-    public async Task InitializeAsync()
+    public virtual async Task InitializeAsync()
     {
-        await using (var cloudDb = await PostgresTestDatabase.CreateAsync())
+        await using (var cloudDb = await CloudDatabaseAsync())
         {
             _cloudCs = cloudDb.Database.GetConnectionString()!;
             _cloudCo = await SeedAsync(cloudDb);
@@ -85,7 +83,7 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         await DrainAsync(_b);
     }
 
-    public async Task DisposeAsync()
+    public virtual async Task DisposeAsync()
     {
         foreach (var db in _contexts) await db.DisposeAsync();
         foreach (var site in new[] { _a, _b }.Where(s => s is not null))
@@ -96,10 +94,10 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         await _cloud.DisposeAsync();
     }
 
-    private async Task<Site> SiteAsync(string name, Guid cloudWarehouse)
+    private protected async Task<Site> SiteAsync(string name, Guid cloudWarehouse)
     {
         var homeId = Guid.NewGuid();
-        var db = await PostgresTestDatabase.CreateAsync();
+        var db = await HomeDatabaseAsync(name);
         _contexts.Add(db);
         var cs = db.Database.GetConnectionString()!;
         var c = await SeedAsync(db);
@@ -151,51 +149,66 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         };
     }
 
-    private PakoDbContext Context(string cs, ISyncSide? side = null)
+    private protected virtual Task<PakoDbContext> CloudDatabaseAsync() => PostgresTestDatabase.CreateAsync();
+
+    private protected virtual Task<PakoDbContext> HomeDatabaseAsync(string name) => PostgresTestDatabase.CreateAsync();
+
+    private protected PakoDbContext Context(string cs, ISyncSide? side = null, params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] interceptors)
     {
-        var db = new PakoDbContext(new DbContextOptionsBuilder<PakoDbContext>().UseNpgsql(cs).Options, null, side);
+        var db = new PakoDbContext(new DbContextOptionsBuilder<PakoDbContext>().UseNpgsql(cs).AddInterceptors(interceptors).Options, null, side);
         _contexts.Add(db);
         return db;
     }
 
-    private PakoDbContext HomeDb(Site s, ISyncSide? side = null) => Context(s.Cs, side);
+    private protected PakoDbContext HomeDb(Site s, ISyncSide? side = null) => Context(s.Cs, side);
 
-    private PakoDbContext CloudDb() => new(new DbContextOptionsBuilder<PakoDbContext>().UseNpgsql(_cloudCs).Options);
+    private protected PakoDbContext CloudDb() => new(new DbContextOptionsBuilder<PakoDbContext>().UseNpgsql(_cloudCs).Options);
 
-    private StockCo HomeCo(Site s) => new()
+    private protected StockCo HomeCo(Site s) => new()
     {
         Db = HomeDb(s, ISyncSide.Home(s.Id)), Id = s.C.Id, UserId = s.C.UserId, Customer = s.C.Customer, Vendor = s.C.Vendor, S18 = s.C.S18, B18 = s.C.B18,
         Laptop = s.C.Laptop, MainWarehouse = s.C.MainWarehouse, ShopWarehouse = s.C.ShopWarehouse,
     };
 
-    private static EpochWitness Witness(Site s) => new(s.DataDir);
+    private protected static EpochWitness Witness(Site s) => new(s.DataDir);
 
-    private SyncUploader Uploader(Site s)
+    private protected SyncUploader Uploader(Site s, params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] interceptors)
     {
-        var db = HomeDb(s);
+        var db = Context(s.Cs, null, interceptors);
         return new SyncUploader(db, new HomeEpochs(db, Witness(s)), new IdTranslator(db), new SyncCloudClient(s.Http, s.Options), Witness(s),
             NullLogger<SyncUploader>.Instance, _clock);
     }
 
-    private sealed class ManualClock(DateTimeOffset now) : TimeProvider
+    private protected sealed class ManualClock(DateTimeOffset now) : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = now;
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private sealed class Faults(HttpMessageHandler inner) : DelegatingHandler(inner)
+    private protected sealed class Faults(HttpMessageHandler inner) : DelegatingHandler(inner)
     {
         public volatile bool Down;
         public volatile bool TimedOut;
         public volatile bool Duplicate;
+        public volatile bool DropResponses;
+        public volatile bool ApplyThenAbort;
         public int Calls;
         public int Deliveries;
+        public int Dropped;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref Calls);
             if (Down) throw new HttpRequestException("cloud down");
             if (TimedOut) throw new TaskCanceledException("timed out", new TimeoutException());
+            var events = request.RequestUri!.AbsolutePath.EndsWith("/events", StringComparison.Ordinal);
+            if (events && (DropResponses || ApplyThenAbort))
+            {
+                ApplyThenAbort = false;
+                using (var lost = await Deliver(request, cancellationToken)) { }
+                Interlocked.Increment(ref Dropped);
+                throw new HttpRequestException("connection reset after the cloud answered");
+            }
             if (Duplicate && request.Content is not null)
             {
                 var body = await request.Content.ReadAsByteArrayAsync(cancellationToken);
@@ -220,7 +233,7 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         }
     }
 
-    private async Task DrainAsync(Site s)
+    private protected async Task DrainAsync(Site s)
     {
         var uploader = Uploader(s);
         for (var i = 0; i < 300; i++)
@@ -238,7 +251,7 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         Assert.Fail($"The outbox of {s.Name} did not drain.");
     }
 
-    private async Task<UploadResult> FailingRoundAsync(Site s)
+    private protected async Task<UploadResult> FailingRoundAsync(Site s)
     {
         var result = await Uploader(s).RunOnceAsync();
         Assert.Equal(SyncUploader.Unreachable, result.Error);
@@ -246,19 +259,19 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         return result;
     }
 
-    private Task ReceiveAsync(Site s, decimal quantity, Guid? itemId = null, Guid? warehouseId = null) =>
+    private protected Task ReceiveAsync(Site s, decimal quantity, Guid? itemId = null, Guid? warehouseId = null) =>
         PostDocumentAsync(HomeCo(s), new SaveStockDocumentRequest(StockDocumentType.Receipt, Mar5, warehouseId ?? s.Main,
             new List<StockDocumentLineRequest> { new(itemId ?? s.C.Laptop, quantity, 100m) }, PartnerId: s.C.Vendor));
 
-    private Task WriteOffAsync(Site s, decimal quantity, Guid itemId) =>
+    private protected Task WriteOffAsync(Site s, decimal quantity, Guid itemId) =>
         PostDocumentAsync(HomeCo(s), new SaveStockDocumentRequest(StockDocumentType.WriteOff, Mar20, s.Main,
             new List<StockDocumentLineRequest> { new(itemId, quantity) }, Reason: WriteOffReason.Expired, AtkNoticeDate: Mar1));
 
-    private Task<SyncLink> LinkAsync(Site s) => HomeDb(s).SyncLinks.AsNoTracking().SingleAsync();
+    private protected Task<SyncLink> LinkAsync(Site s) => HomeDb(s).SyncLinks.AsNoTracking().SingleAsync();
 
-    private Task<List<SyncOutboxRow>> OutboxAsync(Site s) => HomeDb(s).SyncOutbox.AsNoTracking().OrderBy(r => r.Id).ToListAsync();
+    private protected Task<List<SyncOutboxRow>> OutboxAsync(Site s) => HomeDb(s).SyncOutbox.AsNoTracking().OrderBy(r => r.Id).ToListAsync();
 
-    private async Task<List<(Guid Warehouse, Guid Item, string Lot, decimal Quantity)>> HomeStockAsync(Site s)
+    private protected async Task<List<(Guid Warehouse, Guid Item, string Lot, decimal Quantity)>> HomeStockAsync(Site s)
     {
         var db = HomeDb(s);
         Assert.False(await db.LotBalances.AnyAsync());
@@ -275,7 +288,7 @@ public sealed class SyncScenarioTests : IAsyncLifetime
             .OrderBy(r => r.Item1).ThenBy(r => r.Item2).ToList();
     }
 
-    private async Task<List<(Guid Warehouse, Guid Item, string Lot, decimal Quantity)>> MirrorStockAsync(Site s)
+    private protected async Task<List<(Guid Warehouse, Guid Item, string Lot, decimal Quantity)>> MirrorStockAsync(Site s)
     {
         await using var db = CloudDb();
         var rows = await db.MirrorStockBalances.AsNoTracking().Where(b => b.HomeId == s.Id && b.Quantity != 0).ToListAsync();
@@ -283,33 +296,60 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         return rows.Select(r => (r.WarehouseId, r.ItemId, r.LotKey, r.Quantity)).OrderBy(r => r.WarehouseId).ThenBy(r => r.ItemId).ToList();
     }
 
-    private async Task AssertMirrorEqualsHomeAsync(Site s)
+    private protected async Task AssertMirrorEqualsHomeAsync(Site s)
     {
         var home = await HomeStockAsync(s);
         Assert.NotEmpty(home);
         Assert.Equal(home, await MirrorStockAsync(s));
     }
 
-    private async Task<decimal> MirrorQuantityAsync(Site s, Guid item)
+    private protected async Task<List<(Guid Warehouse, Guid Item, string Lot, decimal Quantity)>> HomeLotStockAsync(Site s)
+    {
+        var db = HomeDb(s);
+        var maps = await db.SyncIdMaps.AsNoTracking().ToListAsync();
+        Guid Cloud(string entity, Guid local) => maps.Single(m => m.EntityType == entity && m.LocalId == local).CloudId;
+        return (await HomeBalances.ReadAsync(db, s.Id)).Where(r => r.Quantity != 0)
+            .Select(r => (Cloud(IdTranslator.WarehouseEntity, r.WarehouseId), Cloud(IdTranslator.ItemEntity, r.ItemId), r.LotNumber, r.Quantity))
+            .OrderBy(r => r.Item1).ThenBy(r => r.Item2).ThenBy(r => r.LotNumber, StringComparer.Ordinal).ToList();
+    }
+
+    private protected async Task AssertMirrorEqualsHomeLotsAsync(Site s)
+    {
+        var home = await HomeLotStockAsync(s);
+        Assert.NotEmpty(home);
+        var mirror = (await MirrorStockAsync(s)).OrderBy(r => r.Warehouse).ThenBy(r => r.Item).ThenBy(r => r.Lot, StringComparer.Ordinal).ToList();
+        Assert.Equal(home, mirror);
+    }
+
+    private protected IReadOnlyDictionary<string, string?> SyncConfig(Site s) => new Dictionary<string, string?>
+    {
+        ["Sync:HomeId"] = s.Id.ToString(),
+        ["Sync:HomeToken"] = s.Token,
+        ["Sync:LocalCompanyId"] = s.C.Id.ToString(),
+        ["Sync:CloudCompanyId"] = _cloudCo.Id.ToString(),
+        ["Sync:PairedAt"] = PairedAt.ToString("O"),
+    };
+
+    private protected async Task<decimal> MirrorQuantityAsync(Site s, Guid item)
     {
         await using var db = CloudDb();
         return await db.MirrorStockBalances.Where(b => b.HomeId == s.Id && b.WarehouseId == s.CloudWarehouse && b.ItemId == item && b.LotKey == "")
             .Select(b => b.Quantity).SingleOrDefaultAsync();
     }
 
-    private async Task<List<SyncDiscrepancy>> DiscrepanciesAsync(Site s, DiscrepancyKind kind)
+    private protected async Task<List<SyncDiscrepancy>> DiscrepanciesAsync(Site s, DiscrepancyKind kind)
     {
         await using var db = CloudDb();
         return await db.SyncDiscrepancies.AsNoTracking().Where(d => d.HomeId == s.Id && d.Kind == kind).ToListAsync();
     }
 
-    private async Task<SyncHomeEpoch> CloudEpochAsync(Guid epochId)
+    private protected async Task<SyncHomeEpoch> CloudEpochAsync(Guid epochId)
     {
         await using var db = CloudDb();
         return await db.SyncHomeEpochs.AsNoTracking().SingleAsync(e => e.EpochId == epochId);
     }
 
-    private async Task<string> SnapshotAsync(Site s)
+    private protected async Task<string> SnapshotAsync(Site s)
     {
         var target = await PostgresTestDatabase.CreateAsync();
         _contexts.Add(target);
@@ -358,26 +398,26 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         return targetCs;
     }
 
-    private static NullStringLocalizer<ErrorMessages> L => new();
+    private protected static NullStringLocalizer<ErrorMessages> L => new();
 
-    private static readonly Pako.Api.Services.Fiscal.FiscalKeyProtector Keys = Pako.Api.Services.Fiscal.FiscalKeyProtector.From(
+    private protected static readonly Pako.Api.Services.Fiscal.FiscalKeyProtector Keys = Pako.Api.Services.Fiscal.FiscalKeyProtector.From(
         new ConfigurationBuilder().Build(), allowDevFallback: true);
 
-    private static readonly Microsoft.AspNetCore.DataProtection.IDataProtectionProvider Protection =
+    private protected static readonly Microsoft.AspNetCore.DataProtection.IDataProtectionProvider Protection =
         new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider();
 
-    private sealed class OfflineAtk : HttpMessageHandler
+    private protected sealed class OfflineAtk : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             throw new HttpRequestException("ATK is offline in tests");
     }
 
-    private sealed class FixedClock(DateTime utc) : TimeProvider
+    private protected sealed class FixedClock(DateTime utc) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(utc, TimeSpan.Zero);
     }
 
-    private static T As<T>(T controller, Guid userId) where T : ControllerBase
+    private protected static T As<T>(T controller, Guid userId) where T : ControllerBase
     {
         controller.ControllerContext = new ControllerContext
         {
@@ -392,7 +432,7 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         return controller;
     }
 
-    private static PosController Pos(StockCo c) =>
+    private protected static PosController Pos(StockCo c) =>
         As(new PosController(c.Db, new PosService(c.Db, new StockService(c.Db, L), L,
                 new AtkFiscalClient(new HttpClient(new OfflineAtk()) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }), NullLogger<PosService>.Instance,
                 new Pako.Api.Services.Fiscal.AtkOptions { ApplicationId = 77 }, Keys,
@@ -401,9 +441,9 @@ public sealed class SyncScenarioTests : IAsyncLifetime
             new PriceListService(c.Db, new StockService(c.Db, L), new NumberSeriesService(c.Db), L),
             L, CompanyAccessContext.Unrestricted(), new PosOperatorService(c.Db, Protection, L)), c.UserId);
 
-    private sealed record Till(Guid SessionId, Guid Cash);
+    private protected sealed record Till(Guid SessionId, Guid Cash);
 
-    private async Task<Till> OpenTillAsync(Site s)
+    private protected async Task<Till> OpenTillAsync(Site s)
     {
         var c = HomeCo(s);
         var store = (StoreResponse)Assert.IsAssignableFrom<ObjectResult>((await Pos(c).CreateStore(c.Id,
@@ -415,14 +455,19 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         return new Till(session.Id, cash);
     }
 
-    private async Task<PosOrderResponse> SaleAsync(Site s, Till till, decimal quantity = 1m)
+    private protected async Task<PosOrderResponse> SaleAsync(Site s, Till till, decimal quantity = 1m)
     {
         var c = HomeCo(s);
         return (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>((await Pos(c).SubmitOrder(c.Id,
             new PosOrderRequest(Guid.NewGuid(), till.SessionId, PosOrderKind.Sale, new DateTime(2026, 10, 31, 10, 0, 0, DateTimeKind.Utc),
                 new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", quantity, 236m, null) }, new List<PosPaymentRequest> { new(till.Cash, 236m * quantity) }))).Result).Value!;
     }
+}
 
+[Collection(SyncXminCollection.Name)]
+[Trait("Category", "SyncScenario")]
+public sealed class SyncScenarioTests : SyncScenarioHarness
+{
     [Fact]
     public async Task TwoHomes_SalesWhileCloudDown_DrainAfter_MirrorEqualsHomes()
     {
