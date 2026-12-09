@@ -513,6 +513,20 @@ public sealed class SyncUploaderTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Upload_SupersededRowsOlderThan90Days_Pruned()
+    {
+        await DrainAsync(Uploader());
+        await ReceiveAsync();
+        var row = (await OutboxAsync()).Single(r => r.AckedAt == null);
+        await HomeDb().SyncOutbox.Where(r => r.Id == row.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.SupersededAt, DateTimeOffset.UtcNow));
+
+        await Uploader(clock: new ManualClock(DateTimeOffset.UtcNow.AddDays(89))).PruneAsync();
+        Assert.Contains(await OutboxAsync(), r => r.Id == row.Id);
+        await Uploader(clock: new ManualClock(DateTimeOffset.UtcNow.AddDays(91))).PruneAsync();
+        Assert.DoesNotContain(await OutboxAsync(), r => r.Id == row.Id);
+    }
+
+    [Fact]
     public async Task Upload_Refused_HoldsQueue_StatusShowsReason()
     {
         await DrainAsync(Uploader());
@@ -644,6 +658,56 @@ public sealed class SyncUploaderTests : IAsyncLifetime
 
         Assert.Equal($"UnmappedWarehouse:{code}", (await LinkAsync()).LastError);
         Assert.Single(await OutboxAsync(), r => r.AckedAt == null);
+    }
+
+    private Hook InflatedAppliedThrough(long by)
+    {
+        var hook = NewHook();
+        hook.Intercept = async (request, forward) =>
+        {
+            var response = await forward();
+            if (!request.RequestUri!.AbsolutePath.EndsWith("/events") || !response.IsSuccessStatusCode) return response;
+            var body = System.Text.Json.Nodes.JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+            body["appliedThrough"] = body["appliedThrough"]!.GetValue<long>() + by;
+            return new HttpResponseMessage(response.StatusCode) { Content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json") };
+        };
+        return hook;
+    }
+
+    [Fact]
+    public async Task Upload_AppliedThroughBeyondSent_AcksOnlyWhatWasSent()
+    {
+        await DrainAsync(Uploader());
+        var stray = await AddItemAsync(HomeCo(), 78, "Pa hartë");
+        await ReceiveAsync(2m);
+        await ReceiveAsync(1m, stray.Id);
+
+        var result = await Uploader(InflatedAppliedThrough(1)).RunOnceAsync();
+
+        Assert.Equal(1, result.Sent);
+        var held = (await OutboxAsync()).Single(r => r.Payload.Contains(stray.Id.ToString()));
+        Assert.NotNull(held.Seq);
+        Assert.Equal((await LinkAsync()).NextSeq - 1, held.Seq);
+        Assert.Null(held.AckedAt);
+        Assert.Equal(102m, await MirrorAsync());
+    }
+
+    [Fact]
+    public async Task Upload_CloudAppliedBeyondPcSequence_OpensNewEpoch()
+    {
+        await DrainAsync(Uploader());
+        var epochId = (await LinkAsync()).CurrentEpochId!.Value;
+        await ReceiveAsync(3m);
+
+        var result = await Uploader(InflatedAppliedThrough(10)).RunOnceAsync();
+
+        Assert.Null(result.Error);
+        Assert.True(result.More);
+        var link = await LinkAsync();
+        Assert.NotEqual(epochId, link.CurrentEpochId);
+        await DrainAsync(Uploader());
+        Assert.Equal(SyncUploader.CloudAheadReason, (await CloudEpochAsync(link.CurrentEpochId!.Value)).Reason);
+        Assert.Equal(await LocalOnHandAsync(), await MirrorAsync());
     }
 
     [Fact]

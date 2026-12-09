@@ -37,6 +37,7 @@ public sealed class SyncUploader(
     public const string GapUnrecoverable = "gap-unrecoverable";
     public const string SequenceConflictReason = "sequence-conflict";
     public const string EpochClosedReason = "epoch-closed";
+    public const string CloudAheadReason = "cloud-ahead";
 
     private const int MaxError = 1000;
     private const int CheckpointVersion = 1;
@@ -85,7 +86,9 @@ public sealed class SyncUploader(
         var translation = await translator.TranslateAsync(rows, ct);
         if (translation.Events.Count == 0) return await HeldAsync(translation.Blocked!, applied, ct);
 
-        var sentIds = rows.Take(translation.Events.Count).Select(r => r.Id).ToList();
+        var sent = rows.Take(translation.Events.Count).ToList();
+        var sentIds = sent.Select(r => r.Id).ToList();
+        var highestSent = sent.Max(r => r.Seq!.Value);
         var now = Now;
         await db.SyncOutbox.Where(r => sentIds.Contains(r.Id))
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.SentAt, now).SetProperty(r => r.Attempts, r => r.Attempts + 1), ct);
@@ -94,10 +97,16 @@ public sealed class SyncUploader(
         if (!reply.Ok || reply.Body is null) return await FailedAsync(reply.Status, reply.Code, applied, ct);
 
         var body = reply.Body;
+        if (body.AppliedThrough > link.NextSeq - 1)
+        {
+            logger.LogWarning("Sync upload: the cloud applied through {AppliedThrough}, beyond this PC's last sequence {High}; opening a new epoch",
+                body.AppliedThrough, link.NextSeq - 1);
+            return await NewEpochAsync(CloudAheadReason, body.AppliedThrough);
+        }
         switch (body.Outcome)
         {
             case SyncIngest.Applied:
-                await AckThroughAsync(epochId, body.AppliedThrough, ct);
+                await AckThroughAsync(epochId, Math.Min(body.AppliedThrough, highestSent), ct);
                 var more = translation.Blocked is null && await PendingAsync(epochId, ct);
                 return await SucceededAsync(translation.Events.Count, body.AppliedThrough, translation.Blocked, more, ct);
             case SyncIngest.Gap:
@@ -116,7 +125,8 @@ public sealed class SyncUploader(
     public async Task<int> PruneAsync(CancellationToken ct = default)
     {
         var cutoff = Now - Retention;
-        return await db.SyncOutbox.Where(r => r.AckedAt != null && r.AckedAt < cutoff).ExecuteDeleteAsync(ct);
+        return await db.SyncOutbox.Where(r => (r.AckedAt != null && r.AckedAt < cutoff) || (r.SupersededAt != null && r.SupersededAt < cutoff))
+            .ExecuteDeleteAsync(ct);
     }
 
     private Task<SyncLink> LinkAsync(CancellationToken ct) => db.SyncLinks.AsNoTracking().SingleAsync(ct);
