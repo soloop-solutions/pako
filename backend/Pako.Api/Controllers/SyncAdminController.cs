@@ -196,7 +196,7 @@ public class SyncAdminController : ControllerBase
     }
 
     [HttpGet("network-stock", Name = "SyncNetworkStock")]
-    [RequireCompanyAccess]
+    [RequireCompanyAccess(module: AccessModule.Inventory)]
     public async Task<ActionResult<PaginatedResponse<NetworkStockRow>>> NetworkStock(
         Guid companyId,
         [FromServices] NetworkStockService service,
@@ -219,7 +219,7 @@ public class SyncAdminController : ControllerBase
 
     [ProducesXlsx]
     [HttpGet("network-stock/export", Name = "SyncNetworkStockExport")]
-    [RequireCompanyAccess]
+    [RequireCompanyAccess(module: AccessModule.Inventory)]
     public async Task<IActionResult> NetworkStockExport(
         Guid companyId,
         [FromServices] NetworkStockService service,

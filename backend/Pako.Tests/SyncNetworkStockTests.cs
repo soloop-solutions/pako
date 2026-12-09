@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Pako.Api.Contracts;
 using Pako.Domain.Companies;
+using Pako.Domain.Hr;
 using Pako.Domain.Inventory;
 using Pako.Domain.Sync;
 using Pako.Infrastructure;
@@ -338,5 +339,54 @@ public sealed class SyncNetworkStockTests : IAsyncLifetime
         var malformed = await _owner.GetAsync(Url("/export?warehouseId=nope"));
         Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
         Assert.Contains("json", malformed.Content.Headers.ContentType!.MediaType);
+    }
+
+    private async Task<HttpClient> StaffWithoutInventoryAsync()
+    {
+        var email = $"staff-{Guid.NewGuid():N}@example.com";
+        var client = _host.CreateClient();
+        var registered = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(email, "Passw0rd!x"));
+        registered.EnsureSuccessStatusCode();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await registered.Content.ReadFromJsonAsync<AuthResponse>())!.Token);
+        await using var db = Db();
+        var user = await db.Users.SingleAsync(u => u.Email == email);
+        var role = new CompanyRole { Id = Guid.NewGuid(), CompanyId = _company, Name = "Sales only", SalesAccess = AccessLevel.Write };
+        db.CompanyRoles.Add(role);
+        var membership = Membership.ForCompany(user.Id, _company, MembershipRole.ClientStaff);
+        membership.CompanyRoleId = role.Id;
+        db.Memberships.Add(membership);
+        await db.SaveChangesAsync();
+        return client;
+    }
+
+    [Fact]
+    public async Task NetworkStock_RefusesMemberWithoutInventoryAccess()
+    {
+        await SeedMixedAsync();
+        var staff = await StaffWithoutInventoryAsync();
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync(Url())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await staff.GetAsync(Url("/export"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task NetworkStock_RefusesOtherCompanysToken()
+    {
+        await SeedMixedAsync();
+        var (otherClient, _) = await OwnerCompanyAsync();
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await otherClient.GetAsync(Url())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await otherClient.GetAsync(Url("/export"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task NetworkStock_InTransit_SynthesizesRowWithoutBalance()
+    {
+        await ShippedTransferAsync(_whA, _whB, (_item2, 6m, 1m));
+
+        var row = Assert.Single((await ListAsync()).Items);
+
+        Assert.Equal((_whA, _item2, 0m, 5m, _homeA), (row.WarehouseId, row.ItemId, row.Quantity, row.InTransit, row.HomeId));
+        Assert.Equal(_appliedA, row.AsOf);
     }
 }
