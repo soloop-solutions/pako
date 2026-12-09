@@ -64,6 +64,7 @@ import { getPosOperator, setPosOperator, usePosOperator, useTillIdleLock } from 
 import { TillLock, WaiterControl } from "@/pages/pos/restaurant/WaiterControl";
 import { WaiterHandover } from "@/pages/pos/restaurant/WaiterHandover";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { TillSyncStatus } from "@/pages/pos/TillSyncStatus";
 import { computeLocalQuote } from "@/pages/pos/offlineQuote";
 import { enqueueOfflineOrder, getPendingOrders, syncOfflineOrders, subscribeQueue } from "@/pages/pos/offlineQueue";
 import { formatDate, formatNumber, formatRate, formatTime } from "@/lib/format";
@@ -294,6 +295,7 @@ function TillHeader({ boot, unlocked, onExit }: { boot: PosBootstrapResponse; un
         <h1 className="min-w-0 truncate text-sm font-semibold sm:text-base">{t("till.title", { register: boot.register.name, store: boot.store.name })}</h1>
         <span className="hidden shrink-0 text-sm text-muted-foreground md:inline">{boot.companyName}</span>
         {boot.session && <Badge variant="secondary" className="hidden shrink-0 sm:inline-flex">{t("pos.session.number")} {boot.session.number}</Badge>}
+        <TillSyncStatus className="hidden sm:inline" />
         {boot.session && unlocked && <WaiterControl className="ml-auto shrink-0" />}
       </header>
       {training && (

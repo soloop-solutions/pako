@@ -12,6 +12,7 @@ import { BusinessTypeSettings } from "@/pages/settings/BusinessTypeSettings";
 import { DesktopLicensePanel } from "@/pages/settings/DesktopLicensePanel";
 import { DesktopRecoveryCodePanel } from "@/pages/settings/DesktopRecoveryCodePanel";
 import { DesktopSettingsPanel } from "@/pages/settings/DesktopSettingsPanel";
+import { DesktopSyncPanel } from "@/pages/settings/DesktopSyncPanel";
 import { DesktopTillNetworkPanel } from "@/pages/settings/DesktopTillNetworkPanel";
 import { NegativeNumberStyleSettings } from "@/pages/settings/NegativeNumberStyleSettings";
 import { LockDatesSettings } from "@/pages/settings/LockDatesSettings";
@@ -80,6 +81,8 @@ export function Settings() {
       <DesktopSettingsPanel canManage={hasSettingsAccess} />
 
       <DesktopTillNetworkPanel canManage={hasSettingsAccess} />
+
+      <DesktopSyncPanel />
 
       <DesktopLicensePanel />
 
