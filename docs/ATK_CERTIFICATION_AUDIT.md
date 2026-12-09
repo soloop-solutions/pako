@@ -258,6 +258,8 @@ The 41 certified SEF vendors likely implement session-based reports too. **Needs
 
 ## 14. Certification Application Requirements
 
+Status of each item and of the technical controls is generated per commit by `pnpm sef:dossier` (`atk-checklist.md`, `controls.md`; sources `docs/certification/*.json`, runbook `docs/SEF_CUTOVER.md` section 12). The table below is the 2026-12 audit snapshot and is not updated by the script.
+
 Documentation needed for formal submission at https://apps.atk-ks.org/sefaplikimi/Application/Create:
 
 | Document | Required | PAKO status | Status |

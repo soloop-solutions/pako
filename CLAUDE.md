@@ -86,6 +86,7 @@ pnpm --filter web build
   vendor / item / transactions, and `reports/checks` (seven reconciliation checks, the seventh is stock valuation vs inventory accounts).
   Trial balance with a period is `ledger/trial-balance` (`/totals` for whole-set sums). Plus the older P&L, balance sheet, VAT return, books,
   CIT add-back and debt aging. Reference: `docs/REPORTS.md`.
+- **SEF release gate and certification dossier** (`scripts/sef/`): `pnpm sef:release-gate` runs the ordered suites in `suites.json` and exits 1 on any failure, any skip not in `skip-allowlist.json` (each entry has a reason), a filter that matches zero tests, or a non-zero exit with no results; `--dry-run` prints the commands. `pnpm sef:dossier` writes `artifacts/sef/dossier/<sha>/` (gitignored) and fails when a control in `docs/certification/controls.json` maps to no test, to a missing file or method, or to a test that is missing, skipped or failing. Runbook: `docs/SEF_CUTOVER.md` section 12. Soak tests: `[Trait("Category","SyncSoak")]`, `PAKO_SOAK=1`, `PAKO_SOAK_BUDGET_FACTOR`; Docker power-loss chaos test: `PAKO_CHAOS_DOCKER=1`. TODO(plan6-task4): add the line that `PilotMigration` reads fiscal tables only and never writes them or reads key columns, once it exists.
 - **Dashboard PDF**: `GET dashboard/pdf` (QuestPDF, `DashboardPdfRenderer` + `DashboardChartSvg`), the
   report PDF pattern documented at the end of `docs/REPORTS.md`. Step granularity rules live in
   `Pako.Domain/Reporting/PeriodGranularity` and are mirrored by `allowedGranularities` in

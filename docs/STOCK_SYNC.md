@@ -429,6 +429,14 @@ The uploader stores its own failures as strings in `sync_link.LastError`, shown 
 - **Cloud ahead of the PC.** When the cloud reports a sequence beyond the PC's last one (an undetected
   restore), the PC opens a `cloud-ahead` epoch.
 
+- **Plan 6 chaos and soak coverage.** TODO(plan6-final) list what the chaos tests (kill mid-upload, crash before
+  signal, long offline, clock skew, power loss) and the soak tests pin and the measured budgets, from the final gate run;
+  soak tests carry `[Trait("Category","SyncSoak")]`, skip unless `PAKO_SOAK=1` and scale with `PAKO_SOAK_BUDGET_FACTOR`;
+  the Docker power-loss test needs `PAKO_CHAOS_DOCKER=1`. The gate sets `PAKO_SOAK=1`; see `docs/SEF_CUTOVER.md` section 12.
+- **Pilot migration** (moving an existing cloud company onto a desktop home): pending (Plan 6 Task 4).
+  TODO(plan6-task4) add the section "Pilot migration" (dry run, accounting step for stock left behind, apply, seed,
+  rebase, verify, rollback) and link it here.
+
 ## 9. The `[OWNER]` ask
 
 Posting a transfer between homes needs two stock document types on the home PC (`TransferOut`,
@@ -446,5 +454,14 @@ All six: not done, needs Erion.
 - **S4 Decisions.** Confirm the design's section 11 decisions, especially the quantity-only mirror (no ledger consolidation), Warn on homes, and cloud-owned master data blocking local item edits for paired PCs. Status: not done, needs Erion.
 - **S5 Accounting.** With the partner accounting firm: is each desktop company the same legal entity as the cloud company, and the clearing account for inter-home transfers (feeds the `[OWNER]` ask). Status: not done, needs Erion.
 - **S6 ATK.** Whether the cloud copy of signed coupons needs any notification under Art. 7(4) (it changes no generation, storage or transmission to ATK). Status: not done, needs Erion.
+
+Plan 6 adds (all not done, need Erion):
+
+- **S7 Windows power loss.** On a Windows PC with the installer: pull the power during a sale burst; on boot the app starts, Sef.Local reopens, the coupon sequence has no gap, the uploader resends and the cloud shows no duplicates. Status: not done, needs Erion.
+- **S8 Real process kill on Windows.** Task Manager end-process on `Pako.Api` mid-upload; restart; one apply. Status: not done, needs Erion.
+- **S9 Pilot company.** Review the dry-run report for the pilot company; decide with the partner accounting firm how stock left behind leaves the cloud books; then run apply on staging. Running it on production is a production change: explicit go needed. Status: pending (Plan 6 Task 4), not done, needs Erion.
+- **S10 Fiscal data.** Whether pilot `fiscal_documents` and PAKO fiscal keys are kept or archived after the pilot moves to Sef.Local. Nothing is dropped by Plan 6; dropping needs Erion's explicit go. Status: not done, needs Erion.
+- **S11 ATK.** Credentials and ApplicationId for the Desktop entry; run `FiscalAtkLiveTests` with `ATK_LIVE_TEST=true` and the VerifyTests portal checks; set the checklist items in `docs/certification/atk-checklist.json` to done; submit the dossier with the section 14 documents that only Soloop can sign; the Art. 7(4) notification question (S6); repeated-send idempotence (blocker ix). Status: not done, needs Erion.
+- **S12 Release.** Run `pnpm sef:release-gate` on the release commit, then decide merge order (`feat/sef-separation`, then `feat/stock-sync`, squash the merge commit `3d7d8f7` and the scratch commit `c9c1521`), mirror `sef/` changes into `~/dev/sef`, and approve any staging or production deploy. Status: not done, needs Erion.
 
 Related runbook: `docs/SEF_CUTOVER.md` (SEF mode switch and coupon leg).

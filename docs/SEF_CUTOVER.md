@@ -617,6 +617,10 @@ exe) and the Process tests (4 tills, 100 sales; SIGKILL during a send). Not veri
 exe running, DPAPI, hard kill (`child.kill` is `TerminateProcess`, no graceful stop), WAL and lock release timing after
 a kill, NTFS and antivirus effects on the snapshot, `TickCount64` across sleep, power loss, signing, SmartScreen.
 
+Chaos and power-loss tests (Plan 6): TODO(plan6-final) list the verified-on tests here (kill mid-upload, crash before
+signal, long offline, clock skew, WAL crash image, Postgres power loss) from the final `pnpm sef:release-gate` summary.
+Until the gate has run on the release commit none of them is claimed as verified. Power loss on Windows stays E4 below.
+
 ### 11.7 Steps that need Erion (Windows and ATK)
 
 Pass criteria are in each step. Report failures with the log `%APPDATA%\PAKO\logs\Sef.Local*.log`.
@@ -661,3 +665,37 @@ Pass criteria are in each step. Report failures with the log `%APPDATA%\PAKO\log
 - Parked: Albanian text proofread (restore and snapshot messages, SEF status alerts, `restore-sef-*`,
   `restored-frozen`); a stable error code for `PosSefKeyUnreadable` (the web matches the localized text); adoption does
   not compare NUI or fiscalization number; hard-kill stop on Windows (Sef.Local has no graceful stop endpoint); scratch report in commit `c9c1521` needs a squash or rewrite before merge; the restore's lock window above.
+- Plan 6 status of these items: TODO(plan6-final) update after the release gate run (which parked items the chaos and
+  soak tests now pin). Pilot migration of an existing cloud company: pending (Plan 6 Task 4), TODO(plan6-task4) link
+  the `docs/STOCK_SYNC.md` pilot section once it exists.
+
+## 12. Release gate and dossier
+
+Two commands, both Node scripts under `scripts/sef/`, both reading the same suite list (`scripts/sef/suites.json`).
+
+- **`pnpm sef:release-gate`** runs every suite in order: backend scenario, chaos and soak categories, the fiscal and
+  sync filter, the full backend suite, `sef/Sef.slnx`, web test/typecheck/lint, desktop test/typecheck and the script
+  tests. It sets `PAKO_SOAK=1` and, unless already set, `PAKO_TEST_POSTGRES_CONNECTION` to the throwaway Postgres on
+  :5434 (create it as in `CLAUDE.md` hazard 5). It exits 1 on any failing test, any non-zero exit, any skipped test
+  that is not named in `scripts/sef/skip-allowlist.json` (each entry carries its reason), a filter that matches zero
+  tests, or a non-zero exit with no results file. Check suites (typecheck, lint) are judged by exit code only.
+  `--dry-run` prints the commands without running them; `--out <dir>` changes the output directory. Output:
+  `artifacts/sef/release-gate/summary.md`, `summary.json` (deterministic: sorted, no durations) and `results/<suite>.json`.
+  Do not run it while another test run uses the same Postgres.
+- **`pnpm sef:dossier`** writes `artifacts/sef/dossier/<shortSha>/`: `build.json` (commit, commit date, dirty flag,
+  tool versions), `contract.json` (SHA-256 of the generated API client and of `sef/src/Sef.Contracts`, line endings
+  normalized to LF), `evidence/<suite>.json`, `controls.md`, `atk-checklist.md`, copies of the runbooks plus section 18
+  of the ATK audit, and `MANIFEST.sha256`. Same commit and same results give an identical manifest. It refuses a dirty
+  tree unless `--allow-dirty`, and `--results artifacts/sef/release-gate` reuses a gate run instead of running the
+  fiscal suites again.
+- **`docs/certification/controls.json`** maps each control to code paths and to tests as
+  `path/to/File.cs::MethodName`. The dossier fails (exit 1) when a control has no test or no code path, when a mapped
+  file or method is not in the source, or when a mapped test is missing from the results, skipped or failing. A skip
+  allowlisted for the gate does not excuse a control test. Controls whose code is not built yet carry
+  `"status": "pending"` and are listed as such; the pilot migration control is `pending (Plan 6 Task 4)`.
+- **`docs/certification/atk-checklist.json`** holds the ATK application items (`done`, `pending-erion`, `pending-atk`)
+  with the document that covers each; every non-done item is listed in the dossier.
+
+Verified: the scripts are tested with fake runners and fixtures (`node --test scripts/sef/*.test.mjs`), and every path
+and test name in `controls.json` was checked against the source. TODO(plan6-final) record the first real gate and
+dossier run (date, commit, verdict) here after Tasks 1 to 4 are merged.
