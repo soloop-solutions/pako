@@ -2268,4 +2268,39 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="MasterDataOwnedByCloud" xml:space="preserve">
     <value>Artikujt, çmimet dhe tatimet për këtë kompjuter menaxhohen në cloud. Ndryshojini atje.</value>
   </data>
+  <data name="SyncOfflineAfterHoursInvalid" xml:space="preserve">
+    <value>Alarmi për mungesë lidhjeje duhet të jetë nga 1 deri në 168 orë.</value>
+  </data>
+  <data name="Email_SyncHomeOffline_Subject" xml:space="preserve">
+    <value>{company}: {home} nuk është lajmëruar prej {hours} orësh</value>
+  </data>
+  <data name="Email_SyncHomeOffline_Body" xml:space="preserve">
+    <value>Kompjuteri {home} në {company} u lajmërua në cloud për herë të fundit më {lastSeen} (UTC). Shitjet vazhdojnë pa lidhje, por stoku dhe kuponët arrijnë në cloud vetëm kur lidhja kthehet.
+
+Kontrolloni kompjuterin dhe lidhjen me internet: {appUrl}/sync/homes</value>
+  </data>
+  <data name="Email_SyncHomeClockSkew_Subject" xml:space="preserve">
+    <value>{company}: ora e {home} ndryshon me {minutes} minuta</value>
+  </data>
+  <data name="Email_SyncHomeClockSkew_Body" xml:space="preserve">
+    <value>Ora e kompjuterit {home} në {company} ndryshon nga cloud-i me {minutes} minuta. Koha e kuponëve merret nga kjo orë.
+
+Korrigjoni datën dhe orën në kompjuter: {appUrl}/sync/homes</value>
+  </data>
+  <data name="Email_SyncHomeUnsentEvents_Subject" xml:space="preserve">
+    <value>{company}: {home} ka {unsent} lëvizje stoku në pritje</value>
+  </data>
+  <data name="Email_SyncHomeUnsentEvents_Body" xml:space="preserve">
+    <value>Kompjuteri {home} në {company} ka {unsent} lëvizje stoku që nuk kanë arritur në cloud, më e vjetra nga {oldest} (UTC). Stoku i rrjetit për depot e tij është prapa.
+
+Hapni gjendjen e sinkronizimit: {appUrl}/sync/homes</value>
+  </data>
+  <data name="Email_SyncHomeFiscalPending_Subject" xml:space="preserve">
+    <value>{company}: kuponët e {home} kërkojnë vëmendje</value>
+  </data>
+  <data name="Email_SyncHomeFiscalPending_Body" xml:space="preserve">
+    <value>Kompjuteri {home} në {company} ka kuponë fiskalë që ATK nuk i ka pranuar me kohë: {past24h} më të vjetër se 24 orë, {past36h} më të vjetër se 36 orë, {overdue} me afat të kaluar, {rejected} të refuzuar.
+
+Hapni arkën në atë kompjuter dhe zgjidhini: {appUrl}/sync/homes</value>
+  </data>
 </root>

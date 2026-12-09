@@ -107,6 +107,11 @@ public static class NotificationTemplates
     public const string TestEmail = "TestEmail";
 
     // docs/USER_ACCESS_PLAN.md. Security mail: never switchable off per company.
+    public const string SyncHomeOffline = "SyncHomeOffline";
+    public const string SyncHomeClockSkew = "SyncHomeClockSkew";
+    public const string SyncHomeUnsentEvents = "SyncHomeUnsentEvents";
+    public const string SyncHomeFiscalPending = "SyncHomeFiscalPending";
+
     public const string UserInvitation = "UserInvitation";
     public const string PasswordReset = "PasswordReset";
 

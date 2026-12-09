@@ -71,9 +71,17 @@ public class SyncController : ControllerBase
         return problem;
     }
 
+    public const long MaxHeartbeatBytes = 64 * 1024;
+
     [HttpPost("heartbeat", Name = "SyncHeartbeat")]
-    public Task<IActionResult> HeartbeatStub(HeartbeatRequest request) =>
-        Task.FromResult<IActionResult>(NoContent());
+    [RequestSizeLimit(MaxHeartbeatBytes)]
+    [RequestBodyLimit(MaxHeartbeatBytes)]
+    public async Task<IActionResult> Heartbeat(HeartbeatRequest request, [FromServices] HomeRegistry registry)
+    {
+        await registry.HeartbeatAsync(
+            Guid.Parse(User.FindFirstValue(HomeTokenAuthenticationHandler.CompanyIdClaim)!), CurrentHomeId, request, HttpContext.RequestAborted);
+        return NoContent();
+    }
 
     [HttpGet("master", Name = "SyncMaster")]
     public async Task<ActionResult<MasterDataResponse>> Master([FromServices] MasterFeed feed, [FromQuery] long? cursor = null) =>

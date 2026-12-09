@@ -27,10 +27,6 @@ public class SyncAdminController : ControllerBase
     private static readonly Guid DiscrepancyId = Guid.Parse("55550000-0000-4000-8000-000000000001");
     private static readonly DateTimeOffset Now = new(2026, 12, 9, 8, 0, 0, TimeSpan.Zero);
 
-    private static HomeResponse Home() =>
-        new(HomeId, "Prizren store", Now, false, 120, 3, Now.AddMinutes(-20), new SefOutboxBands(1, 0, 0, 0, 0),
-            Guid.Parse("66660000-0000-4000-8000-000000000001"), 118, null, 24, 0);
-
     private static DiscrepancyResponse Discrepancy() =>
         new(DiscrepancyId, HomeId, "NegativeStock", SourceWarehouseId, ItemId, null, -2m, 3m, 118, Now.AddHours(-2), null, null, null, null);
 
@@ -41,16 +37,22 @@ public class SyncAdminController : ControllerBase
     private static Task<ActionResult<T>> Wrap<T>(T value) => Task.FromResult<ActionResult<T>>(new OkObjectResult(value));
 
     [HttpGet("homes", Name = "SyncHomes")]
-    [RequireCompanyAccess(adminOnly: true)]
-    public Task<ActionResult<PaginatedResponse<HomeResponse>>> HomesStub(Guid companyId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50) =>
-        Wrap(new PaginatedResponse<HomeResponse>(new List<HomeResponse> { Home() }, 1, 1, 50));
+    [RequireCompanyAccess(module: AccessModule.Inventory, approve: true)]
+    public async Task<ActionResult<PaginatedResponse<HomeResponse>>> Homes(
+        Guid companyId, [FromServices] HomeRegistry registry, [FromQuery] int page = 1, [FromQuery] int pageSize = 50)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
+        var (items, total) = await registry.ListAsync(companyId, page, pageSize, HttpContext.RequestAborted);
+        return Ok(new PaginatedResponse<HomeResponse>(items, total, page, pageSize));
+    }
 
     [HttpPost("homes", Name = "SyncCreateHome")]
     [RequireCompanyAccess(module: AccessModule.Inventory, approve: true)]
     public async Task<ActionResult<HomeResponse>> CreateHome(Guid companyId, CreateHomeRequest request, [FromServices] HomeRegistry registry)
     {
         if (string.IsNullOrWhiteSpace(request.Name)) return BadRequest();
-        return Ok(ToResponse(await registry.CreateAsync(companyId, request.Name)));
+        return Ok(await registry.ResponseAsync(await registry.CreateAsync(companyId, request.Name)));
     }
 
     [HttpPost("homes/{id:guid}/pairing-code", Name = "SyncPairingCode")]
@@ -66,13 +68,17 @@ public class SyncAdminController : ControllerBase
     public async Task<IActionResult> RevokeHome(Guid companyId, Guid id, [FromServices] HomeRegistry registry) =>
         await registry.RevokeAsync(companyId, id) ? NoContent() : NotFound();
 
-    private static HomeResponse ToResponse(SyncHome home) =>
-        new(home.Id, home.Name, home.LastSeenAt, false, home.ClockSkewMs, home.UnsentEvents, home.OldestUnsentAt, null,
-            home.CurrentEpochId, 0, home.RevokedAt, home.OfflineAfterHours, home.HeldMasterRows);
-
     [HttpPut("homes/{id:guid}/settings", Name = "SyncHomeSettings")]
-    [RequireCompanyAccess(adminOnly: true)]
-    public Task<ActionResult<HomeResponse>> HomeSettingsStub(Guid companyId, Guid id, HomeSettingsRequest request) => Wrap(Home());
+    [RequireCompanyAccess(module: AccessModule.Inventory, approve: true)]
+    public async Task<ActionResult<HomeResponse>> HomeSettings(
+        Guid companyId, Guid id, HomeSettingsRequest request, [FromServices] HomeRegistry registry, [FromServices] IStringLocalizer<ErrorMessages> localizer)
+    {
+        if (request.OfflineAfterHours is < HomeRegistry.MinOfflineAfterHours or > HomeRegistry.MaxOfflineAfterHours)
+        {
+            return Coded(localizer, StatusCodes.Status400BadRequest, "SyncOfflineAfterHoursInvalid");
+        }
+        return await registry.UpdateSettingsAsync(companyId, id, request.OfflineAfterHours, HttpContext.RequestAborted) is { } home ? Ok(home) : NotFound();
+    }
 
     [HttpPut("warehouse-homes/{warehouseId:guid}", Name = "SyncWarehouseHome")]
     [RequireCompanyAccess(adminOnly: true)]

@@ -19,6 +19,7 @@ using static Pako.Tests.StockReportTestSupport;
 
 namespace Pako.Tests;
 
+[Collection(SyncXminCollection.Name)]
 public sealed class SyncEpochTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);

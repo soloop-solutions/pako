@@ -2268,4 +2268,39 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="MasterDataOwnedByCloud" xml:space="preserve">
     <value>Items, prices and taxes are managed in the cloud for this PC. Change them there.</value>
   </data>
+  <data name="SyncOfflineAfterHoursInvalid" xml:space="preserve">
+    <value>The offline alert must be between 1 and 168 hours.</value>
+  </data>
+  <data name="Email_SyncHomeOffline_Subject" xml:space="preserve">
+    <value>{company}: {home} has not reported for {hours} hours</value>
+  </data>
+  <data name="Email_SyncHomeOffline_Body" xml:space="preserve">
+    <value>The PC {home} at {company} last reported to the cloud at {lastSeen} (UTC). Its sales keep working offline, but stock and coupons reach the cloud only when it reconnects.
+
+Check the PC and its internet connection: {appUrl}/sync/homes</value>
+  </data>
+  <data name="Email_SyncHomeClockSkew_Subject" xml:space="preserve">
+    <value>{company}: the clock of {home} is off by {minutes} minutes</value>
+  </data>
+  <data name="Email_SyncHomeClockSkew_Body" xml:space="preserve">
+    <value>The clock of the PC {home} at {company} differs from the cloud by {minutes} minutes. Coupon times are taken from this clock.
+
+Correct the date and time on the PC: {appUrl}/sync/homes</value>
+  </data>
+  <data name="Email_SyncHomeUnsentEvents_Subject" xml:space="preserve">
+    <value>{company}: {home} has {unsent} stock events waiting</value>
+  </data>
+  <data name="Email_SyncHomeUnsentEvents_Body" xml:space="preserve">
+    <value>The PC {home} at {company} has {unsent} stock events that have not reached the cloud, the oldest from {oldest} (UTC). Network stock for its warehouses is behind.
+
+Open the sync status: {appUrl}/sync/homes</value>
+  </data>
+  <data name="Email_SyncHomeFiscalPending_Subject" xml:space="preserve">
+    <value>{company}: coupons of {home} need attention</value>
+  </data>
+  <data name="Email_SyncHomeFiscalPending_Body" xml:space="preserve">
+    <value>The PC {home} at {company} has fiscal coupons that ATK has not accepted in time: {past24h} older than 24 h, {past36h} older than 36 h, {overdue} overdue, {rejected} rejected.
+
+Open the till on that PC and resolve them: {appUrl}/sync/homes</value>
+  </data>
 </root>

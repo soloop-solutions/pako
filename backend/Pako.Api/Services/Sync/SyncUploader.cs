@@ -10,6 +10,11 @@ namespace Pako.Api.Services.Sync;
 
 public sealed record UploadResult(int Sent, long AppliedThrough, string? Error, DateTimeOffset? RetryAt = null, bool More = false);
 
+public interface IUploadRound
+{
+    Task<UploadResult> RunOnceAsync(CancellationToken ct = default);
+}
+
 public sealed class SyncUploader(
     PakoDbContext db,
     HomeEpochs epochs,
@@ -17,7 +22,7 @@ public sealed class SyncUploader(
     SyncCloudClient cloud,
     EpochWitness witness,
     ILogger<SyncUploader> logger,
-    TimeProvider? clock = null)
+    TimeProvider? clock = null) : IUploadRound
 {
     public const int BatchSize = 200;
     public static readonly TimeSpan Retention = TimeSpan.FromDays(90);

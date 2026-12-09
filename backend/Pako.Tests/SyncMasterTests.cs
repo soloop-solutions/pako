@@ -35,6 +35,7 @@ using static Pako.Tests.StockReportTestSupport;
 
 namespace Pako.Tests;
 
+[Collection(SyncXminCollection.Name)]
 public sealed class SyncMasterTests : IAsyncLifetime
 {
     private static readonly DateTimeOffset PairedAt = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);

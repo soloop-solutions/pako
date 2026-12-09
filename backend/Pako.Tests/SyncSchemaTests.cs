@@ -7,6 +7,7 @@ using Pako.Infrastructure;
 
 namespace Pako.Tests;
 
+[Collection(SyncXminCollection.Name)]
 public class SyncSchemaTests
 {
     private static async Task<(PakoDbContext Db, Guid CompanyId)> SeedAsync()

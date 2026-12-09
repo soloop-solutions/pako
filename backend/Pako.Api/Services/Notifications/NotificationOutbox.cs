@@ -147,6 +147,30 @@ public class NotificationOutbox
             languages.FirstOrDefault(l => l.UserId == u.Id)?.PreferredLanguage ?? DefaultCulture)).ToList();
     }
 
+    public async Task<List<NotificationRecipient>> InventoryApproversAsync(Guid companyId)
+    {
+        var firmId = await _db.Companies.AsNoTracking().Where(c => c.Id == companyId).Select(c => c.FirmId).FirstOrDefaultAsync();
+        var userIds = await _db.Memberships.AsNoTracking()
+            .Where(m => m.IsActive && ((m.CompanyId == companyId && m.Role == MembershipRole.ClientAdmin) ||
+                        (firmId != null && m.FirmId == firmId && (m.Role == MembershipRole.FirmAdmin || m.Role == MembershipRole.FirmAccountant))))
+            .Select(m => m.UserId)
+            .ToListAsync();
+        userIds.AddRange(await (
+            from m in _db.Memberships.AsNoTracking()
+            join r in _db.CompanyRoles.AsNoTracking() on m.CompanyRoleId equals r.Id
+            where m.CompanyId == companyId && m.IsActive && m.Role == MembershipRole.ClientStaff && r.InventoryAccess == AccessLevel.Approve
+            select m.UserId).ToListAsync());
+        var languages = await _db.Employees.AsNoTracking()
+            .Where(e => e.CompanyId == companyId && e.UserId != null && userIds.Contains(e.UserId.Value))
+            .Select(e => new { UserId = e.UserId!.Value, e.PreferredLanguage })
+            .ToListAsync();
+        var distinct = userIds.Distinct().ToList();
+        var emails = await _db.Users.AsNoTracking().Where(u => distinct.Contains(u.Id) && u.Email != null)
+            .Select(u => new { u.Id, u.Email }).ToListAsync();
+        return emails.Select(u => new NotificationRecipient(u.Email!,
+            languages.FirstOrDefault(l => l.UserId == u.Id)?.PreferredLanguage ?? DefaultCulture)).ToList();
+    }
+
     // A customer's portal logins (client feedback phase 5).
     public async Task<List<NotificationRecipient>> PortalUsersAsync(Guid companyId, Guid partnerId)
     {

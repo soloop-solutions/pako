@@ -10,6 +10,7 @@ public sealed class SyncUploadJob(
 
     private DateOnly? _prunedOn;
     private DateTimeOffset _nextPullAt = DateTimeOffset.MinValue;
+    private DateTimeOffset _nextHeartbeatAt = DateTimeOffset.MinValue;
     private int _pullFailures;
 
     private DateTimeOffset Now => (clock ?? TimeProvider.System).GetUtcNow();
@@ -21,7 +22,7 @@ public sealed class SyncUploadJob(
             await Task.Delay(StartDelay, stoppingToken);
             while (!stoppingToken.IsCancellationRequested)
             {
-                var wait = await RunRoundsAsync(stoppingToken);
+                var wait = await TickAsync(stoppingToken);
                 wait = await PullIfDueAsync(wait, stoppingToken);
                 await PruneDailyAsync(stoppingToken);
                 await signal.WaitAsync(wait, stoppingToken);
@@ -32,6 +33,31 @@ public sealed class SyncUploadJob(
         }
     }
 
+    public async Task<TimeSpan> TickAsync(CancellationToken ct)
+    {
+        var wait = await RunRoundsAsync(ct);
+        return await HeartbeatIfDueAsync(wait, ct);
+    }
+
+    private async Task<TimeSpan> HeartbeatIfDueAsync(TimeSpan wait, CancellationToken ct)
+    {
+        if (Now >= _nextHeartbeatAt)
+        {
+            _nextHeartbeatAt = Now + Tick;
+            try
+            {
+                using var scope = scopes.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<IHeartbeatSender>().SendAsync(ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Sync heartbeat failed");
+            }
+        }
+        var untilBeat = _nextHeartbeatAt - Now;
+        return untilBeat <= TimeSpan.Zero ? TimeSpan.FromSeconds(1) : untilBeat < wait ? untilBeat : wait;
+    }
+
     private async Task<TimeSpan> RunRoundsAsync(CancellationToken ct)
     {
         for (var round = 0; round < MaxRoundsInARow; round++)
@@ -40,7 +66,7 @@ public sealed class SyncUploadJob(
             try
             {
                 using var scope = scopes.CreateScope();
-                result = await scope.ServiceProvider.GetRequiredService<SyncUploader>().RunOnceAsync(ct);
+                result = await scope.ServiceProvider.GetRequiredService<IUploadRound>().RunOnceAsync(ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {

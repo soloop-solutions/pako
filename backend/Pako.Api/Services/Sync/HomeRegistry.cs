@@ -11,6 +11,14 @@ public class HomeRegistry(PakoDbContext db, TimeProvider clock)
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(10);
     private const string Crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     private const int MachineNameLength = 120;
+    private const int AppVersionLength = 64;
+    private const int CodeLength = 64;
+    public const int MaxUnmappedCodes = 500;
+    public const int MinOfflineAfterHours = 1;
+    public const int MaxOfflineAfterHours = 168;
+    public const string UnmappedItemPrefix = "UnmappedItem:";
+    public const string CloudMovesInHomedWarehouse = "CloudMovesInHomedWarehouse";
+    public const string UnmappedItemResolvedNote = "Resolved: the PC no longer reports this item as unmapped.";
 
     public async Task<SyncHome> CreateAsync(Guid companyId, string name)
     {
@@ -107,6 +115,155 @@ public class HomeRegistry(PakoDbContext db, TimeProvider clock)
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return true;
+    }
+
+    public async Task HeartbeatAsync(Guid companyId, Guid homeId, HeartbeatRequest request, CancellationToken ct = default)
+    {
+        var receivedAt = clock.GetUtcNow();
+        var skew = (long)Math.Round((request.ClockUtc - receivedAt).TotalMilliseconds);
+        var fiscal = request.Fiscal;
+        int? pending = fiscal is null ? null : Math.Max(0, fiscal.Pending);
+        int? past24h = fiscal is null ? null : Math.Max(0, fiscal.Past24h);
+        int? past36h = fiscal is null ? null : Math.Max(0, fiscal.Past36h);
+        int? overdue = fiscal is null ? null : Math.Max(0, fiscal.Overdue);
+        int? rejected = fiscal is null ? null : Math.Max(0, fiscal.Rejected);
+        var version = string.IsNullOrWhiteSpace(request.AppVersion) ? null : request.AppVersion.Trim();
+        if (version is { Length: > AppVersionLength }) version = version[..AppVersionLength];
+        var codes = (request.UnmappedItemCodes ?? [])
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c.Trim())
+            .Select(c => c.Length > CodeLength ? c[..CodeLength] : c)
+            .Distinct()
+            .Take(MaxUnmappedCodes)
+            .ToList();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({SyncLockKeys.Heartbeat(homeId)}, 0))", ct);
+        var updated = await db.SyncHomes.Where(h => h.Id == homeId && h.CompanyId == companyId && h.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(h => h.LastSeenAt, receivedAt)
+                .SetProperty(h => h.LastClockUtc, request.ClockUtc)
+                .SetProperty(h => h.ClockSkewMs, skew)
+                .SetProperty(h => h.UnsentEvents, Math.Max(0, request.UnsentEvents))
+                .SetProperty(h => h.OldestUnsentAt, request.OldestUnsentAt)
+                .SetProperty(h => h.FiscalPending, pending)
+                .SetProperty(h => h.FiscalPast24h, past24h)
+                .SetProperty(h => h.FiscalPast36h, past36h)
+                .SetProperty(h => h.FiscalOverdue, overdue)
+                .SetProperty(h => h.FiscalRejected, rejected)
+                .SetProperty(h => h.AppVersion, version)
+                .SetProperty(h => h.HeldMasterRows, Math.Max(0, request.HeldMasterRows)), ct);
+        if (updated == 0) return;
+
+        await UnmappedItemsAsync(companyId, homeId, codes, receivedAt, ct);
+        await CloudMovesInHomedWarehousesAsync(companyId, homeId, receivedAt, ct);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    public static string UnmappedItemDetail(string code) => $"{UnmappedItemPrefix}{code}: this item has no mapping at the PC; its stock events are held.";
+
+    private async Task UnmappedItemsAsync(Guid companyId, Guid homeId, List<string> codes, DateTimeOffset now, CancellationToken ct)
+    {
+        var details = codes.ToDictionary(UnmappedItemDetail, c => c);
+        var open = await db.SyncDiscrepancies
+            .Where(d => d.HomeId == homeId && d.Kind == DiscrepancyKind.UnmappedItem && d.AcknowledgedAt == null)
+            .ToListAsync(ct);
+        foreach (var gone in open.Where(d => d.Detail is null || !details.ContainsKey(d.Detail)))
+        {
+            gone.AcknowledgedAt = now;
+            gone.Note = UnmappedItemResolvedNote;
+        }
+
+        var keys = details.Keys.ToList();
+        var acknowledged = await db.SyncDiscrepancies.AsNoTracking()
+            .Where(d => d.HomeId == homeId && d.Kind == DiscrepancyKind.UnmappedItem && d.AcknowledgedAt != null && keys.Contains(d.Detail!))
+            .GroupBy(d => d.Detail!)
+            .Select(g => g.OrderByDescending(d => d.DetectedAt).First())
+            .ToListAsync(ct);
+        var missing = details
+            .Where(p => open.All(d => d.Detail != p.Key)
+                && acknowledged.All(d => d.Detail != p.Key || d.Note == UnmappedItemResolvedNote && d.AcknowledgedByUserId == null))
+            .ToList();
+        if (missing.Count == 0) return;
+        var numbers = missing.Select(p => int.TryParse(p.Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : (int?)null)
+            .Where(n => n is not null).Select(n => n!.Value).ToList();
+        var items = await db.Items.AsNoTracking()
+            .Where(i => i.CompanyId == companyId && numbers.Contains(i.Code))
+            .Select(i => new { i.Id, i.Code })
+            .ToListAsync(ct);
+        foreach (var (detail, code) in missing)
+        {
+            var item = items.FirstOrDefault(i => i.Code.ToString(System.Globalization.CultureInfo.InvariantCulture) == code);
+            db.SyncDiscrepancies.Add(new SyncDiscrepancy
+            {
+                Id = Guid.CreateVersion7(),
+                CompanyId = companyId,
+                HomeId = homeId,
+                Kind = DiscrepancyKind.UnmappedItem,
+                ItemId = item?.Id,
+                Detail = detail,
+                DetectedAt = now,
+            });
+        }
+    }
+
+    private async Task CloudMovesInHomedWarehousesAsync(Guid companyId, Guid homeId, DateTimeOffset now, CancellationToken ct)
+    {
+        var flagged = await db.WarehouseHomes.AsNoTracking()
+            .Where(w => w.HomeId == homeId && w.CompanyId == companyId)
+            .Where(w => db.StockMoves.Any(m => m.CompanyId == companyId && db.StockLocations.Any(l =>
+                l.WarehouseId == w.WarehouseId && (l.Id == m.FromLocationId || l.Id == m.ToLocationId))))
+            .Select(w => w.WarehouseId)
+            .ToListAsync(ct);
+        foreach (var warehouseId in flagged)
+        {
+            var detail = $"{CloudMovesInHomedWarehouse}: the cloud holds stock moves in warehouse {warehouseId}, which is homed at this PC.";
+            var exists = await db.SyncDiscrepancies.AsNoTracking().AnyAsync(d => d.HomeId == homeId && d.Kind == DiscrepancyKind.WarehouseNotHomedHere
+                && d.WarehouseId == warehouseId && d.Detail == detail, ct);
+            if (exists) continue;
+            db.SyncDiscrepancies.Add(new SyncDiscrepancy
+            {
+                Id = Guid.CreateVersion7(),
+                CompanyId = companyId,
+                HomeId = homeId,
+                Kind = DiscrepancyKind.WarehouseNotHomedHere,
+                WarehouseId = warehouseId,
+                Detail = detail,
+                DetectedAt = now,
+            });
+        }
+    }
+
+    public async Task<(List<HomeResponse> Items, int Total)> ListAsync(Guid companyId, int page, int pageSize, CancellationToken ct = default)
+    {
+        var query = db.SyncHomes.AsNoTracking().Where(h => h.CompanyId == companyId);
+        var total = await query.CountAsync(ct);
+        var homes = await query.OrderBy(h => h.Name).ThenBy(h => h.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var responses = new List<HomeResponse>();
+        foreach (var home in homes) responses.Add(await ResponseAsync(home, ct));
+        return (responses, total);
+    }
+
+    public async Task<HomeResponse?> UpdateSettingsAsync(Guid companyId, Guid homeId, int offlineAfterHours, CancellationToken ct = default)
+    {
+        var home = await db.SyncHomes.FirstOrDefaultAsync(h => h.Id == homeId && h.CompanyId == companyId, ct);
+        if (home is null) return null;
+        home.OfflineAfterHours = offlineAfterHours;
+        await db.SaveChangesAsync(ct);
+        return await ResponseAsync(home, ct);
+    }
+
+    public async Task<HomeResponse> ResponseAsync(SyncHome home, CancellationToken ct = default)
+    {
+        var applied = home.CurrentEpochId is { } epochId
+            ? await db.SyncHomeEpochs.AsNoTracking().Where(e => e.EpochId == epochId).Select(e => (long?)e.AppliedThroughSeq).SingleOrDefaultAsync(ct) ?? 0
+            : 0;
+        var fiscal = home.FiscalPending is null
+            ? null
+            : new SefOutboxBands(home.FiscalPending ?? 0, home.FiscalPast24h ?? 0, home.FiscalPast36h ?? 0, home.FiscalOverdue ?? 0, home.FiscalRejected ?? 0);
+        return new HomeResponse(home.Id, home.Name, home.LastSeenAt, HomeStatus.Evaluate(home, clock.GetUtcNow()).Offline, home.ClockSkewMs,
+            home.UnsentEvents, home.OldestUnsentAt, fiscal, home.CurrentEpochId, applied, home.RevokedAt, home.OfflineAfterHours, home.HeldMasterRows);
     }
 
     private static string NewCode() =>

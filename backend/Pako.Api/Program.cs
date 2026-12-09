@@ -315,6 +315,9 @@ if (syncOptions.Paired)
     Pako.Api.Services.Sync.SyncCloudClient.Register(builder.Services, syncOptions);
     builder.Services.AddScoped<Pako.Api.Services.Sync.IdTranslator>();
     builder.Services.AddScoped<Pako.Api.Services.Sync.SyncUploader>();
+    builder.Services.AddScoped<Pako.Api.Services.Sync.IUploadRound>(sp => sp.GetRequiredService<Pako.Api.Services.Sync.SyncUploader>());
+    builder.Services.AddScoped<Pako.Api.Services.Sync.SyncHeartbeat>();
+    builder.Services.AddScoped<Pako.Api.Services.Sync.IHeartbeatSender>(sp => sp.GetRequiredService<Pako.Api.Services.Sync.SyncHeartbeat>());
     builder.Services.AddSingleton<Pako.Api.Services.Sync.MasterPullSignal>();
     builder.Services.AddScoped<Pako.Api.Services.Sync.MasterApplier>();
     builder.Services.AddScoped<Pako.Api.Services.Sync.MasterPuller>();
@@ -322,6 +325,10 @@ if (syncOptions.Paired)
     {
         builder.Services.AddHostedService<Pako.Api.Services.Sync.SyncUploadJob>();
     }
+}
+if (!desktop.Enabled && builder.Configuration.GetValue<bool>("Sync:CloudEnabled") && builder.Configuration.GetValue("BackgroundJobs:Enabled", true))
+{
+    builder.Services.AddHostedService<Pako.Api.Services.Sync.SyncHomeStatusJob>();
 }
 builder.Services.AddSingleton<Pako.Infrastructure.Sync.ISyncSide>(syncOptions.Paired
     ? Pako.Infrastructure.Sync.ISyncSide.Home(syncOptions.HomeId!.Value)

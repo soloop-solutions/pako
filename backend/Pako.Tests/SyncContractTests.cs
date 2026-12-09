@@ -79,14 +79,6 @@ public sealed class SyncContractTests
     }
 
     [Fact]
-    public async Task Stub_PostSyncHeartbeat_Returns204()
-    {
-        var result = await new SyncController().HeartbeatStub(
-            new HeartbeatRequest(DateTimeOffset.UtcNow, 0, null, new SefOutboxBands(0, 0, 0, 0, 0), "1.0.0", 0, null));
-        Assert.IsType<NoContentResult>(result);
-    }
-
-    [Fact]
     public async Task Stub_TransferApproveShipReceive_Home_ReturnTransfer()
     {
         var controller = new SyncController();
@@ -96,20 +88,6 @@ public sealed class SyncContractTests
         var received = Ok(await controller.ReceiveStub(id, new ReceiveHomeTransferRequest(new List<HomeTransferLineDto>())));
         Assert.Equal("Received", received.State);
         Assert.Equal(id, received.Id);
-    }
-
-    [Fact]
-    public async Task Stub_GetSyncHomes_ReturnsFixture()
-    {
-        var result = await new SyncAdminController().HomesStub(CompanyId);
-        Assert.Equal(Fixture<PaginatedResponse<HomeResponse>>("sync-homes.json"), Json(Ok(result)));
-    }
-
-    [Fact]
-    public async Task Stub_PutHomeSettings_ReturnsHomeStatusFixture()
-    {
-        var result = await new SyncAdminController().HomeSettingsStub(CompanyId, Guid.NewGuid(), new HomeSettingsRequest(48));
-        Assert.Equal(Fixture<HomeResponse>("sync-home-status.json"), Json(Ok(result)));
     }
 
     [Fact]
