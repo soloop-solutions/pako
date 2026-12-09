@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Pako.Api.Contracts;
+using Pako.Api.Services.Sync;
+using Pako.Infrastructure;
 
 namespace Pako.Api.Controllers;
 
@@ -26,7 +29,11 @@ public class DesktopSyncController : ControllerBase
 
     [AllowAnonymous]
     [HttpPost("after-restore", Name = "DesktopSyncAfterRestore")]
-    public IActionResult AfterRestoreStub() => NoContent();
+    public async Task<IActionResult> AfterRestore([FromServices] PakoDbContext db)
+    {
+        await db.SyncLinks.ExecuteUpdateAsync(s => s.SetProperty(l => l.NewEpochReason, HomeEpochs.Restore));
+        return NoContent();
+    }
 
     [HttpPost("checkpoint", Name = "DesktopSyncCheckpoint")]
     public IActionResult CheckpointStub() => NoContent();

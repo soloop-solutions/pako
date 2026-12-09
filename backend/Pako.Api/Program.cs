@@ -303,6 +303,8 @@ builder.Services.AddScoped<Pako.Api.Services.Sync.HomeRegistry>();
 var syncOptions = Pako.Api.Sync.SyncOptions.From(builder.Configuration, desktop);
 builder.Services.AddSingleton(syncOptions);
 builder.Services.AddScoped<Pako.Api.Services.Sync.SyncLinkService>();
+builder.Services.AddSingleton(_ => new Pako.Api.Services.Sync.EpochWitness(desktop.DataDirectory ?? string.Empty));
+builder.Services.AddScoped<Pako.Api.Services.Sync.HomeEpochs>();
 builder.Services.AddSingleton<Pako.Infrastructure.Sync.ISyncSide>(syncOptions.Paired
     ? Pako.Infrastructure.Sync.ISyncSide.Home(syncOptions.HomeId!.Value)
     : !desktop.Enabled && builder.Configuration.GetValue<bool>("Sync:CloudEnabled")
@@ -354,6 +356,10 @@ using (var scope = app.Services.CreateScope())
     // The first administrator, once per database (docs/PLATFORM_ADMIN.md "First run").
     await scope.ServiceProvider.GetRequiredService<PlatformBootstrap>().RunAsync();
     await scope.ServiceProvider.GetRequiredService<Pako.Api.Services.Sync.SyncLinkService>().EnsureAsync();
+    if (syncOptions.Paired)
+    {
+        await scope.ServiceProvider.GetRequiredService<Pako.Api.Services.Sync.HomeEpochs>().CheckAtStartupAsync();
+    }
 }
 
 // Configure the HTTP request pipeline.

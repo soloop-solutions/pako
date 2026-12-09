@@ -190,6 +190,8 @@ public sealed class SyncLinkTests : IAsyncLifetime
     {
         var homeId = Guid.NewGuid();
         var (token, _) = HomeTokens.Generate();
+        var dataDir = Path.Combine(Path.GetTempPath(), "pako-link-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dataDir);
         using var host = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UsePakoTesting();
@@ -198,12 +200,16 @@ public sealed class SyncLinkTests : IAsyncLifetime
             b.UseSetting("BackgroundJobs:Enabled", "false");
             b.UseSetting("Desktop:Enabled", "true");
             b.UseSetting("Desktop:LaunchSecret", "s3cret");
+            b.UseSetting("Desktop:DataDirectory", dataDir);
             foreach (var (key, value) in Paired(homeId, token, FirstPairing)) b.UseSetting(key, value);
         });
         host.CreateClient();
 
         Assert.Equal(ISyncSide.Home(homeId), host.Services.GetRequiredService<ISyncSide>());
-        Assert.Equal(homeId, (await Db().SyncLinks.SingleAsync()).HomeId);
+        var link = await Db().SyncLinks.SingleAsync();
+        Assert.Equal(homeId, link.HomeId);
+        Assert.NotNull(link.CurrentEpochId);
+        Assert.Equal((link.CurrentEpochId.Value, 1L), new EpochWitness(dataDir).Read());
         Assert.Equal(NegativeStockPolicy.Warn, (await Db().StockSettings.SingleAsync(s => s.CompanyId == _companyId)).NegativeStock);
 
         using var unpaired = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
@@ -217,5 +223,7 @@ public sealed class SyncLinkTests : IAsyncLifetime
         });
         unpaired.CreateClient();
         Assert.Equal(ISyncSide.Off, unpaired.Services.GetRequiredService<ISyncSide>());
+        Assert.Equal(link.CurrentEpochId, (await Db().SyncLinks.SingleAsync()).CurrentEpochId);
+        Directory.Delete(dataDir, true);
     }
 }

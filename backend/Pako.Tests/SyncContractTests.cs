@@ -174,7 +174,6 @@ public sealed class SyncContractTests
     public void Stub_DesktopSyncActions_Return204()
     {
         var controller = new DesktopSyncController();
-        Assert.IsType<NoContentResult>(controller.AfterRestoreStub());
         Assert.IsType<NoContentResult>(controller.CheckpointStub());
         Assert.IsType<NoContentResult>(controller.RebaseStub());
     }

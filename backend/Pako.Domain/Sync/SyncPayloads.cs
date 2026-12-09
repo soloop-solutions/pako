@@ -9,3 +9,7 @@ public sealed record CouponIssuedPayload(int V, Guid RegisterId, int BranchNumbe
 
 public sealed record CouponStatusPayload(int V, Guid RegisterId, long CouponId, string AtkStatus, ulong? AtkTransactionNo, string? AtkError,
     DateTimeOffset? SentAt);
+
+public sealed record RebaseBalance(Guid WarehouseId, Guid ItemId, string LotNumber, decimal Quantity);
+
+public sealed record RebasePayload(int V, Guid? PreviousEpochId, string Reason, IReadOnlyList<RebaseBalance> Balances);
