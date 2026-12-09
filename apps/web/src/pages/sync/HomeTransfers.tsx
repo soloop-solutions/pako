@@ -246,7 +246,9 @@ function NewTransferDialog({ onClose, onCreated }: { onClose: () => void; onCrea
   const sameWarehouse = !!source && source === destination;
   const quantityOf = (l: LineDraft) => Number(l.quantity.replace(",", "."));
   const linesValid = lines.length > 0 && lines.every((l) => l.itemId && l.quantity.trim() !== "" && quantityOf(l) > 0 && l.lot.length <= LOT_MAX);
-  const valid = !!source && !!destination && !sameWarehouse && linesValid && note.length <= NOTE_MAX;
+  const lineKeys = lines.filter((l) => l.itemId).map((l) => `${l.itemId}|${l.lot.trim()}`);
+  const duplicateLines = new Set(lineKeys).size !== lineKeys.length;
+  const valid = !!source && !!destination && !sameWarehouse && linesValid && !duplicateLines && note.length <= NOTE_MAX;
 
   const itemOptions = itemSearch.items.map((i) => ({ value: i.id, label: `${i.code} · ${i.name}`, description: i.unit }));
   const warehouseOptions = warehouses.warehouses.filter((w) => w.isActive).map((w) => ({ value: w.id, label: w.name }));
@@ -332,6 +334,11 @@ function NewTransferDialog({ onClose, onCreated }: { onClose: () => void; onCrea
                 </Button>
               </div>
             ))}
+            {duplicateLines && (
+              <Alert variant="destructive">
+                <AlertDescription>{t("sync.transfers.form.duplicateLines")}</AlertDescription>
+              </Alert>
+            )}
             <div>
               <Button type="button" variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, emptyLine()])}>
                 {t("sync.transfers.form.addLine")}

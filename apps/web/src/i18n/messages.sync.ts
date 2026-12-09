@@ -164,6 +164,7 @@ export const syncEn: Record<string, string> = {
   "sync.transfers.form.pickItem": "Choose an item",
   "sync.transfers.form.lot": "Lot (optional)",
   "sync.transfers.form.addLine": "Add line",
+  "sync.transfers.form.duplicateLines": "The same item and lot appear on more than one line.",
   "sync.transfers.form.note": "Note",
   "sync.transfers.form.submit": "Request transfer",
 };
@@ -334,6 +335,7 @@ export const syncSq: Record<string, string> = {
   "sync.transfers.form.pickItem": "Zgjidhni artikullin",
   "sync.transfers.form.lot": "Loti (opsional)",
   "sync.transfers.form.addLine": "Shto rresht",
+  "sync.transfers.form.duplicateLines": "I njëjti artikull dhe lot shfaqen në më shumë se një rresht.",
   "sync.transfers.form.note": "Shënim",
   "sync.transfers.form.submit": "Kërko transferin",
 };

@@ -85,6 +85,22 @@ describe("HomeTransfers", () => {
     expect(m.syncCreateTransfer).not.toHaveBeenCalled();
   });
 
+  it("transfers_duplicateItemLot_blocked", async () => {
+    renderPage(<HomeTransfers />);
+    await screen.findByText("Restock");
+    const dialog = await fillForm();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add line" }));
+    const combos = within(dialog).getAllByRole("combobox", { name: "Item" });
+    await chooseOption(combos[1], /Kafe Lavazza/);
+    fireEvent.change(within(dialog).getAllByLabelText("Quantity")[1], { target: { value: "2" } });
+    expect(within(dialog).getByText("The same item and lot appear on more than one line.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Request transfer" })).toBeDisabled();
+    fireEvent.change(within(dialog).getAllByLabelText("Lot (optional)")[1], { target: { value: "L1" } });
+    expect(within(dialog).queryByText("The same item and lot appear on more than one line.")).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Request transfer" })).toBeEnabled();
+    expect(m.syncCreateTransfer).not.toHaveBeenCalled();
+  });
+
   it("transfers_unavailableNoticeShown", async () => {
     renderPage(<HomeTransfers />);
     expect(await screen.findByText(notice)).toBeInTheDocument();
