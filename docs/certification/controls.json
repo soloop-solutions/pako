@@ -1,0 +1,153 @@
+{
+  "controls": [
+    {
+      "id": "key-protection",
+      "title": "Fiscal signing keys encrypted at rest, bound to their register, refused in production without a master key",
+      "article": "Neni 25(5)",
+      "code": ["backend/Pako.Api/Services/Fiscal/FiscalKeyProtector.cs", "backend/Pako.Api/Services/Fiscal/AtkOptions.cs"],
+      "tests": [
+        "backend/Pako.Tests/FiscalKeyProtectorTests.cs::Protect_RoundTrips_AndTheBlobHoldsNoPlaintext_Neni25_5",
+        "backend/Pako.Tests/FiscalKeyProtectorTests.cs::Unprotect_RefusesABlobMovedToAnotherRegister_Neni25_5",
+        "backend/Pako.Tests/FiscalKeyProtectorTests.cs::Unprotect_RefusesATamperedBlob_Neni25_5",
+        "backend/Pako.Tests/FiscalKeyProtectorTests.cs::Rotation_OldBlobsStayReadable_AndNewOnesUseTheActiveKey",
+        "backend/Pako.Tests/FiscalKeyProtectorTests.cs::NoKey_InProduction_HasNoKey_AndRefusesToProtect"
+      ]
+    },
+    {
+      "id": "write-once-fiscal-documents",
+      "title": "Signed fiscal documents cannot be deleted, truncated or have signed fields updated; only ATK status fields change",
+      "article": "Neni 25(5)",
+      "code": ["backend/Pako.Infrastructure/Migrations/20261203163040_AtkSecurityHardening.cs"],
+      "tests": [
+        "backend/Pako.Tests/PosFiscalSecurityTests.cs::FiscalDocument_Delete_IsRejectedByTheDatabase_Neni25_5",
+        "backend/Pako.Tests/PosFiscalSecurityTests.cs::FiscalDocument_UpdateOfSignedField_IsRejectedByTheDatabase_Neni25_5",
+        "backend/Pako.Tests/PosFiscalSecurityTests.cs::FiscalDocument_UpdateOfAtkStatusFields_IsAllowed_Neni25_5",
+        "backend/Pako.Tests/PosFiscalHardeningTests.cs::FiscalTables_RejectTruncate_Neni25_5",
+        "backend/Pako.Tests/SyncSchemaTests.cs::MirrorCoupon_SignedColumnUpdate_Refused",
+        "backend/Pako.Tests/SyncSchemaTests.cs::MirrorCoupon_Delete_Refused"
+      ]
+    },
+    {
+      "id": "clock-guard-pako",
+      "title": "Server signs with its own clock; ATK clock drift is measured and flagged",
+      "article": "Neni 26(5)",
+      "code": ["backend/Pako.Api/Services/Fiscal/AtkClockDrift.cs", "backend/Pako.Api/Services/PosService.cs"],
+      "tests": [
+        "backend/Pako.Tests/PosFiscalHardeningTests.cs::ServerSignedCoupon_UsesTheServerClock_NotTheTills_Neni26_5",
+        "backend/Pako.Tests/AtkClockDriftTests.cs::Handler_RecordsOffsetFromAtkDateHeader_Neni26_5",
+        "backend/Pako.Tests/AtkClockDriftTests.cs::Handler_FlagsDriftBeyondTolerance_Neni26_5"
+      ]
+    },
+    {
+      "id": "clock-guard-sef-local",
+      "title": "Sef.Local refuses to issue when the clock is behind the last coupon, jumps, or drifts over five minutes from ATK",
+      "article": "Neni 26(5)",
+      "code": ["sef/src/Sef.Local/LocalClockFloor.cs", "sef/src/Sef.Local/AtkDateObserver.cs", "sef/src/Sef.Local/ClockAuditMiddleware.cs"],
+      "tests": [
+        "sef/tests/Sef.Local.Tests/ClockGuardTests.cs::Clock_BehindLastCoupon_Refused_ClockRejected",
+        "sef/tests/Sef.Local.Tests/ClockGuardTests.cs::Clock_JumpBeyondTolerance_Refused_UntilCorrected",
+        "sef/tests/Sef.Local.Tests/ClockGuardTests.cs::Clock_AtkDriftOverFiveMinutes_Refused",
+        "sef/tests/Sef.Local.Tests/ClockGuardTests.cs::Clock_RefusalAudited_OncePerTransition",
+        "sef/tests/Sef.Local.Tests/ClockGuardTests.cs::Clock_BehindLastCoupon_NeverHealsBySteadiness_FloorKept"
+      ]
+    },
+    {
+      "id": "restore-rules",
+      "title": "A restored Sef.Local database refuses issuing until the register is re-created, and keeps sending already issued coupons",
+      "article": "Neni 26(8)",
+      "code": ["sef/src/Sef.Local/LocalSigningGuard.cs", "sef/src/Sef.Local/LocalCli.cs"],
+      "tests": [
+        "sef/tests/Sef.Local.Tests/RestoreTests.cs::Restored_IssueRefused_RegisterRestored_SendingContinues",
+        "sef/tests/Sef.Local.Tests/RestoreTests.cs::Restored_RegisterCreatedAfterRestore_Issues",
+        "sef/tests/Sef.Local.Tests/RestoreTests.cs::Restored_OnboardFrozenRegister_Refused_RegisterRestored_NoAtkCall",
+        "sef/tests/Sef.Local.Tests/KeyLossTests.cs::IssuedCoupon_StillSent_AfterSigningKeyBecomesUnreadable"
+      ]
+    },
+    {
+      "id": "offline-coupon-window",
+      "title": "Till-signed coupons: at most five minutes ahead of the server, older than 48 hours accepted as late and audited",
+      "article": "Neni 26(5)",
+      "code": ["backend/Pako.Api/Services/PosService.cs"],
+      "tests": [
+        "backend/Pako.Tests/PosFiscalSecurityTests.cs::Sale_OrderedAtWithinFiveMinutesAhead_IsAccepted_Neni26_5",
+        "backend/Pako.Tests/PosFiscalSecurityTests.cs::Sale_OrderedAtOutsideServerTimeBounds_IsRefused_Neni26_5",
+        "backend/Pako.Tests/PosFiscalHardeningTests.cs::TillSignedCoupon_OlderThanTheOfflineWindow_IsAcceptedAsLate_AndAudited_Neni26_5"
+      ]
+    },
+    {
+      "id": "offline-queue",
+      "title": "Offline coupons queue, are sent once each, survive a crash, and overdue ones are surfaced",
+      "article": "Neni 32(3), Neni 44",
+      "code": ["backend/Pako.Api/Services/AtkCouponRetryJob.cs", "sef/src/Sef.Local/LocalStartup.cs"],
+      "tests": [
+        "backend/Pako.Tests/PosFiscalHardeningTests.cs::RetryJob_TwoOverlappingRuns_SendEachPendingCouponOnce_Neni44",
+        "backend/Pako.Tests/PosFiscalHardeningTests.cs::RetryJob_SkipsACouponInsideTheGraceWindow_Neni44",
+        "backend/Pako.Tests/PosFiscalHardeningTests.cs::RetryJob_ClaimLeaseIsCommittedBeforeTheSend_Neni44",
+        "backend/Pako.Tests/PosFiscalHardeningTests.cs::FiscalResponse_PendingPastSendBy_IsOverdue_Neni44_5",
+        "sef/tests/Sef.Local.Tests/ProcessTests.cs::Crash_KillAfterIssueResponse_CouponSurvivesRestart",
+        "sef/tests/Sef.Local.Tests/ProcessTests.cs::Crash_KillDuringSend_SentAfterRestart_AcceptedOnce"
+      ]
+    },
+    {
+      "id": "audit-trail",
+      "title": "Hash-chained audit trail: edits and deletions are detected, rows are immutable in the database",
+      "article": "Neni 35",
+      "code": ["backend/Pako.Domain/Shared/AuditEntry.cs", "backend/Pako.Api/Controllers/AuditController.cs"],
+      "tests": [
+        "backend/Pako.Tests/AuditTrailTests.cs::Chain_VerifiesAcrossSaves_AndStagedEntriesJoinIt",
+        "backend/Pako.Tests/AuditTrailTests.cs::Chain_DetectsEditedRow",
+        "backend/Pako.Tests/AuditTrailTests.cs::Chain_DetectsDeletedRow",
+        "backend/Pako.Tests/AuditTrailTests.cs::AuditRows_CannotBeUpdatedOrDeletedInTheDatabase",
+        "backend/Pako.Tests/PosFiscalSecurityTests.cs::FiscalDocument_Creation_IsAudited_WithoutTheSignedPayload_Neni25_5"
+      ]
+    },
+    {
+      "id": "numbering",
+      "title": "Coupon ids and daily numbers are gapless and never shared, on PAKO and on Sef, with a floor for cutover",
+      "article": "Neni 26(8)",
+      "code": ["backend/Pako.Api/Services/Fiscal/EfFiscalNumbering.cs", "sef/src/Sef.Core/Issuing/SefNumbering.cs"],
+      "tests": [
+        "backend/Pako.Tests/FiscalNumberingTests.cs::ReserveNext_TwoConcurrentTransactionsOnOneRegister_NeverShareAnIdOrDailyNumber_Neni26_8",
+        "backend/Pako.Tests/FiscalNumberingTests.cs::ReserveNext_TwoRegistersSharingABranchAndPos_NeverShareACouponId_Neni26_8",
+        "backend/Pako.Tests/FiscalNumberingTests.cs::ReserveNext_PastTheLastSequence_IsRefused_Neni26_8",
+        "sef/tests/Sef.Tests/SefNumberingTests.cs::ReserveNext_Concurrent_NeverIssuesTheSameId",
+        "sef/tests/Sef.Tests/NumberingFloorTests.cs::Reserve_StartsAboveFloor"
+      ]
+    },
+    {
+      "id": "sync-restore-safety",
+      "title": "A restored desktop database is detected by the epoch witness, opens a new epoch, and the mirror is rebased with the differences listed",
+      "article": "Neni 25(5), Neni 35",
+      "code": ["backend/Pako.Api/Services/Sync/HomeEpochs.cs", "backend/Pako.Api/Services/Sync/EpochWitness.cs"],
+      "tests": [
+        "backend/Pako.Tests/SyncEpochTests.cs::Startup_WitnessAhead_OpensNewEpoch",
+        "backend/Pako.Tests/SyncEpochTests.cs::AfterRestore_MainPort_OpensEpochOnNextCheck",
+        "backend/Pako.Tests/SyncEpochTests.cs::AfterRestore_Endpoint_RefusedOnTillPort",
+        "backend/Pako.Tests/SyncScenarioTests.cs::RestoreOlderBackup_NewEpoch_MirrorRebased_DifferencesListed",
+        "backend/Pako.Tests/SyncScenarioTests.cs::RestoreUndetectedByWitness_CaughtBySequenceConflict"
+      ]
+    },
+    {
+      "id": "sync-delivery",
+      "title": "Stock and coupon events reach the cloud in order, exactly once, across outages and duplicate deliveries",
+      "article": "Neni 44",
+      "code": ["backend/Pako.Api/Services/Sync/SyncUploader.cs", "backend/Pako.Api/Services/Sync/SyncIngest.cs"],
+      "tests": [
+        "backend/Pako.Tests/SyncUploaderTests.cs::Upload_AckLost_RetrySameBatch_AppliedOnce",
+        "backend/Pako.Tests/SyncUploaderTests.cs::Upload_KillAfterSequenceCommit_ResendsSameSeq",
+        "backend/Pako.Tests/SyncScenarioTests.cs::DuplicateDelivery_EveryBatchTwice_MirrorUnchanged",
+        "backend/Pako.Tests/SyncScenarioTests.cs::CloudDown_48Events_QueueKeepsOrder_DrainsInSeqOrder",
+        "backend/Pako.Tests/SyncScenarioTests.cs::RevokedHome_UploadRefused_401or403"
+      ]
+    },
+    {
+      "id": "pilot-migration-fiscal-safety",
+      "title": "Pilot migration reads fiscal tables and never writes them or reads key columns",
+      "article": "Neni 25(5)",
+      "status": "pending",
+      "pendingNote": "pending (Plan 6 Task 4)",
+      "code": [],
+      "tests": []
+    }
+  ]
+}
