@@ -51,6 +51,7 @@ import { BusyGate, SHUTDOWN_TIMEOUT_MS, ShutdownController, stopAfterCloseBackup
 import { setupSingleInstance } from './singleInstance'
 import { createLoggedSpawn } from './spawn'
 import { Supervisor, type SefDownEvent } from './supervisor'
+import { markKeptRestore } from './syncRestore'
 import { ensureFirewallRule, lanAddresses, portTakenMessage, TillNetworkController, type ExecFn } from './tillNetwork'
 import {
   discoverServers,
@@ -426,6 +427,7 @@ function registerIpc(
         keep: () => dropPreviousDatabase(ctx.tools),
         putBack: () => putBackPrevious({ ...ctx.tools, ...apiControl }),
       })
+      await markKeptRestore(result, { apiUrl, launchSecret })
       const apiUp = await fetchSchemaVersion(apiUrl).then(
         () => true,
         () => false,
