@@ -41,8 +41,11 @@ vi.mock("@/hooks/useMyAccess", () => ({
   useMyAccess: () => ({ access: null, isLoading: false, isStaff: false, canSee: () => true, canWrite: () => true, canApprove: () => true }),
 }));
 
+let lastQueryClient: QueryClient;
+
 function renderWith(children: ReactNode, entry = "/sync/homes") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  lastQueryClient = queryClient;
   return render(
     <MemoryRouter initialEntries={[entry]}>
       <IntlProviderWrapper>
@@ -151,6 +154,18 @@ describe("Homes", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.queryByText("ZZZZ-9999")).not.toBeInTheDocument();
     expect(document.body.textContent).not.toContain("ZZZZ-9999");
+    await waitFor(() => expect(JSON.stringify(lastQueryClient.getMutationCache().getAll().map((x) => x.state.data))).not.toContain("ZZZZ-9999"));
+  });
+
+  it("homes_pairingCode_clearedFromMutationCacheOnClose", async () => {
+    m.syncPairingCode.mockResolvedValue({ code: "ABCD-2345", expiresAt: new Date(Date.now() + 10 * 60_000).toISOString() });
+    renderWith(<Homes />);
+    await screen.findByText("Prizren store");
+    fireEvent.click(screen.getByRole("button", { name: "New pairing code" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pairing code" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(JSON.stringify(lastQueryClient.getMutationCache().getAll().map((x) => x.state.data))).not.toContain("ABCD-2345"));
   });
 
   it("homes_revoke_confirmsThenCalls", async () => {

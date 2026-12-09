@@ -47,6 +47,7 @@ export function Homes() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["sync-homes"] });
 
   const issueCode = useMutation({
+    gcTime: 0,
     mutationFn: async (home: { id: string; name: string }) => {
       const result = await apiClient.syncPairingCode(activeCompanyId as string, home.id);
       return { homeName: home.name, code: result.code, expiresAt: result.expiresAt };
@@ -147,7 +148,15 @@ export function Homes() {
           }}
         />
       )}
-      {issued && <PairingCodeDialog issued={issued} onClose={() => setIssued(null)} />}
+      {issued && (
+        <PairingCodeDialog
+          issued={issued}
+          onClose={() => {
+            setIssued(null);
+            issueCode.reset();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -159,6 +168,7 @@ function CreateHomeDialog({ onClose, onCreated }: { onClose: () => void; onCreat
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const create = useMutation({
+    gcTime: 0,
     mutationFn: async () => {
       const home = await apiClient.syncCreateHome(activeCompanyId as string, { name: name.trim() });
       const result = await apiClient.syncPairingCode(activeCompanyId as string, home.id);
