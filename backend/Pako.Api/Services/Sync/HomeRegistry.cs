@@ -226,12 +226,18 @@ public class HomeRegistry(PakoDbContext db, TimeProvider clock)
             return;
         }
 
-        var flagged = await db.WarehouseHomes.AsNoTracking()
-            .Where(w => w.HomeId == homeId && w.CompanyId == companyId)
-            .Where(w => db.StockMoves.Any(m => m.CompanyId == companyId && db.StockLocations.Any(l =>
-                l.WarehouseId == w.WarehouseId && (l.Id == m.FromLocationId || l.Id == m.ToLocationId))))
-            .Select(w => w.WarehouseId)
+        var locations = await db.StockLocations.AsNoTracking()
+            .Where(l => l.CompanyId == companyId && l.WarehouseId != null && homed.Contains(l.WarehouseId.Value))
+            .OrderBy(l => l.WarehouseId).ThenBy(l => l.Id)
+            .Select(l => new { l.Id, WarehouseId = l.WarehouseId!.Value })
             .ToListAsync(ct);
+        var flagged = new List<Guid>();
+        foreach (var location in locations)
+        {
+            if (flagged.Contains(location.WarehouseId)) continue;
+            var id = location.Id;
+            if (await db.StockMoves.AnyAsync(m => m.CompanyId == companyId && (m.FromLocationId == id || m.ToLocationId == id), ct)) flagged.Add(location.WarehouseId);
+        }
         RaceChecks[homeId] = (now, set);
         foreach (var warehouseId in flagged)
         {
