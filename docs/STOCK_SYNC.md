@@ -373,8 +373,9 @@ The uploader stores its own failures as strings in `sync_link.LastError`, shown 
 - **Assign homes before first use.** Cloud sales into a warehouse before it is homed make the cloud hold
   moves there; assigning is then refused (`WarehouseHasCloudStock`) or, if raced, flagged
   `WarehouseNotHomedHere` (`CloudMovesInHomedWarehouse`).
-- **Race flag is permanent once acknowledged.** The check re-runs on each heartbeat and is not re-raised
-  for the same warehouse after it exists, acknowledged or not.
+- **Race flag is permanent once acknowledged.** The check runs on a heartbeat when the home's set of
+  homed warehouses changed, otherwise at most every 15 minutes per home (in-memory throttle per API
+  instance), and is not re-raised for the same warehouse after it exists, acknowledged or not.
 - **Checkpoint superseded by a new epoch** is dropped and not requested again the same day (`LastCheckpointOn`
   is already set). Next one is the following 02:00, or request it with `POST api/desktop/sync/checkpoint`.
 - **Clearing a warehouse's home** (`PUT warehouse-homes` with no home) is allowed with no check that the
@@ -407,6 +408,26 @@ The uploader stores its own failures as strings in `sync_link.LastError`, shown 
 - **Pair and unpair need a company admin** on the PC (enforced in the web panel; checkpoint and rebase
   routes check it on the server). IPC itself does not check the role: unverified beyond the web gate.
 - **Alerts are emails** to Inventory approvers; there is no bell or inbox.
+- **One company per PC is synced.** Capture, the home guard and the master-data block apply only to
+  `Sync:LocalCompanyId`; other companies on the same PC post and edit freely and are never uploaded.
+- **Re-pairing to another company** (cloud or local company id changes) clears `sync_id_map`,
+  `warehouse_homes`, the master cursor and held items, and supersedes every unsent outbox row of the old
+  pairing, coupons included (logged as a warning with the count). Those events never reach the old cloud
+  company. Drain the queue before re-pairing. Re-pairing the same companies keeps the maps.
+- **Request size ceiling: 16 MiB.** A single `Rebase` or `Checkpoint` larger than that is refused with 413
+  on every retry and the queue stops behind it; split the home's warehouses across homes if that happens.
+  The upload timeout is 30 s plus 1 s per 100 KB of body, capped at 10 minutes.
+- **Migration merge order.** Two migrations are dated 2026-12-08: `AddSefRemoteSupport`
+  (`feat/sef-separation`) and `AddStockSync` (this branch). Merge `feat/sef-separation` first. If `main`
+  gains a migration before this branch merges, regenerate `AddStockSync` on top of it; never edit a merged
+  migration.
+- **Mirror coupons block company deletion.** `mirror_fiscal_coupons` has a write-once trigger like
+  `fiscal_documents`, so the cascade from deleting a company fails once it holds mirrored coupons.
+- **Manual rebase while uploading** answers 409 `SyncUploadBusy`; retry when the round ends.
+- **Rebase lists unsent postings as differences.** Postings not yet uploaded when an epoch opens are
+  folded into the `Rebase`, so they show as `RestoreRebase` rows.
+- **Cloud ahead of the PC.** When the cloud reports a sequence beyond the PC's last one (an undetected
+  restore), the PC opens a `cloud-ahead` epoch.
 
 ## 9. The `[OWNER]` ask
 
