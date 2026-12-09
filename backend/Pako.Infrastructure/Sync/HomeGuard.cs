@@ -28,7 +28,7 @@ public static class HomeGuard
     {
         if (side is OffSyncSide) return null;
         var locations = db.ChangeTracker.Entries<StockMove>()
-            .Where(e => e.State == EntityState.Added)
+            .Where(e => e.State == EntityState.Added && (side is not HomeSyncSide home || home.Covers(e.Entity.CompanyId)))
             .SelectMany(e => new[] { e.Entity.FromLocationId, e.Entity.ToLocationId })
             .Distinct()
             .ToList();

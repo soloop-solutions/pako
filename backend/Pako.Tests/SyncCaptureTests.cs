@@ -363,6 +363,32 @@ public sealed class SyncCaptureTests : IAsyncLifetime
         Assert.Empty(await OutboxAsync(s.C.Id, last));
     }
 
+    [Fact]
+    public async Task Capture_OtherCompanyOnPairedPc_NoRowsNoGuard_LinkedCompanyCaptured()
+    {
+        var s = await SeedAsync();
+        var b = await StockReportTestSupport.SeedAsync(Db());
+        await BillAsync(b, b.Laptop, Mar1, 10, 118m);
+        await HomeAsync(b, b.MainWarehouse);
+        var db = Db();
+        db.WarehouseHomes.Add(new WarehouseHome { WarehouseId = b.ShopWarehouse, CompanyId = b.Id, HomeId = Guid.NewGuid(), AssignedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+        var side = ISyncSide.Home(_home, s.C.Id);
+
+        var other = On(b, side);
+        await PostDocumentAsync(other, new SaveStockDocumentRequest(StockDocumentType.Opening, Mar5, b.ShopWarehouse,
+            new List<StockDocumentLineRequest> { new(b.Laptop, 1m, 100m) }));
+        await SaleAsync(other, await OpenTillAsync(other, b.MainWarehouse));
+        Assert.Empty(await OutboxAsync(b.Id));
+
+        var linked = On(s.C, side);
+        var last = await LastOutboxIdAsync(s.C.Id);
+        await SaleAsync(linked, await OpenTillAsync(linked, s.Main));
+        var events = await OutboxAsync(s.C.Id, last);
+        Assert.Contains(events, e => e.Kind == SyncEventKind.StockPosted);
+        Assert.Contains(events, e => e.Kind == SyncEventKind.CouponIssued);
+    }
+
     private static async Task<(Guid Main, Guid Other, Guid Customer)> LocationsAsync(StockCo c, Guid main, Guid other)
     {
         var stock = Stock(c);

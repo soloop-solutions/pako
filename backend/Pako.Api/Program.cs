@@ -334,7 +334,7 @@ if (!desktop.Enabled && builder.Configuration.GetValue<bool>("Sync:CloudEnabled"
     builder.Services.AddHostedService<Pako.Api.Services.Sync.SyncHomeStatusJob>();
 }
 builder.Services.AddSingleton<Pako.Infrastructure.Sync.ISyncSide>(syncOptions.Paired
-    ? Pako.Infrastructure.Sync.ISyncSide.Home(syncOptions.HomeId!.Value)
+    ? Pako.Infrastructure.Sync.ISyncSide.Home(syncOptions.HomeId!.Value, syncOptions.LocalCompanyId)
     : !desktop.Enabled && builder.Configuration.GetValue<bool>("Sync:CloudEnabled")
         ? Pako.Infrastructure.Sync.ISyncSide.Cloud
         : Pako.Infrastructure.Sync.ISyncSide.Off);

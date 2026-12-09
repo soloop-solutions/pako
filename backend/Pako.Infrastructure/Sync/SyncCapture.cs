@@ -69,7 +69,7 @@ public static class SyncCapture
         tracker.AutoDetectChangesEnabled = false;
         try
         {
-            var pending = Collect(db);
+            var pending = Collect(db, home);
             var rows = new List<SyncOutboxRow>();
             if (pending.Moves.Count > 0) rows.AddRange(await StockRowsAsync(db, home.HomeId, pending, runner));
             if (pending.Issued.Count > 0 || pending.StatusChanged.Count > 0) rows.AddRange(await CouponRowsAsync(db, pending, runner));
@@ -82,14 +82,14 @@ public static class SyncCapture
         }
     }
 
-    private static Pending Collect(PakoDbContext db)
+    private static Pending Collect(PakoDbContext db, HomeSyncSide home)
     {
         var pending = new Pending();
         foreach (var entry in db.ChangeTracker.Entries())
         {
             switch (entry.Entity)
             {
-                case StockMove move when entry.State == EntityState.Added
+                case StockMove move when entry.State == EntityState.Added && home.Covers(move.CompanyId)
                     && move.Kind != StockMoveKind.Revaluation && move.Quantity != 0:
                     pending.Moves.Add(move);
                     break;
@@ -108,10 +108,10 @@ public static class SyncCapture
                 case Store store:
                     pending.Stores[store.Id] = store;
                     break;
-                case FiscalDocument document when entry.State == EntityState.Added:
+                case FiscalDocument document when entry.State == EntityState.Added && home.Covers(document.CompanyId):
                     pending.Issued.Add(document);
                     break;
-                case FiscalDocument document when entry.State == EntityState.Modified
+                case FiscalDocument document when entry.State == EntityState.Modified && home.Covers(document.CompanyId)
                     && CouponStatusFields.Any(f => entry.Property(f).IsModified):
                     pending.StatusChanged.Add(document);
                     break;

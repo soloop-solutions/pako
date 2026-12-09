@@ -205,7 +205,7 @@ public sealed class SyncLinkTests : IAsyncLifetime
         });
         host.CreateClient();
 
-        Assert.Equal(ISyncSide.Home(homeId), host.Services.GetRequiredService<ISyncSide>());
+        Assert.Equal(ISyncSide.Home(homeId, _companyId), host.Services.GetRequiredService<ISyncSide>());
         var link = await Db().SyncLinks.SingleAsync();
         Assert.Equal(homeId, link.HomeId);
         Assert.NotNull(link.CurrentEpochId);
