@@ -2345,4 +2345,7 @@ Open the till on that PC and resolve them: {appUrl}/sync/homes</value>
   <data name="SyncNetworkStockWarehouseUnknown" xml:space="preserve">
     <value>That warehouse does not belong to this company.</value>
   </data>
+  <data name="SyncUploadBusy" xml:space="preserve">
+    <value>The cloud upload is running. Try again in a moment.</value>
+  </data>
 </root>

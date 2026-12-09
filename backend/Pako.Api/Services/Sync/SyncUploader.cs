@@ -291,7 +291,7 @@ public sealed class SyncUploader(
 
     private static string? Truncate(string? value) => value is { Length: > MaxError } ? value[..MaxError] : value;
 
-    private sealed class UploadGate : IAsyncDisposable
+    internal sealed class UploadGate : IAsyncDisposable
     {
         private readonly NpgsqlConnection _connection;
         private readonly string _key;

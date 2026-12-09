@@ -2345,4 +2345,7 @@ Hapni arkën në atë kompjuter dhe zgjidhini: {appUrl}/sync/homes</value>
   <data name="SyncNetworkStockWarehouseUnknown" xml:space="preserve">
     <value>Ky magazinë nuk i përket kësaj kompanie.</value>
   </data>
+  <data name="SyncUploadBusy" xml:space="preserve">
+    <value>Dërgimi në cloud është në punë. Provoni përsëri pas pak.</value>
+  </data>
 </root>

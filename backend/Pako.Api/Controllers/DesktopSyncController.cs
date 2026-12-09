@@ -96,8 +96,15 @@ public class DesktopSyncController : ControllerBase
         [FromServices] IStringLocalizer<ErrorMessages> localizer)
     {
         if (await RefuseUnlessAdminAsync(db, options, localizer) is { } refusal) return refusal;
-        using (var scope = scopes.CreateScope())
+        await using (var gate = await SyncUploader.UploadGate.TryEnterAsync(db.Database.GetConnectionString()!, options.HomeId!.Value, HttpContext.RequestAborted))
         {
+            if (gate is null)
+            {
+                var problem = new ProblemDetails { Status = StatusCodes.Status409Conflict, Title = localizer[SyncUploader.Busy].Value };
+                problem.Extensions["code"] = SyncUploader.Busy;
+                return Conflict(problem);
+            }
+            using var scope = scopes.CreateScope();
             await scope.ServiceProvider.GetRequiredService<HomeEpochs>().OpenAsync(HomeEpochs.Manual);
         }
         HttpContext.RequestServices.GetService<ISyncCaptureSignal>()?.Notify();

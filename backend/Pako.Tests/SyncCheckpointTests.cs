@@ -725,6 +725,28 @@ public sealed class SyncCheckpointTests(ITestOutputHelper output) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task DesktopRebase_UploadRunning_409_SyncUploadBusy()
+    {
+        using var host = Desktop();
+        var admin = Client(host, _c.UserId);
+        var before = (await LinkAsync()).CurrentEpochId;
+        await using var upload = new Npgsql.NpgsqlConnection(_homeCs);
+        await upload.OpenAsync();
+        await using (var take = new Npgsql.NpgsqlCommand("SELECT pg_advisory_lock(hashtextextended(@key, 0))", upload))
+        {
+            take.Parameters.AddWithValue("key", SyncLockKeys.Upload(_home));
+            await take.ExecuteScalarAsync();
+        }
+
+        var response = await admin.PostAsync("/api/desktop/sync/rebase", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(SyncUploader.Busy, body.RootElement.GetProperty("code").GetString());
+        Assert.Equal(before, (await LinkAsync()).CurrentEpochId);
+    }
+
+    [Fact]
     public async Task DesktopCheckpoint_Admin_InsertsOnePending_Idempotent()
     {
         using var host = Desktop();
