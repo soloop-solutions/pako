@@ -97,7 +97,7 @@ public sealed class SyncUploader(
         if (!reply.Ok || reply.Body is null) return await FailedAsync(reply.Status, reply.Code, applied, ct);
 
         var body = reply.Body;
-        if (body.AppliedThrough > link.NextSeq - 1)
+        if (body.Outcome is SyncIngest.Applied or SyncIngest.Gap && body.AppliedThrough > link.NextSeq - 1)
         {
             logger.LogWarning("Sync upload: the cloud applied through {AppliedThrough}, beyond this PC's last sequence {High}; opening a new epoch",
                 body.AppliedThrough, link.NextSeq - 1);

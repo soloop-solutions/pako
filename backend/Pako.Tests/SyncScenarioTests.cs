@@ -187,7 +187,6 @@ public sealed class SyncScenarioTests : IAsyncLifetime
     {
         public volatile bool Down;
         public volatile bool TimedOut;
-        public volatile bool DropResponses;
         public volatile bool Duplicate;
         public int Calls;
         public int Deliveries;
@@ -203,10 +202,7 @@ public sealed class SyncScenarioTests : IAsyncLifetime
                 using (var first = await Deliver(Copy(request, body), cancellationToken)) { }
                 request = Copy(request, body);
             }
-            var response = await Deliver(request, cancellationToken);
-            if (!DropResponses) return response;
-            response.Dispose();
-            throw new HttpRequestException("response lost");
+            return await Deliver(request, cancellationToken);
         }
 
         private Task<HttpResponseMessage> Deliver(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -476,7 +472,9 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         await ReceiveAsync(_a, 3m, _a.Mouse);
         await WriteOffAsync(_a, 2m, _a.C.Laptop);
         await DrainAsync(_a);
+        await AssertMirrorEqualsHomeAsync(_a);
         await HomeDb(_a).SyncLinks.ExecuteUpdateAsync(s => s.SetProperty(l => l.NewEpochReason, HomeEpochs.Manual));
+        await DrainAsync(_a);
         await SaleAsync(_a, till);
         await DrainAsync(_a);
 
@@ -491,7 +489,7 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         Assert.Equal(2, await cloud.MirrorFiscalCoupons.CountAsync(c => c.HomeId == _a.Id));
         var moves = await cloud.MirrorStockMoves.AsNoTracking().Where(m => m.HomeId == _a.Id).ToListAsync();
         Assert.Equal(moves.Count, moves.Select(m => (m.MoveId, m.WarehouseId, m.LotKey)).Distinct().Count());
-        Assert.Empty(await DiscrepanciesAsync(_a, DiscrepancyKind.SequenceConflict));
+        Assert.Empty(await cloud.SyncDiscrepancies.AsNoTracking().Where(d => d.HomeId == _a.Id).Select(d => d.Detail).ToListAsync());
     }
 
     [Fact]
@@ -566,7 +564,7 @@ public sealed class SyncScenarioTests : IAsyncLifetime
         await HomeDb(_a).SyncOutbox.Where(r => r.Id == lost.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.SupersededAt, DateTimeOffset.UtcNow));
         await DrainAsync(_a);
 
-        _clock.Now = new DateTimeOffset(2026, 12, 10, 2, 30, 0, TimeSpan.Zero);
+        _clock.Now = new DateTimeOffset(_clock.Now.UtcDateTime.Date.AddDays(1).AddHours(2).AddMinutes(30), TimeSpan.Zero);
         var services = new ServiceCollection().AddScoped(_ => HomeDb(_a)).BuildServiceProvider();
         var job = new CheckpointJob(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<CheckpointJob>.Instance, _clock, TimeZoneInfo.Utc);
         Assert.True(await job.RunOnceAsync(default));
