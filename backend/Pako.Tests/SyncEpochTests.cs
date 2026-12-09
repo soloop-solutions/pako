@@ -254,22 +254,25 @@ public sealed class SyncEpochTests(ITestOutputHelper output) : IAsyncLifetime
 
         var second = await Epochs().OpenAsync("manual");
 
-        var rows = await Db().SyncOutbox.AsNoTracking().ToDictionaryAsync(r => r.EventId);
-        Assert.NotNull(rows[stockUnacked.EventId].SupersededAt);
-        Assert.NotNull(rows[checkpointPending.EventId].SupersededAt);
-        Assert.NotNull(rows[transferUnacked.EventId].SupersededAt);
+        var rows = await Db().SyncOutbox.AsNoTracking().ToDictionaryAsync(r => r.Id);
+        Assert.NotNull(rows[stockUnacked.Id].SupersededAt);
+        Assert.NotNull(rows[checkpointPending.Id].SupersededAt);
+        Assert.NotNull(rows[transferUnacked.Id].SupersededAt);
         Assert.NotNull((await Db().SyncOutbox.AsNoTracking().SingleAsync(r => r.Kind == SyncEventKind.Rebase && r.EpochId == first)).SupersededAt);
-        Assert.Null(rows[stockAcked.EventId].SupersededAt);
-        Assert.Equal((first, 3L), (rows[stockAcked.EventId].EpochId!.Value, rows[stockAcked.EventId].Seq!.Value));
+        Assert.Null(rows[stockAcked.Id].SupersededAt);
+        Assert.Equal((first, 3L), (rows[stockAcked.Id].EpochId!.Value, rows[stockAcked.Id].Seq!.Value));
 
-        var coupon = rows[couponUnacked.EventId];
+        var coupon = rows[couponUnacked.Id];
         Assert.Null(coupon.EpochId);
         Assert.Null(coupon.Seq);
         Assert.Null(coupon.SentAt);
         Assert.Null(coupon.SupersededAt);
-        Assert.Equal((first, 6L), (rows[statusAcked.EventId].EpochId!.Value, rows[statusAcked.EventId].Seq!.Value));
-        Assert.Null(rows[couponPending.EventId].Seq);
-        Assert.Null(rows[couponPending.EventId].SupersededAt);
+        Assert.NotEqual(couponUnacked.EventId, coupon.EventId);
+        Assert.Equal(statusAcked.EventId, rows[statusAcked.Id].EventId);
+        Assert.Equal(couponPending.EventId, rows[couponPending.Id].EventId);
+        Assert.Equal((first, 6L), (rows[statusAcked.Id].EpochId!.Value, rows[statusAcked.Id].Seq!.Value));
+        Assert.Null(rows[couponPending.Id].Seq);
+        Assert.Null(rows[couponPending.Id].SupersededAt);
 
         var link = await LinkAsync();
         Assert.Equal(second, link.CurrentEpochId);

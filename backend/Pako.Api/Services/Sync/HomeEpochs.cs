@@ -115,12 +115,18 @@ public sealed class HomeEpochs(PakoDbContext db, EpochWitness witness)
         await db.SyncOutbox
             .Where(r => StockKinds.Contains(r.Kind) && r.AckedAt == null && r.SupersededAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.SupersededAt, now));
-        await db.SyncOutbox
+        var carried = await db.SyncOutbox.AsNoTracking()
             .Where(r => CouponKinds.Contains(r.Kind) && r.AckedAt == null && (r.EpochId != null || r.Seq != null))
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(r => r.EpochId, (Guid?)null)
-                .SetProperty(r => r.Seq, (long?)null)
-                .SetProperty(r => r.SentAt, (DateTimeOffset?)null));
+            .Select(r => r.Id).ToArrayAsync();
+        if (carried.Length > 0)
+        {
+            var eventIds = carried.Select(_ => Guid.CreateVersion7()).ToArray();
+            await db.Database.ExecuteSqlAsync($"""
+                UPDATE sync_outbox o SET "EventId" = t.event_id, "EpochId" = NULL, "Seq" = NULL, "SentAt" = NULL
+                FROM unnest({carried}, {eventIds}) AS t(id, event_id)
+                WHERE o."Id" = t.id
+                """);
+        }
 
         var balances = await BalancesAsync(link.HomeId);
         var row = new SyncOutboxRow
