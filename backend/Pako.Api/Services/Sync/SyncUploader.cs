@@ -64,7 +64,7 @@ public sealed class SyncUploader(
 
         var link = await LinkAsync(ct);
         if (link.LastError == Revoked) return new UploadResult(0, 0, Revoked);
-        if (link.NextAttemptAt is { } retryAt && retryAt > Now) return new UploadResult(0, 0, link.LastError, retryAt);
+        if (link.NextAttemptAt is { } retryAt && retryAt > Now && retryAt - Now <= BackoffAfter(int.MaxValue)) return new UploadResult(0, 0, link.LastError, retryAt);
 
         if (link.CurrentEpochId is null || !string.IsNullOrEmpty(link.NewEpochReason))
         {

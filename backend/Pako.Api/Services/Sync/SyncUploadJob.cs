@@ -41,7 +41,7 @@ public sealed class SyncUploadJob(
 
     private async Task<TimeSpan> HeartbeatIfDueAsync(TimeSpan wait, CancellationToken ct)
     {
-        if (Now >= _nextHeartbeatAt)
+        if (Now >= _nextHeartbeatAt || _nextHeartbeatAt - Now > Tick)
         {
             _nextHeartbeatAt = Now + Tick;
             try
@@ -86,7 +86,7 @@ public sealed class SyncUploadJob(
 
     private async Task<TimeSpan> PullIfDueAsync(TimeSpan wait, CancellationToken ct)
     {
-        if (pullSignal.TryConsume() || Now >= _nextPullAt)
+        if (pullSignal.TryConsume() || Now >= _nextPullAt || _nextPullAt - Now > SyncUploader.BackoffAfter(int.MaxValue))
         {
             string? error;
             try
