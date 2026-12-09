@@ -24,6 +24,8 @@ internal sealed class LocalStore : IAsyncDisposable
         return store;
     }
 
+    public static LocalStore Open(string directory) => new(directory);
+
     public LocalDbContext NewContext() =>
         new(new DbContextOptionsBuilder<LocalDbContext>().UseSqlite(LocalDbContext.ConnectionString(Directory)).Options);
 

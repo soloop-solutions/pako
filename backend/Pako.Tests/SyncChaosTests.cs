@@ -283,4 +283,443 @@ public sealed class SyncChaosTests : SyncScenarioHarness
         var lots = (await MirrorStockAsync(_a)).Where(r => r.Item == cloudSerum).Select(r => (r.Lot, r.Quantity)).OrderBy(r => r.Lot).ToList();
         Assert.Equal(new[] { ("L-A", 2m), ("L-B", 3m) }, lots);
     }
+
+    private static readonly TimeSpan Step = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan Offline48h = TimeSpan.FromHours(48);
+
+    private sealed class CountingHeartbeat : IHeartbeatSender
+    {
+        public int Beats;
+
+        public Task<string?> SendAsync(CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref Beats);
+            return Task.FromResult<string?>(null);
+        }
+    }
+
+    private sealed class OutboxRowCounter : Microsoft.EntityFrameworkCore.Diagnostics.IMaterializationInterceptor
+    {
+        public int Rows;
+
+        public object InitializedInstance(Microsoft.EntityFrameworkCore.Diagnostics.MaterializationInterceptionData materializationData, object entity)
+        {
+            if (entity is SyncOutboxRow) Rows++;
+            return entity;
+        }
+    }
+
+    private async Task CaptureReceiptsAsync(Site s, int count, Guid itemId, decimal quantity = 1m)
+    {
+        for (var done = 0; done < count;)
+        {
+            var c = HomeCo(s);
+            await c.Db.Database.OpenConnectionAsync();
+            var stock = Stock(c);
+            var main = (await stock.DocumentLocationAsync(c.Id, s.Main)).Id;
+            var vendor = (await stock.VirtualLocationAsync(c.Id, LocationUsage.Supplier)).Id;
+            await c.Db.SaveChangesAsync();
+            for (var i = 0; i < 100 && done < count; i++, done++)
+            {
+                await stock.ApplyAsync(c.Id, Mar5, StockMoveSource.StockDocument, Guid.NewGuid(), $"CH-{done}", new[]
+                {
+                    new Pako.Api.Services.StockService.MoveRequest(itemId, StockMoveKind.Receipt, vendor, main, quantity, 10m),
+                });
+                await c.Db.SaveChangesAsync();
+            }
+            await c.Db.Database.CloseConnectionAsync();
+        }
+    }
+
+    private SyncHeartbeat Heartbeat(Site s, TimeProvider? clock = null)
+    {
+        var db = HomeDb(s);
+        return new SyncHeartbeat(db, new SyncCloudClient(s.Http, s.Options), new Pako.Api.Services.Sef.SefModeOptions(),
+            NullLogger<SyncHeartbeat>.Instance, null, clock);
+    }
+
+    private async Task<Pako.Domain.Sync.SyncHome> CloudHomeAsync(Site s)
+    {
+        await using var cloud = CloudDb();
+        return await cloud.SyncHomes.AsNoTracking().SingleAsync(h => h.Id == s.Id);
+    }
+
+    private async Task AssertDrainedInQueueOrderAsync(Site s, long firstId)
+    {
+        var link = await LinkAsync(s);
+        var rows = (await OutboxAsync(s)).Where(r => r.Id >= firstId && r.SupersededAt == null).OrderBy(r => r.Id).ToList();
+        Assert.NotEmpty(rows);
+        Assert.All(rows, r => Assert.Equal(link.CurrentEpochId, r.EpochId));
+        Assert.All(rows, r => Assert.NotNull(r.AckedAt));
+        Assert.Equal(Enumerable.Range(0, rows.Count).Select(i => rows[0].Seq!.Value + i), rows.Select(r => r.Seq!.Value));
+        await using var cloud = CloudDb();
+        var received = await cloud.SyncReceivedEvents.AsNoTracking().Where(e => e.EpochId == link.CurrentEpochId && e.Seq >= rows[0].Seq)
+            .OrderBy(e => e.Seq).ToListAsync();
+        Assert.Equal(rows.Select(r => (r.Seq!.Value, r.EventId)), received.Select(e => (e.Seq, e.EventId)));
+        Assert.All(received, e => Assert.NotNull(e.AppliedAt));
+        Assert.Equal(received.Select(e => e.AppliedAt!.Value), received.Select(e => e.AppliedAt!.Value).Order());
+    }
+
+    [Fact]
+    public async Task Offline48h_ManualClock_5000Events_DrainInSeqOrder()
+    {
+        var firstId = (await OutboxAsync(_a)).Max(r => r.Id) + 1;
+        var start = _clock.Now;
+        _a.Faults.Down = true;
+        var steps = (int)(Offline48h / Step);
+        var captured = 0;
+        for (var step = 1; step <= steps; step++)
+        {
+            var due = 5000 * step / steps - captured;
+            await CaptureReceiptsAsync(_a, due, _a.C.Laptop);
+            captured += due;
+            _clock.Now = start + step * Step;
+            Assert.Equal(SyncUploader.Unreachable, (await Uploader(_a).RunOnceAsync()).Error);
+        }
+        Assert.Equal(5000, captured);
+        Assert.Equal(5000, (await OutboxAsync(_a)).Count(r => r.Id >= firstId && r.AckedAt == null));
+
+        _a.Faults.Down = false;
+        await DrainAsync(_a);
+
+        await AssertDrainedInQueueOrderAsync(_a, firstId);
+        await AssertMirrorEqualsHomeAsync(_a);
+        Assert.Equal(5100m, await MirrorQuantityAsync(_a, _cloudCo.Laptop));
+    }
+
+    [Fact]
+    public async Task Offline48h_BackoffNeverExceedsCap()
+    {
+        var cap = SyncUploader.BackoffAfter(int.MaxValue);
+        await ReceiveAsync(_a, 1m);
+        var start = _clock.Now;
+        _a.Faults.Down = true;
+        var calls = _a.Faults.Calls;
+        var steps = (int)(Offline48h / Step);
+        var waits = new List<TimeSpan>();
+        for (var step = 0; step < steps; step++)
+        {
+            _clock.Now = start + step * Step;
+            var result = await Uploader(_a).RunOnceAsync();
+            Assert.Equal(SyncUploader.Unreachable, result.Error);
+            waits.Add(result.RetryAt!.Value - _clock.Now);
+            var stored = (await LinkAsync(_a)).NextAttemptAt!.Value;
+            Assert.True(stored - _clock.Now <= cap, $"stored retry {stored:O} at {_clock.Now:O}");
+        }
+
+        Assert.All(waits, w => Assert.True(w > TimeSpan.Zero && w <= cap, w.ToString()));
+        Assert.Equal(cap, waits[^1]);
+        Assert.Equal(steps, _a.Faults.Calls - calls);
+        _a.Faults.Down = false;
+        _clock.Now = start + Offline48h;
+        await DrainAsync(_a);
+        await AssertMirrorEqualsHomeAsync(_a);
+    }
+
+    [Fact]
+    public async Task Offline_UnsentOldRaisedAfter1h_ClearedAfterDrain()
+    {
+        await ReceiveAsync(_a, 2m);
+        var oldest = (await OutboxAsync(_a)).Where(r => r.AckedAt == null && r.SupersededAt == null).Min(r => r.CreatedAt);
+        var start = _clock.Now;
+        _a.Faults.Down = true;
+        for (var step = 1; step <= 7; step++)
+        {
+            _clock.Now = start + step * Step;
+            await Uploader(_a).RunOnceAsync();
+            Assert.Equal(SyncUploader.Unreachable, await Heartbeat(_a).SendAsync());
+        }
+
+        _a.Faults.Down = false;
+        Assert.Null(await Heartbeat(_a).SendAsync());
+        var reported = await CloudHomeAsync(_a);
+        Assert.Equal(1, reported.UnsentEvents);
+        Assert.Equal(oldest, reported.OldestUnsentAt);
+        var skew = TimeSpan.FromMilliseconds(reported.ClockSkewMs ?? 0);
+        Assert.False(HomeStatus.Evaluate(reported, oldest + skew + HomeStatus.UnsentLimit - TimeSpan.FromMinutes(1)).UnsentOld);
+        Assert.True(HomeStatus.Evaluate(reported, oldest + skew + HomeStatus.UnsentLimit + TimeSpan.FromMinutes(1)).UnsentOld);
+
+        await DrainAsync(_a);
+        Assert.Null(await Heartbeat(_a).SendAsync());
+        var drained = await CloudHomeAsync(_a);
+        Assert.Equal(0, drained.UnsentEvents);
+        Assert.Null(drained.OldestUnsentAt);
+        Assert.False(HomeStatus.Evaluate(drained, oldest + Offline48h).UnsentOld);
+    }
+
+    [Fact]
+    public async Task Offline48h_UploaderLoadsAtMostOneBatch()
+    {
+        var firstId = (await OutboxAsync(_a)).Max(r => r.Id) + 1;
+        _a.Faults.Down = true;
+        await CaptureReceiptsAsync(_a, 450, _a.Mouse);
+        _clock.Now += Offline48h;
+        await FailingRoundAsync(_a);
+        _a.Faults.Down = false;
+
+        var perRound = new List<int>();
+        for (var round = 0; round < 50 && await HomeDb(_a).SyncOutbox.AnyAsync(r => r.AckedAt == null && r.SupersededAt == null); round++)
+        {
+            var counter = new OutboxRowCounter();
+            var result = await Uploader(_a, counter).RunOnceAsync();
+            Assert.Null(result.Error);
+            perRound.Add(counter.Rows);
+            if (result.Sent == 0 && !result.More) await Task.Delay(100);
+        }
+
+        Assert.All(perRound, n => Assert.InRange(n, 0, SyncUploader.BatchSize));
+        Assert.Contains(SyncUploader.BatchSize, perRound);
+        Assert.Equal(450, perRound.Sum());
+        await AssertDrainedInQueueOrderAsync(_a, firstId);
+        await AssertMirrorEqualsHomeAsync(_a);
+        Assert.Equal(500m, await MirrorQuantityAsync(_a, _cloudMouse));
+    }
+
+    [Fact]
+    public async Task ClockJumpsBack2h_DuringOutage_UploadResumes_NoStall()
+    {
+        await ReceiveAsync(_a, 2m);
+        _a.Faults.Down = true;
+        for (var i = 0; i < 3; i++) await FailingRoundAsync(_a);
+        var failed = await Uploader(_a).RunOnceAsync();
+        Assert.Equal(SyncUploader.Unreachable, failed.Error);
+        var beats = new CountingHeartbeat();
+        var services = new ServiceCollection()
+            .AddScoped<IUploadRound>(_ => Uploader(_a))
+            .AddScoped<IHeartbeatSender>(_ => beats)
+            .BuildServiceProvider();
+        var signal = new SyncCaptureSignal();
+        var job = new SyncUploadJob(services.GetRequiredService<IServiceScopeFactory>(), signal, new MasterPullSignal(signal),
+            NullLogger<SyncUploadJob>.Instance, _clock);
+        await job.TickAsync(default);
+        Assert.Equal(1, beats.Beats);
+
+        _clock.Now -= TimeSpan.FromHours(2);
+        _a.Faults.Down = false;
+        var resumed = await Uploader(_a).RunOnceAsync();
+        var wait = await job.TickAsync(default);
+
+        Assert.Null(resumed.Error);
+        Assert.Equal(1, resumed.Sent);
+        Assert.Null((await LinkAsync(_a)).NextAttemptAt);
+        Assert.Equal(2, beats.Beats);
+        Assert.True(wait <= SyncUploadJob.Tick);
+        await DrainAsync(_a);
+        await AssertMirrorEqualsHomeAsync(_a);
+        Assert.Equal(102m, await MirrorQuantityAsync(_a, _cloudCo.Laptop));
+    }
+
+    [Fact]
+    public async Task ClockJumpsForward6h_ClockSkewFlagged_OrderUnchanged()
+    {
+        var firstId = (await OutboxAsync(_a)).Max(r => r.Id) + 1;
+        _a.Faults.Down = true;
+        await ReceiveAsync(_a, 1m);
+        await FailingRoundAsync(_a);
+        _clock.Now += TimeSpan.FromHours(6);
+        await ReceiveAsync(_a, 2m);
+        await WriteOffAsync(_a, 1m, _a.Mouse);
+        await ReceiveAsync(_a, 3m, _a.Mouse);
+        await FailingRoundAsync(_a);
+
+        _a.Faults.Down = false;
+        Assert.Null(await Heartbeat(_a, _clock).SendAsync());
+        var home = await CloudHomeAsync(_a);
+        Assert.InRange(home.ClockSkewMs!.Value, (long)TimeSpan.FromHours(5.9).TotalMilliseconds, (long)TimeSpan.FromHours(6.1).TotalMilliseconds);
+        Assert.True(HomeStatus.Evaluate(home, DateTimeOffset.UtcNow).ClockSkew);
+        await DrainAsync(_a);
+
+        await AssertDrainedInQueueOrderAsync(_a, firstId);
+        await AssertMirrorEqualsHomeAsync(_a);
+        Assert.Equal(103m, await MirrorQuantityAsync(_a, _cloudCo.Laptop));
+        Assert.Equal(52m, await MirrorQuantityAsync(_a, _cloudMouse));
+    }
+}
+
+[Collection(SyncXminCollection.Name)]
+[Trait("Category", "SyncChaos")]
+public sealed class SyncCloudPowerLossTests : SyncScenarioHarness
+{
+    internal static async Task DropAsync(string cs, string sql)
+    {
+        await using var connection = new NpgsqlConnection(cs);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private ChaosPostgres? _server;
+
+    public override async Task InitializeAsync()
+    {
+        _server = await ChaosPostgres.StartAsync();
+        await base.InitializeAsync();
+    }
+
+    public override async Task DisposeAsync()
+    {
+        await base.DisposeAsync();
+        if (_server is not null) await _server.DisposeAsync();
+    }
+
+    private protected override Task<PakoDbContext> CloudDatabaseAsync() => _server!.CreateDatabaseAsync();
+
+    [ChaosDockerFact]
+    public async Task PostgresKilledMidIngestBatch_RestartedCloud_ResumesAppliedOnce()
+    {
+        await ReceiveAsync(_a, 4m);
+        await ReceiveAsync(_a, 5m, _a.Mouse);
+        await ReceiveAsync(_a, 6m);
+        var link = await LinkAsync(_a);
+        var appliedBefore = (await CloudEpochAsync(link.CurrentEpochId!.Value)).AppliedThroughSeq;
+        await using (var connection = new NpgsqlConnection(_cloudCs))
+        {
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand("""
+                CREATE SEQUENCE chaos_hold_calls;
+                CREATE FUNCTION chaos_hold() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    IF nextval('chaos_hold_calls') = 2 THEN PERFORM pg_sleep(60); END IF;
+                    RETURN NEW;
+                END $$;
+                CREATE TRIGGER chaos_hold AFTER INSERT ON mirror_stock_moves FOR EACH ROW EXECUTE FUNCTION chaos_hold();
+                """, connection);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var round = Task.Run(() => Uploader(_a).RunOnceAsync());
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (await SequenceValueAsync("chaos_hold_calls") < 2)
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The ingest batch never reached its second move.");
+            await Task.Delay(100);
+        }
+        await _server!.KillAsync();
+        var failed = await round;
+        Assert.Equal(SyncUploader.Unreachable, failed.Error);
+        _clock.Now = failed.RetryAt!.Value;
+
+        await _server.StartAgainAsync();
+        await DropAsync(_cloudCs, "DROP TRIGGER chaos_hold ON mirror_stock_moves");
+
+        Assert.Equal(appliedBefore, (await CloudEpochAsync(link.CurrentEpochId!.Value)).AppliedThroughSeq);
+        await using (var cloud = CloudDb())
+        {
+            Assert.False(await cloud.SyncReceivedEvents.AnyAsync(e => e.EpochId == link.CurrentEpochId && e.Seq > appliedBefore));
+        }
+        await DrainAsync(_a);
+
+        await using (var cloud = CloudDb())
+        {
+            var received = await cloud.SyncReceivedEvents.AsNoTracking().Where(e => e.HomeId == _a.Id).ToListAsync();
+            Assert.Equal(received.Count, received.Select(e => e.EventId).Distinct().Count());
+            var moves = await cloud.MirrorStockMoves.AsNoTracking().Where(m => m.HomeId == _a.Id).ToListAsync();
+            Assert.Equal(moves.Count, moves.Select(m => (m.MoveId, m.WarehouseId, m.LotKey)).Distinct().Count());
+        }
+        await AssertMirrorEqualsHomeAsync(_a);
+        Assert.Equal(110m, await MirrorQuantityAsync(_a, _cloudCo.Laptop));
+        Assert.Equal(55m, await MirrorQuantityAsync(_a, _cloudMouse));
+    }
+
+    private async Task<long> SequenceValueAsync(string sequence)
+    {
+        await using var connection = new NpgsqlConnection(_cloudCs);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand($"SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM {sequence}", connection);
+        return (long)(await command.ExecuteScalarAsync())!;
+    }
+}
+
+[Collection(SyncXminCollection.Name)]
+[Trait("Category", "SyncChaos")]
+public sealed class SyncHomePowerLossTests : SyncScenarioHarness
+{
+    private ChaosPostgres? _server;
+
+    public override async Task InitializeAsync()
+    {
+        _server = await ChaosPostgres.StartAsync();
+        await base.InitializeAsync();
+    }
+
+    public override async Task DisposeAsync()
+    {
+        await base.DisposeAsync();
+        if (_server is not null) await _server.DisposeAsync();
+    }
+
+    private protected override Task<PakoDbContext> HomeDatabaseAsync(string name) =>
+        name == "Prizren" ? _server!.CreateDatabaseAsync() : base.HomeDatabaseAsync(name);
+
+    [ChaosDockerFact]
+    public async Task PostgresKilledMidCapture_HomeReopens_OutboxMatchesMoves()
+    {
+        await ReceiveAsync(_a, 3m);
+        await using (var connection = new NpgsqlConnection(_a.Cs))
+        {
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand("""
+                CREATE SEQUENCE chaos_capture_calls;
+                CREATE FUNCTION chaos_capture() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    IF nextval('chaos_capture_calls') = 1 THEN PERFORM pg_sleep(60); END IF;
+                    RETURN NEW;
+                END $$;
+                CREATE TRIGGER chaos_capture AFTER INSERT ON sync_outbox FOR EACH ROW EXECUTE FUNCTION chaos_capture();
+                """, connection);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var posting = Task.Run(() => ReceiveAsync(_a, 7m, _a.Mouse));
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (await SequenceValueAsync("chaos_capture_calls") < 1)
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The capture never reached the outbox insert.");
+            await Task.Delay(100);
+        }
+        await _server!.KillAsync();
+        await Assert.ThrowsAnyAsync<Exception>(() => posting);
+        await _server.StartAgainAsync();
+        await SyncCloudPowerLossTests.DropAsync(_a.Cs, "DROP TRIGGER chaos_capture ON sync_outbox");
+
+        Assert.Null(await new HomeEpochs(HomeDb(_a, ISyncSide.Home(_a.Id)), Witness(_a)).CheckAtStartupAsync());
+        await AssertOutboxMatchesMovesAsync();
+        Assert.Equal(50m, await LocalQuantityAsync(_a.Mouse));
+        await ReceiveAsync(_a, 2m, _a.Mouse);
+        await AssertOutboxMatchesMovesAsync();
+        await DrainAsync(_a);
+
+        await AssertMirrorEqualsHomeAsync(_a);
+        Assert.Equal(103m, await MirrorQuantityAsync(_a, _cloudCo.Laptop));
+        Assert.Equal(52m, await MirrorQuantityAsync(_a, _cloudMouse));
+    }
+
+    private async Task<decimal> LocalQuantityAsync(Guid itemId)
+    {
+        var db = HomeDb(_a);
+        return await (from b in db.StockBalances
+                      join l in db.StockLocations on b.LocationId equals l.Id
+                      where l.WarehouseId == _a.Main && b.ItemId == itemId && l.Usage == LocationUsage.Internal
+                      select b.Quantity).SumAsync();
+    }
+
+    private async Task AssertOutboxMatchesMovesAsync()
+    {
+        var db = HomeDb(_a);
+        var moves = await db.StockMoves.AsNoTracking().Where(m => m.SourceType != StockMoveSource.Bill).Select(m => m.Id).ToListAsync();
+        var lines = (await OutboxAsync(_a)).Where(r => r.Kind == SyncEventKind.StockPosted)
+            .SelectMany(r => System.Text.Json.JsonSerializer.Deserialize<StockPostedPayload>(r.Payload, Web)!.Lines)
+            .Select(l => l.MoveId).ToList();
+        Assert.NotEmpty(moves);
+        Assert.Equal(lines.Count, lines.Distinct().Count());
+        Assert.Equal(moves.Order(), lines.Order());
+    }
+
+    private async Task<long> SequenceValueAsync(string sequence)
+    {
+        await using var connection = new NpgsqlConnection(_a.Cs);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand($"SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM {sequence}", connection);
+        return (long)(await command.ExecuteScalarAsync())!;
+    }
 }
