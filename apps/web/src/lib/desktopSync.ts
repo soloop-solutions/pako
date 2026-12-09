@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { IntlShape } from "react-intl";
 
 import { apiClient } from "@/api/client";
 import { getDesktopSyncBridge } from "@/lib/desktopBridge";
@@ -36,16 +37,16 @@ export function isCloudUrlValid(raw: string): boolean {
   return url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname);
 }
 
-export function formatUnsentAge(iso: string | undefined, now: number = Date.now()): string {
+export function formatUnsentAge(iso: string | undefined, intl: IntlShape, now: number = Date.now()): string {
   if (!iso) return "";
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return "";
   const minutes = Math.max(0, Math.floor((now - then) / 60_000));
-  if (minutes < 1) return "<1 min";
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 1) return intl.formatMessage({ id: "sync.till.age.underMinute" });
+  if (minutes < 60) return intl.formatMessage({ id: "sync.till.age.minutes" }, { minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ${minutes % 60} min`;
-  return `${Math.floor(hours / 24)} d ${hours % 24} h`;
+  if (hours < 24) return intl.formatMessage({ id: "sync.till.age.hours" }, { hours, minutes: minutes % 60 });
+  return intl.formatMessage({ id: "sync.till.age.days" }, { days: Math.floor(hours / 24), hours: hours % 24 });
 }
 
 export function isUnsentOverdue(iso: string | undefined, now: number = Date.now()): boolean {

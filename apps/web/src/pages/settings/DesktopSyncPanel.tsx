@@ -55,7 +55,7 @@ function PairForm() {
   const { companies, activeCompanyId } = useCompany();
   const [cloudUrl, setCloudUrl] = useState("");
   const [code, setCode] = useState("");
-  const [companyId, setCompanyId] = useState<string>(activeCompanyId ?? "");
+  const companyId = activeCompanyId ?? "";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -124,9 +124,10 @@ function PairForm() {
           id="sync-company"
           aria-label={t("sync.desktop.pair.company")}
           value={companyId}
-          onValueChange={setCompanyId}
-          options={companies.map((c) => ({ value: c.id, label: c.name }))}
+          onValueChange={() => {}}
+          options={companies.filter((c) => c.id === companyId).map((c) => ({ value: c.id, label: c.name }))}
         />
+        <p className="text-xs text-muted-foreground">{t("sync.desktop.pair.company.hint")}</p>
       </div>
       <div>
         <Button type="submit" disabled={!ready}>
@@ -181,7 +182,7 @@ export function DesktopSyncPanel() {
   const status = local.data;
   const info = api.data;
   const overdue = isUnsentOverdue(info?.oldestUnsentAt);
-  const age = formatUnsentAge(info?.oldestUnsentAt);
+  const age = formatUnsentAge(info?.oldestUnsentAt, intl);
 
   return (
     <Card id="cloud-sync">

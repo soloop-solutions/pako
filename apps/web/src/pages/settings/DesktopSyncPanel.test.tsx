@@ -7,7 +7,6 @@ import { IntlProviderWrapper } from "@/i18n/IntlProviderWrapper";
 import statusFixture from "@/mocks/sync-desktop-status.json";
 import { DesktopSyncPanel } from "@/pages/settings/DesktopSyncPanel";
 import { TillSyncStatus } from "@/pages/pos/TillSyncStatus";
-import { chooseOption } from "@/test/chooseOption";
 
 const LOCAL = "22222222-2222-4222-8222-222222222222";
 const OTHER = "33333333-3333-4333-8333-333333333333";
@@ -100,13 +99,17 @@ describe("DesktopSyncPanel", () => {
     await waitFor(() => expect(bridge.syncPair).toHaveBeenCalledWith("https://app.pako.example", "ABCD2345", LOCAL));
   });
 
-  it("desktopSync_pairForm_usesChosenCompanyFromPicker", async () => {
+  it("desktopSync_pairForm_offersOnlyActiveCompany", async () => {
     bridge.syncPair.mockResolvedValue({ ok: true, status: PAIRED });
     renderUi();
     await fillPair();
-    await chooseOption(screen.getByLabelText("Company on this PC"), "Firma B");
+    const picker = screen.getByLabelText("Company on this PC");
+    expect(picker).toHaveTextContent("Firma A");
+    expect(screen.getByText("To pair another company, switch to it first.")).toBeInTheDocument();
+    fireEvent.click(picker);
+    expect(screen.queryByRole("option", { name: "Firma B" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Pair" }));
-    await waitFor(() => expect(bridge.syncPair).toHaveBeenCalledWith("https://app.pako.example", "ABCD2345", OTHER));
+    await waitFor(() => expect(bridge.syncPair).toHaveBeenCalledWith("https://app.pako.example", "ABCD2345", LOCAL));
   });
 
   it("desktopSync_pairForm_normalisesCode", async () => {

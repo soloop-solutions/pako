@@ -214,6 +214,11 @@ export const syncEn: Record<string, string> = {
   "sync.desktop.err.generic": "The request failed.",
   "sync.till.unsent": "{count, plural, one {# unsent event} other {# unsent events}}",
   "sync.till.unsentAge": "{count, plural, one {# unsent event} other {# unsent events}}, oldest {age}",
+  "sync.till.age.underMinute": "<1 min",
+  "sync.till.age.minutes": "{minutes} min",
+  "sync.till.age.hours": "{hours} h {minutes} min",
+  "sync.till.age.days": "{days} d {hours} h",
+  "sync.desktop.pair.company.hint": "To pair another company, switch to it first.",
 };
 
 export const syncSq: Record<string, string> = {
@@ -432,4 +437,9 @@ export const syncSq: Record<string, string> = {
   "sync.desktop.err.generic": "Kërkesa dështoi.",
   "sync.till.unsent": "{count, plural, one {# ngjarje e padërguar} other {# ngjarje të padërguara}}",
   "sync.till.unsentAge": "{count, plural, one {# ngjarje e padërguar} other {# ngjarje të padërguara}}, më e vjetra {age}",
+  "sync.till.age.underMinute": "<1 min",
+  "sync.till.age.minutes": "{minutes} min",
+  "sync.till.age.hours": "{hours} orë {minutes} min",
+  "sync.till.age.days": "{days} ditë {hours} orë",
+  "sync.desktop.pair.company.hint": "Për të çiftuar një kompani tjetër, kaloni së pari tek ajo.",
 };

@@ -8,7 +8,7 @@ export function TillSyncStatus({ className }: { className?: string }) {
   const { data } = useDesktopSyncApiStatus();
   if (!data?.paired) return null;
   const overdue = isUnsentOverdue(data.oldestUnsentAt);
-  const age = formatUnsentAge(data.oldestUnsentAt);
+  const age = formatUnsentAge(data.oldestUnsentAt, intl);
   const text =
     data.unsent > 0 && age
       ? intl.formatMessage({ id: "sync.till.unsentAge" }, { count: data.unsent, age })
