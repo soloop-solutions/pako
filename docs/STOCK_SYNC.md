@@ -289,6 +289,9 @@ Home-facing (`api/sync/`): `POST pair`, `POST events`, `POST epochs`, `POST hear
 Desktop (`api/desktop/sync/`): `GET status`, `POST after-restore`, `POST checkpoint` (company admin),
 `POST rebase` (company admin).
 
+Pilot migration (`api/companies/{companyId}/sync/pilot/`, `SyncPilotController`): `POST plan`, `POST apply`,
+`POST rollback`; company admin only, 404 unless the host is the cloud side (section 11).
+
 ### 5.2 Environment variables
 
 Read once at startup by `SyncOptions`; the desktop shell sets them for the API child only (never for the
@@ -330,6 +333,9 @@ Desktop IPC channels (renderer to main, via `window.pakoDesktop`): `pako:sync-pa
 | `HomeTransferStateInvalid` | 409 | Transition not allowed from the current state |
 | `HomeTransferNotYourHome` | 403 | Home-facing transfer route called by the wrong home |
 | `InterHomeTransferUnavailable` | 409 | Home-facing `ship` or `receive` (section 3.9) |
+| `PilotWarehouseHomedElsewhere`, `PilotWarehouseHasCloudStock`, `PilotDraftStockDocuments`, `PilotOpenTransfers` | 409 | Pilot `apply` (section 11.2) |
+| `PilotHomeNotDrained` | 409 | Pilot `rollback` while the home has unsent events (section 11) |
+| `PilotWarehouseUnknown` | 400 | Pilot routes: empty list or a warehouse of another company |
 
 The uploader stores its own failures as strings in `sync_link.LastError`, shown on the desktop status:
 `SyncRefused:<code or reason>`, `SyncCloudError:<status or outcome>`, `SyncCloudUnreachable`,
@@ -465,3 +471,97 @@ Plan 6 adds (all not done, need Erion):
 - **S12 Release.** Run `pnpm sef:release-gate` on the release commit, then decide merge order (`feat/sef-separation`, then `feat/stock-sync`, squash the merge commit `3d7d8f7` and the scratch commit `c9c1521`), mirror `sef/` changes into `~/dev/sef`, and approve any staging or production deploy. Status: not done, needs Erion.
 
 Related runbook: `docs/SEF_CUTOVER.md` (SEF mode switch and coupon leg).
+
+## 11. Pilot migration
+
+Moving an existing cloud company (warehouses with history, stock on the cloud books, maybe PAKO fiscal
+coupons) onto a desktop home. Code: `backend/Pako.Api/Services/Sync/PilotMigration.cs`, routes in
+`SyncPilotController`, tests in `backend/Pako.Tests/PilotMigrationTests.cs` and the scenario
+`Pilot_EndToEnd_PlanApplySeedRebase_MirrorEqualsHome` in `SyncScenarioTests`. Nothing here has run on
+staging or production (section 10, S9).
+
+Routes (`api/companies/{companyId}/sync/pilot/`), all `POST`, company admin only
+(`RequireCompanyAccess(adminOnly: true)`, 403 otherwise), and 404 unless the host is the cloud side
+(`Sync:CloudEnabled=true`, not desktop):
+
+| Route | Body | Writes |
+| --- | --- | --- |
+| `plan` | `PilotPlanRequest(HomeId, WarehouseIds)` | Nothing |
+| `apply` | `PilotPlanRequest` | `warehouse_homes` rows (through EF, so `sync_master_changes` records them for the PC), one audit event |
+| `rollback` | `PilotRollbackRequest(HomeId, WarehouseIds)` | Removes those `warehouse_homes` rows, one audit event |
+
+An unknown or revoked home answers 400 `SyncHomeUnknown` (rollback accepts a revoked home); an empty list
+or a warehouse of another company answers 400 `PilotWarehouseUnknown`.
+
+**Fiscal safety.** The migration never writes `fiscal_documents`, `pos_registers` or any key: it only
+counts coupons per register (`fiscal_documents` grouped by register; `pos_registers` read as id, code,
+name and store only, never `EncryptedPrivateKeyPem`). Pinned by `Plan_NeverReadsKeyColumns` (every SQL
+statement of plan, apply and rollback captured) and `Pilot_FiscalTablesUntouched` (row hash of both tables
+equal before and after apply and rollback). It never posts stock on the cloud: stock left behind is only
+reported, and the opening documents are only returned for the PC to post. Whether the pilot's
+`fiscal_documents` and PAKO keys are kept or archived afterwards is S10.
+
+### 11.1 Dry run (`plan`)
+
+The response, per requested warehouse:
+
+- `Warehouses`: code, current home, `Status` (`Ready`, `AlreadyHomed` at this home, `Blocked`), cloud
+  quantity and value, draft stock documents, open inter-home transfers.
+- `StockLeftBehind`: every non-zero cloud balance (internal and transit locations) per item and lot, with
+  value at the item's average cost. Negative balances are listed too.
+- `OpeningDocuments`: one ready `SaveStockDocumentRequest` per warehouse (type `Opening`, today's date,
+  positive balances only, unit cost = average cost, lot number and expiry kept, `Notes = "Pilot migration"`).
+  **Ids are cloud ids.** A PC that pulled the items and the warehouse from the cloud normally holds the same
+  ids; where its `sync_id_map` maps a cloud id to another local id, translate before posting.
+- `UnmappedItems`: items with stock left behind that the PC cannot receive yet: `NotInMasterFeed` (the item
+  has no `sync_master_changes` row: items created before sync was on are not in the feed until edited and
+  saved once on the cloud) or `ReportedUnmappedByHome` (an open `UnmappedItem` discrepancy for that home).
+- `Coupons`: per register of a store whose warehouse is in the list: coupons, unsent (`Pending`),
+  rejected, last coupon id.
+- `Blockers`: `<code>:<warehouse code>` for each reason apply would refuse.
+
+**Keep the first dry-run report.** Its `OpeningDocuments` are the quantities the PC starts with; once the
+stock has left the cloud books, a later dry run shows none.
+
+### 11.2 Blockers (apply refuses with 409 and the first code; ProblemDetails `blockers` lists them all)
+
+| Code | Cause | Fix |
+| --- | --- | --- |
+| `PilotWarehouseHomedElsewhere` | The warehouse is homed at another PC | Roll it back there (drained) first |
+| `PilotWarehouseHasCloudStock` | Non-zero cloud balance in the warehouse | The accounting step (11.3) |
+| `PilotDraftStockDocuments` | A draft stock document has the warehouse as source or destination | Post or delete it on the cloud |
+| `PilotOpenTransfers` | An inter-home transfer `Requested`, `Approved` or `Shipped` touches the warehouse | Finish or cancel it |
+
+Unlike `PUT warehouse-homes` (refused with `WarehouseHasCloudStock` once the warehouse has any cloud stock
+move), the pilot accepts a warehouse with history as long as every balance is zero.
+
+### 11.3 Procedure
+
+1. **Dry run** `plan` for the home and its warehouses. Save the report (it is the record of what moves).
+2. **Accounting step** for `StockLeftBehind` (Decision: the migration never posts it). With the partner
+   accounting firm, choose how the stock leaves the cloud books (write-off, transfer to a cloud holding
+   warehouse, or a journal) and post it through the normal stock documents. Clear drafts and open transfers.
+3. **Items**: for each `NotInMasterFeed` item, edit and save it once on the cloud so it enters the master feed.
+4. **Dry run again**: `Blockers` empty, every warehouse `Ready` or `AlreadyHomed`.
+5. **Apply**. Idempotent: a warehouse already homed at this home is reported in `AlreadyHomed` and nothing is
+   written for it; a rerun after a failure completes the rest (one transaction, advisory lock per company,
+   one `PilotMigrationApplied` audit event per run that changed something, none on a no-op).
+6. **Seed the PC**: let it pull master data (warehouse and items arrive, the warehouse is homed there), then
+   post each saved opening document on the PC (Inventory > stock documents, type Opening).
+7. **Rebase**: on the PC, Settings > cloud sync > resync (`POST api/desktop/sync/rebase`, company admin), then
+   let the queue drain.
+8. **Verify**: cloud network stock for the warehouses equals the PC's stock and the opening documents; no
+   `RestoreRebase` differences beyond what you expect. Expect one `WarehouseNotHomedHere`
+   (`CloudMovesInHomedWarehouse`) per migrated warehouse on the first heartbeat, because the cloud holds its
+   history: acknowledge it (section 8, the flag is then permanent).
+
+**Rollback** (`rollback`): refused with 409 `PilotHomeNotDrained` while the home has unsent events (last
+heartbeat `UnsentEvents > 0`, or an upload applied after the last heartbeat) unless the home is revoked;
+then removes the homes of the listed warehouses held by this home (others are returned in `NotHomedHere`)
+and stages one `PilotMigrationRolledBack` audit event. The PC pulls the change and opens a `homes-changed`
+epoch whose `Rebase` leaves the warehouse out, which zeroes its mirror rows (section 8, clearing a home).
+Stock the PC holds stays on the PC's books; bring it back to the cloud with normal stock documents.
+Rollback then apply restores the same homes.
+
+Known limit: apply does not stop a cloud posting racing it in the same instant (as with
+`PUT warehouse-homes`); the race flag above catches it.

@@ -1,8 +1,11 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Localization;
 using Pako.Api.Authorization;
 using Pako.Api.Contracts;
-using Pako.Domain.Inventory;
+using Pako.Api.Services.Sync;
+using Pako.Infrastructure.Sync;
 
 namespace Pako.Api.Controllers;
 
@@ -11,37 +14,53 @@ namespace Pako.Api.Controllers;
 [Authorize]
 public class SyncPilotController : ControllerBase
 {
-    private static readonly Guid Warehouse = Guid.Parse("7a110000-0000-4000-8000-000000000001");
-    private static readonly Guid Laptop = Guid.Parse("1e770000-0000-4000-8000-000000000001");
-    private static readonly Guid Vitamin = Guid.Parse("1e770000-0000-4000-8000-000000000002");
-
     [HttpPost("plan", Name = "SyncPilotPlan")]
     [RequireCompanyAccess(adminOnly: true)]
-    public ActionResult<PilotPlanResponse> Plan(Guid companyId, PilotPlanRequest request) =>
-        Ok(new PilotPlanResponse(
-            [new PilotWarehouseLine(Warehouse, "PRZ", "Prizren shop", null, "Blocked", 42m, 2730.5m, 0, 0)],
-            [
-                new PilotStockLeftLine(Warehouse, Laptop, 1001, "Laptop", null, 12m, 2400m),
-                new PilotStockLeftLine(Warehouse, Vitamin, 1002, "Vitamin C", "L-2026-11", 30m, 330.5m),
-            ],
-            [new PilotUnmappedItem(Vitamin, 1002, "Vitamin C", "NotInMasterFeed")],
-            [new PilotRegisterCoupons(Guid.Parse("4e610000-0000-4000-8000-000000000001"), "K1", "Arka 1", Warehouse, 1840, 2, 0, 1840)],
-            [
-                new SaveStockDocumentRequest(StockDocumentType.Opening, new DateOnly(2026, 12, 9), Warehouse,
-                [
-                    new StockDocumentLineRequest(Laptop, 12m, 200m),
-                    new StockDocumentLineRequest(Vitamin, 30m, 11.0167m, LotNumber: "L-2026-11", ExpiryDate: new DateOnly(2027, 6, 30)),
-                ], Notes: "Pilot migration"),
-            ],
-            ["PilotWarehouseHasCloudStock:PRZ"]));
+    public async Task<ActionResult<PilotPlanResponse>> Plan(
+        Guid companyId,
+        PilotPlanRequest request,
+        [FromServices] PilotMigration pilot,
+        [FromServices] ISyncSide side,
+        [FromServices] IStringLocalizer<ErrorMessages> localizer)
+    {
+        if (side is not CloudSyncSide) return NotFound();
+        return Result(await pilot.PlanAsync(companyId, request, HttpContext.RequestAborted), localizer);
+    }
 
     [HttpPost("apply", Name = "SyncPilotApply")]
     [RequireCompanyAccess(adminOnly: true)]
-    public ActionResult<PilotApplyResponse> Apply(Guid companyId, PilotPlanRequest request) =>
-        Ok(new PilotApplyResponse([Warehouse], []));
+    public async Task<ActionResult<PilotApplyResponse>> Apply(
+        Guid companyId,
+        PilotPlanRequest request,
+        [FromServices] PilotMigration pilot,
+        [FromServices] ISyncSide side,
+        [FromServices] IStringLocalizer<ErrorMessages> localizer)
+    {
+        if (side is not CloudSyncSide) return NotFound();
+        return Result(await pilot.ApplyAsync(companyId, request, CurrentUserId, HttpContext.RequestAborted), localizer);
+    }
 
     [HttpPost("rollback", Name = "SyncPilotRollback")]
     [RequireCompanyAccess(adminOnly: true)]
-    public ActionResult<PilotRollbackResponse> Rollback(Guid companyId, PilotRollbackRequest request) =>
-        Ok(new PilotRollbackResponse([Warehouse], []));
+    public async Task<ActionResult<PilotRollbackResponse>> Rollback(
+        Guid companyId,
+        PilotRollbackRequest request,
+        [FromServices] PilotMigration pilot,
+        [FromServices] ISyncSide side,
+        [FromServices] IStringLocalizer<ErrorMessages> localizer)
+    {
+        if (side is not CloudSyncSide) return NotFound();
+        return Result(await pilot.RollbackAsync(companyId, request, CurrentUserId, HttpContext.RequestAborted), localizer);
+    }
+
+    private string? CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+    private ActionResult<T> Result<T>(PilotOutcome<T> outcome, IStringLocalizer<ErrorMessages> localizer)
+    {
+        if (outcome.Value is { } value) return Ok(value);
+        var problem = new ProblemDetails { Status = outcome.Status, Title = localizer[outcome.Code!].Value };
+        problem.Extensions["code"] = outcome.Code;
+        if (outcome.Blockers is { Count: > 0 } blockers) problem.Extensions["blockers"] = blockers;
+        return StatusCode(outcome.Status, problem);
+    }
 }

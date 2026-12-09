@@ -432,7 +432,7 @@ public abstract class SyncScenarioHarness : IAsyncLifetime
         return controller;
     }
 
-    private protected static PosController Pos(StockCo c) =>
+    internal static PosController Pos(StockCo c) =>
         As(new PosController(c.Db, new PosService(c.Db, new StockService(c.Db, L), L,
                 new AtkFiscalClient(new HttpClient(new OfflineAtk()) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }), NullLogger<PosService>.Instance,
                 new Pako.Api.Services.Fiscal.AtkOptions { ApplicationId = 77 }, Keys,
@@ -756,6 +756,66 @@ public sealed class SyncScenarioTests : SyncScenarioHarness
         Assert.All(received, e => Assert.NotNull(e.AppliedAt));
         Assert.Equal(received.Select(e => e.AppliedAt!.Value), received.Select(e => e.AppliedAt!.Value).Order());
         await AssertMirrorEqualsHomeAsync(_a);
+    }
+
+    [Fact]
+    public async Task Pilot_EndToEnd_PlanApplySeedRebase_MirrorEqualsHome()
+    {
+        var cloudCo = new StockCo
+        {
+            Db = Context(_cloudCs), Id = _cloudCo.Id, UserId = _cloudCo.UserId, Customer = _cloudCo.Customer, Vendor = _cloudCo.Vendor, S18 = _cloudCo.S18,
+            B18 = _cloudCo.B18, Laptop = _cloudCo.Laptop, MainWarehouse = _cloudCo.MainWarehouse, ShopWarehouse = _cloudCo.ShopWarehouse,
+        };
+        var pilotWarehouse = ((WarehouseResponse)Assert.IsAssignableFrom<ObjectResult>((await Inventory(cloudCo).CreateWarehouse(cloudCo.Id,
+            new SaveWarehouseRequest("PILOT", "Pilot shop", null))).Result).Value!).Id;
+        await PostDocumentAsync(cloudCo, new SaveStockDocumentRequest(StockDocumentType.Receipt, Mar5, pilotWarehouse,
+            new List<StockDocumentLineRequest> { new(_cloudCo.Laptop, 6m, 100m), new(_cloudMouse, 4m, 10m) }, PartnerId: _cloudCo.Vendor));
+        PilotMigration Pilot() => new(Context(_cloudCs, ISyncSide.Cloud), TimeProvider.System);
+        var request = new PilotPlanRequest(_a.Id, [pilotWarehouse]);
+
+        var dryRun = (await Pilot().PlanAsync(_cloudCo.Id, request)).Value!;
+        Assert.Equal([$"{PilotMigration.HasCloudStock}:PILOT"], dryRun.Blockers);
+        var opening = Assert.Single(dryRun.OpeningDocuments);
+        Assert.Equal(new[] { (_cloudCo.Laptop, 6m), (_cloudMouse, 4m) }.OrderBy(l => l.Item1), opening.Lines.Select(l => (l.ItemId, l.Quantity)).OrderBy(l => l.Item1));
+        Assert.Equal(PilotMigration.HasCloudStock, (await Pilot().ApplyAsync(_cloudCo.Id, request, null)).Code);
+
+        await PostDocumentAsync(cloudCo, new SaveStockDocumentRequest(StockDocumentType.WriteOff, Mar20, pilotWarehouse,
+            new List<StockDocumentLineRequest> { new(_cloudCo.Laptop, 6m), new(_cloudMouse, 4m) }, Reason: WriteOffReason.Other, AtkNoticeDate: Mar1));
+        var cleared = (await Pilot().PlanAsync(_cloudCo.Id, request)).Value!;
+        Assert.Empty(cleared.Blockers);
+        Assert.Empty(cleared.StockLeftBehind);
+        Assert.Equal([pilotWarehouse], (await Pilot().ApplyAsync(_cloudCo.Id, request, null)).Value!.Homed);
+
+        var homeDb = HomeDb(_a);
+        var pulled = await new MasterPuller(homeDb, new SyncCloudClient(_a.Http, _a.Options), new MasterApplier(homeDb, Stock(HomeCo(_a))),
+            NullLogger<MasterPuller>.Instance).RunOnceAsync();
+        Assert.Null(pulled.Error);
+        var maps = await HomeDb(_a).SyncIdMaps.AsNoTracking().ToListAsync();
+        Guid Local(string entity, Guid cloud) => maps.Single(m => m.EntityType == entity && m.CloudId == cloud).LocalId;
+        var localWarehouse = Local(IdTranslator.WarehouseEntity, pilotWarehouse);
+        Assert.True(await HomeDb(_a).WarehouseHomes.AnyAsync(h => h.WarehouseId == localWarehouse && h.HomeId == _a.Id));
+
+        await PostDocumentAsync(HomeCo(_a), opening with
+        {
+            WarehouseId = localWarehouse,
+            Lines = opening.Lines.Select(l => l with { ItemId = Local(IdTranslator.ItemEntity, l.ItemId) }).ToList(),
+        });
+        var services = new ServiceCollection()
+            .AddScoped(_ => new HomeEpochs(HomeDb(_a, ISyncSide.Home(_a.Id)), Witness(_a)))
+            .BuildServiceProvider();
+        var desktop = As(new DesktopSyncController(), _a.C.UserId);
+        desktop.HttpContext.RequestServices = services;
+        Assert.IsType<NoContentResult>(await desktop.Rebase(HomeDb(_a), _a.Options, services.GetRequiredService<IServiceScopeFactory>(), L));
+        await DrainAsync(_a);
+
+        await AssertMirrorEqualsHomeAsync(_a);
+        await using var cloud = CloudDb();
+        var mirror = await cloud.MirrorStockBalances.AsNoTracking().Where(b => b.HomeId == _a.Id && b.WarehouseId == pilotWarehouse && b.Quantity != 0)
+            .Select(b => new { b.ItemId, b.Quantity }).ToListAsync();
+        Assert.Equal(new[] { (_cloudCo.Laptop, 6m), (_cloudMouse, 4m) }.OrderBy(l => l.Item1), mirror.Select(m => (m.ItemId, m.Quantity)).OrderBy(l => l.Item1));
+        Assert.Equal(1, await cloud.AuditEntries.CountAsync(a => a.Action == PilotMigration.AppliedAction));
+        Assert.False(await cloud.StockBalances.AnyAsync(b => b.CompanyId == _cloudCo.Id && b.Quantity != 0
+            && cloud.StockLocations.Any(l => l.Id == b.LocationId && l.WarehouseId == pilotWarehouse)));
     }
 
     [Fact]

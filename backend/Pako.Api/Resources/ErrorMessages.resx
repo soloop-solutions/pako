@@ -2357,4 +2357,22 @@ Open the till on that PC and resolve them: {appUrl}/sync/homes</value>
   <data name="SyncNoteTooLong" xml:space="preserve">
     <value>The note may be at most 1000 characters.</value>
   </data>
+  <data name="PilotWarehouseHasCloudStock" xml:space="preserve">
+    <value>This warehouse still holds stock on the cloud. Take it off the cloud books with a stock document, then apply again.</value>
+  </data>
+  <data name="PilotWarehouseHomedElsewhere" xml:space="preserve">
+    <value>This warehouse is already homed at another PC. Roll it back there first.</value>
+  </data>
+  <data name="PilotOpenTransfers" xml:space="preserve">
+    <value>This warehouse has an open transfer between PCs. Finish or cancel it, then apply again.</value>
+  </data>
+  <data name="PilotDraftStockDocuments" xml:space="preserve">
+    <value>This warehouse has draft stock documents on the cloud. Post or delete them, then apply again.</value>
+  </data>
+  <data name="PilotHomeNotDrained" xml:space="preserve">
+    <value>The PC has not finished uploading. Wait until it reports no unsent events, or revoke it, then roll back again.</value>
+  </data>
+  <data name="PilotWarehouseUnknown" xml:space="preserve">
+    <value>Choose at least one warehouse of this company.</value>
+  </data>
 </root>

@@ -2357,4 +2357,22 @@ Hapni arkën në atë kompjuter dhe zgjidhini: {appUrl}/sync/homes</value>
   <data name="SyncNoteTooLong" xml:space="preserve">
     <value>Shënimi mund të ketë të shumtën 1000 karaktere.</value>
   </data>
+  <data name="PilotWarehouseHasCloudStock" xml:space="preserve">
+    <value>Kjo magazinë ka ende stok në cloud. Hiqeni nga librat e cloud-it me një dokument stoku, pastaj zbatojeni përsëri.</value>
+  </data>
+  <data name="PilotWarehouseHomedElsewhere" xml:space="preserve">
+    <value>Kjo magazinë është tashmë e caktuar te një kompjuter tjetër. Kthejeni mbrapsht atje së pari.</value>
+  </data>
+  <data name="PilotOpenTransfers" xml:space="preserve">
+    <value>Kjo magazinë ka një transferim të hapur ndërmjet kompjuterëve. Përfundojeni ose anulojeni, pastaj zbatojeni përsëri.</value>
+  </data>
+  <data name="PilotDraftStockDocuments" xml:space="preserve">
+    <value>Kjo magazinë ka dokumente stoku në draft në cloud. Postojini ose fshijini, pastaj zbatojeni përsëri.</value>
+  </data>
+  <data name="PilotHomeNotDrained" xml:space="preserve">
+    <value>Kompjuteri nuk ka përfunduar dërgimin. Prisni derisa të mos ketë ngjarje të padërguara, ose revokojeni, pastaj kthejeni mbrapsht përsëri.</value>
+  </data>
+  <data name="PilotWarehouseUnknown" xml:space="preserve">
+    <value>Zgjidhni të paktën një magazinë të kësaj kompanie.</value>
+  </data>
 </root>

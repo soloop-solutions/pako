@@ -309,6 +309,7 @@ builder.Services.AddSingleton(_ => new Pako.Api.Services.Sync.EpochWitness(deskt
 builder.Services.AddScoped<Pako.Api.Services.Sync.HomeEpochs>();
 builder.Services.AddScoped<Pako.Api.Services.Sync.SyncIngest>();
 builder.Services.AddScoped<Pako.Api.Services.Sync.MasterFeed>();
+builder.Services.AddScoped<Pako.Api.Services.Sync.PilotMigration>();
 Pako.Api.Services.Sync.HomeTransfers.Register(builder.Services);
 if (syncOptions.Paired)
 {

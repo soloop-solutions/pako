@@ -11,4 +11,6 @@ public static class SyncLockKeys
     public static string Heartbeat(Guid homeId) => $"sync-heartbeat:{homeId}";
 
     public static string Master(Guid homeId) => $"sync-master:{homeId}";
+
+    public static string Pilot(Guid companyId) => $"sync-pilot:{companyId}";
 }
