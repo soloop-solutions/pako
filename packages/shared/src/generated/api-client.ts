@@ -33946,6 +33946,135 @@ export class PakoApiClient {
     /**
      * @return OK
      */
+    syncPilotPlan(companyId: string, body: PilotPlanRequest): Promise<PilotPlanResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/pilot/plan";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncPilotPlan(_response);
+        });
+    }
+
+    protected processSyncPilotPlan(response: Response): Promise<PilotPlanResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as PilotPlanResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<PilotPlanResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncPilotApply(companyId: string, body: PilotPlanRequest): Promise<PilotApplyResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/pilot/apply";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncPilotApply(_response);
+        });
+    }
+
+    protected processSyncPilotApply(response: Response): Promise<PilotApplyResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as PilotApplyResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<PilotApplyResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncPilotRollback(companyId: string, body: PilotRollbackRequest): Promise<PilotRollbackResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/pilot/rollback";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncPilotRollback(_response);
+        });
+    }
+
+    protected processSyncPilotRollback(response: Response): Promise<PilotRollbackResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as PilotRollbackResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<PilotRollbackResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
     taxes(companyId: string): Promise<TaxDefinitionResponse[]> {
         let url_ = this.baseUrl + "/api/companies/{companyId}/taxes";
         if (companyId === undefined || companyId === null)
@@ -39480,6 +39609,93 @@ export interface PayslipDetailResponse {
     reimbursementAmount?: number;
     pensionExempt?: boolean;
     taxExempt?: boolean;
+
+    [key: string]: any;
+}
+
+export interface PilotApplyResponse {
+    homed: string[];
+    alreadyHomed: string[];
+
+    [key: string]: any;
+}
+
+export interface PilotPlanRequest {
+    homeId: string;
+    warehouseIds: string[];
+
+    [key: string]: any;
+}
+
+export interface PilotPlanResponse {
+    warehouses: PilotWarehouseLine[];
+    stockLeftBehind: PilotStockLeftLine[];
+    unmappedItems: PilotUnmappedItem[];
+    coupons: PilotRegisterCoupons[];
+    openingDocuments: SaveStockDocumentRequest[];
+    blockers: string[];
+
+    [key: string]: any;
+}
+
+export interface PilotRegisterCoupons {
+    registerId: string;
+    registerCode: string;
+    registerName: string;
+    warehouseId: string;
+    coupons: number;
+    unsent: number;
+    rejected: number;
+    lastCouponId: number | undefined;
+
+    [key: string]: any;
+}
+
+export interface PilotRollbackRequest {
+    homeId: string;
+    warehouseIds: string[];
+
+    [key: string]: any;
+}
+
+export interface PilotRollbackResponse {
+    unhomed: string[];
+    notHomedHere: string[];
+
+    [key: string]: any;
+}
+
+export interface PilotStockLeftLine {
+    warehouseId: string;
+    itemId: string;
+    itemCode: number;
+    itemName: string;
+    lotNumber: string | undefined;
+    quantity: number;
+    value: number;
+
+    [key: string]: any;
+}
+
+export interface PilotUnmappedItem {
+    itemId: string;
+    itemCode: number;
+    itemName: string;
+    reason: string;
+
+    [key: string]: any;
+}
+
+export interface PilotWarehouseLine {
+    warehouseId: string;
+    code: string;
+    name: string;
+    homeId: string | undefined;
+    status: string;
+    cloudQuantity: number;
+    cloudValue: number;
+    draftDocuments: number;
+    openTransfers: number;
 
     [key: string]: any;
 }

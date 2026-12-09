@@ -184,3 +184,51 @@ public record DesktopSyncStatusResponse(
     string? LastError,
     int HeldMasterRows,
     int MovesInUnhomedWarehouses);
+
+public record PilotPlanRequest(Guid HomeId, List<Guid> WarehouseIds);
+
+public record PilotWarehouseLine(
+    Guid WarehouseId,
+    string Code,
+    string Name,
+    Guid? HomeId,
+    string Status,
+    decimal CloudQuantity,
+    decimal CloudValue,
+    int DraftDocuments,
+    int OpenTransfers);
+
+public record PilotStockLeftLine(
+    Guid WarehouseId,
+    Guid ItemId,
+    int ItemCode,
+    string ItemName,
+    string? LotNumber,
+    decimal Quantity,
+    decimal Value);
+
+public record PilotUnmappedItem(Guid ItemId, int ItemCode, string ItemName, string Reason);
+
+public record PilotRegisterCoupons(
+    Guid RegisterId,
+    string RegisterCode,
+    string RegisterName,
+    Guid WarehouseId,
+    int Coupons,
+    int Unsent,
+    int Rejected,
+    long? LastCouponId);
+
+public record PilotPlanResponse(
+    List<PilotWarehouseLine> Warehouses,
+    List<PilotStockLeftLine> StockLeftBehind,
+    List<PilotUnmappedItem> UnmappedItems,
+    List<PilotRegisterCoupons> Coupons,
+    List<SaveStockDocumentRequest> OpeningDocuments,
+    List<string> Blockers);
+
+public record PilotApplyResponse(List<Guid> Homed, List<Guid> AlreadyHomed);
+
+public record PilotRollbackRequest(Guid HomeId, List<Guid> WarehouseIds);
+
+public record PilotRollbackResponse(List<Guid> Unhomed, List<Guid> NotHomedHere);

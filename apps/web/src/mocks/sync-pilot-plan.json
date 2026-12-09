@@ -1,0 +1,95 @@
+{
+  "warehouses": [
+    {
+      "warehouseId": "7a110000-0000-4000-8000-000000000001",
+      "code": "PRZ",
+      "name": "Prizren shop",
+      "homeId": null,
+      "status": "Blocked",
+      "cloudQuantity": 42,
+      "cloudValue": 2730.5,
+      "draftDocuments": 0,
+      "openTransfers": 0
+    }
+  ],
+  "stockLeftBehind": [
+    {
+      "warehouseId": "7a110000-0000-4000-8000-000000000001",
+      "itemId": "1e770000-0000-4000-8000-000000000001",
+      "itemCode": 1001,
+      "itemName": "Laptop",
+      "lotNumber": null,
+      "quantity": 12,
+      "value": 2400
+    },
+    {
+      "warehouseId": "7a110000-0000-4000-8000-000000000001",
+      "itemId": "1e770000-0000-4000-8000-000000000002",
+      "itemCode": 1002,
+      "itemName": "Vitamin C",
+      "lotNumber": "L-2026-11",
+      "quantity": 30,
+      "value": 330.5
+    }
+  ],
+  "unmappedItems": [
+    {
+      "itemId": "1e770000-0000-4000-8000-000000000002",
+      "itemCode": 1002,
+      "itemName": "Vitamin C",
+      "reason": "NotInMasterFeed"
+    }
+  ],
+  "coupons": [
+    {
+      "registerId": "4e610000-0000-4000-8000-000000000001",
+      "registerCode": "K1",
+      "registerName": "Arka 1",
+      "warehouseId": "7a110000-0000-4000-8000-000000000001",
+      "coupons": 1840,
+      "unsent": 2,
+      "rejected": 0,
+      "lastCouponId": 1840
+    }
+  ],
+  "openingDocuments": [
+    {
+      "type": 0,
+      "date": "2026-12-09",
+      "warehouseId": "7a110000-0000-4000-8000-000000000001",
+      "lines": [
+        {
+          "itemId": "1e770000-0000-4000-8000-000000000001",
+          "quantity": 12,
+          "unitCost": 200,
+          "note": null,
+          "purchaseOrderLineId": null,
+          "lotNumber": null,
+          "expiryDate": null,
+          "salesOrderLineId": null,
+          "costCodeId": null
+        },
+        {
+          "itemId": "1e770000-0000-4000-8000-000000000002",
+          "quantity": 30,
+          "unitCost": 11.0167,
+          "note": null,
+          "purchaseOrderLineId": null,
+          "lotNumber": "L-2026-11",
+          "expiryDate": "2027-06-30",
+          "salesOrderLineId": null,
+          "costCodeId": null
+        }
+      ],
+      "destinationWarehouseId": null,
+      "reason": null,
+      "atkNoticeDate": null,
+      "notes": "Pilot migration",
+      "partnerId": null,
+      "siteId": null
+    }
+  ],
+  "blockers": [
+    "PilotWarehouseHasCloudStock:PRZ"
+  ]
+}
