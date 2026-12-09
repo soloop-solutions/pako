@@ -47,6 +47,9 @@ public sealed class SyncUploader(
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    public static readonly TimeSpan CloudAheadInterval = TimeSpan.FromMinutes(5);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTimeOffset> CloudAheadEpochs = new();
+
     private DateTimeOffset Now => (clock ?? TimeProvider.System).GetUtcNow();
 
     public static TimeSpan BackoffAfter(int failures) => Backoff[Math.Clamp(failures, 1, Backoff.Length) - 1];
@@ -101,6 +104,11 @@ public sealed class SyncUploader(
         {
             logger.LogWarning("Sync upload: the cloud applied through {AppliedThrough}, beyond this PC's last sequence {High}; opening a new epoch",
                 body.AppliedThrough, link.NextSeq - 1);
+            if (CloudAheadEpochs.TryGetValue(link.HomeId, out var last) && now - last < CloudAheadInterval)
+            {
+                return await BackOffAsync(CloudErrorPrefix + CloudAheadReason, body.AppliedThrough, ct);
+            }
+            CloudAheadEpochs[link.HomeId] = now;
             return await NewEpochAsync(CloudAheadReason, body.AppliedThrough);
         }
         switch (body.Outcome)

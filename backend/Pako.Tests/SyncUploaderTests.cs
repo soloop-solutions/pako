@@ -711,6 +711,29 @@ public sealed class SyncUploaderTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Upload_CloudAheadAgainWithin5Minutes_BacksOffInsteadOfNewEpoch()
+    {
+        await DrainAsync(Uploader());
+        await ReceiveAsync(3m);
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var hook = InflatedAppliedThrough(10);
+
+        Assert.Null((await Uploader(hook, clock).RunOnceAsync()).Error);
+        var ahead = (await LinkAsync()).CurrentEpochId;
+        await ReceiveAsync(1m);
+        clock.Now = clock.Now.AddMinutes(1);
+        var held = await Uploader(hook, clock).RunOnceAsync();
+
+        Assert.Equal(SyncUploader.CloudErrorPrefix + SyncUploader.CloudAheadReason, held.Error);
+        Assert.Equal(clock.Now + SyncUploader.BackoffAfter(1), held.RetryAt);
+        Assert.Equal(ahead, (await LinkAsync()).CurrentEpochId);
+
+        clock.Now = clock.Now.AddMinutes(5);
+        Assert.Null((await Uploader(hook, clock).RunOnceAsync()).Error);
+        Assert.NotEqual(ahead, (await LinkAsync()).CurrentEpochId);
+    }
+
+    [Fact]
     public async Task Upload_TwoWorkers_OneSends()
     {
         var entered = new TaskCompletionSource();

@@ -276,6 +276,38 @@ public sealed class SyncStatusTests : IAsyncLifetime
         Assert.Equal(_main, Assert.Single(await DiscrepanciesAsync(DiscrepancyKind.WarehouseNotHomedHere)).WarehouseId);
     }
 
+    private sealed class FailStockMovesOnce : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public int Failures;
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+            System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+            Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("stock_moves") && Interlocked.Increment(ref Failures) == 1) throw new TimeoutException("race check timed out");
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Heartbeat_RaceCheckQueryFails_NotThrottled_NextBeatChecks()
+    {
+        var db = CloudDb();
+        db.WarehouseHomes.Add(new WarehouseHome { WarehouseId = _main, CompanyId = _c.Id, HomeId = _home, AssignedAt = T0 });
+        await db.SaveChangesAsync();
+        await BillAsync(_c, _c.Laptop, Mar1, 5, 118m);
+        var failing = new FailStockMovesOnce();
+        var flaky = new PakoDbContext(new DbContextOptionsBuilder<PakoDbContext>().UseNpgsql(_cloudCs).AddInterceptors(failing).Options);
+        _contexts.Add(flaky);
+
+        var thrown = await Assert.ThrowsAnyAsync<Exception>(() => new HomeRegistry(flaky, new ManualClock(T0)).HeartbeatAsync(_c.Id, _home, Beat(T0)));
+        await HeartbeatAsync(Beat(T0), T0.AddMinutes(1));
+
+        Assert.Contains("race check timed out", thrown.ToString());
+        Assert.Equal(1, failing.Failures);
+        Assert.Equal(_main, Assert.Single(await DiscrepanciesAsync(DiscrepancyKind.WarehouseNotHomedHere)).WarehouseId);
+    }
+
     [Fact]
     public void Flags_OfflineAfterConfiguredHours()
     {

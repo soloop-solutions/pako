@@ -290,6 +290,24 @@ public sealed class SyncEpochTests(ITestOutputHelper output) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task NewEpoch_SupersededCouponRow_NotCarried()
+    {
+        var first = await Epochs().OpenAsync(HomeEpochs.First);
+        var superseded = Row(_c.Id, SyncEventKind.CouponIssued, first, 2);
+        superseded.SupersededAt = DateTimeOffset.UtcNow;
+        var db = Db();
+        db.SyncOutbox.Add(superseded);
+        await db.SaveChangesAsync();
+        await Db().SyncLinks.ExecuteUpdateAsync(s => s.SetProperty(l => l.NextSeq, 3L));
+        Witness().Write(first, 2);
+
+        await Epochs().OpenAsync("manual");
+
+        var row = await Db().SyncOutbox.AsNoTracking().SingleAsync(r => r.Id == superseded.Id);
+        Assert.Equal((superseded.EventId, (Guid?)first, (long?)2), (row.EventId, row.EpochId, row.Seq));
+    }
+
+    [Fact]
     public async Task NewEpoch_UnsequencedStockRowInSnapshot_Superseded_CountedOnceInRebase()
     {
         await Epochs().OpenAsync(HomeEpochs.First);

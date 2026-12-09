@@ -220,8 +220,11 @@ public class HomeRegistry(PakoDbContext db, TimeProvider clock)
             .ToListAsync(ct);
         var set = string.Join(",", homed);
         if (RaceChecks.TryGetValue(homeId, out var last) && last.Homed == set && now - last.At < RaceCheckInterval) return;
-        RaceChecks[homeId] = (now, set);
-        if (homed.Count == 0) return;
+        if (homed.Count == 0)
+        {
+            RaceChecks[homeId] = (now, set);
+            return;
+        }
 
         var flagged = await db.WarehouseHomes.AsNoTracking()
             .Where(w => w.HomeId == homeId && w.CompanyId == companyId)
@@ -229,6 +232,7 @@ public class HomeRegistry(PakoDbContext db, TimeProvider clock)
                 l.WarehouseId == w.WarehouseId && (l.Id == m.FromLocationId || l.Id == m.ToLocationId))))
             .Select(w => w.WarehouseId)
             .ToListAsync(ct);
+        RaceChecks[homeId] = (now, set);
         foreach (var warehouseId in flagged)
         {
             var detail = $"{CloudMovesInHomedWarehouse}: the cloud holds stock moves in warehouse {warehouseId}, which is homed at this PC.";
