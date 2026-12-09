@@ -866,9 +866,16 @@ public sealed class SyncCheckpointTests(ITestOutputHelper output) : IAsyncLifeti
         Assert.Equal(rows[6].Id, Assert.Single(acknowledged.Items).Id);
         Assert.Equal(6, (await ListAsync(owner, companyId, "?state=open")).Total);
         Assert.Equal(0, (await ListAsync(owner, companyId, $"?homeId={otherHome}")).Total);
-        Assert.Equal(HttpStatusCode.BadRequest, (await owner.GetAsync($"/api/companies/{companyId}/sync/discrepancies?kind=Nope")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await owner.GetAsync($"/api/companies/{companyId}/sync/discrepancies?state=closed")).StatusCode);
+        await AssertCodedAsync(await owner.GetAsync($"/api/companies/{companyId}/sync/discrepancies?kind=Nope"), "SyncDiscrepancyKindInvalid");
+        await AssertCodedAsync(await owner.GetAsync($"/api/companies/{companyId}/sync/discrepancies?state=closed"), "SyncDiscrepancyStateInvalid");
         Assert.Equal(HttpStatusCode.Forbidden, (await owner.GetAsync($"/api/companies/{otherCompany}/sync/discrepancies")).StatusCode);
+    }
+
+    private static async Task AssertCodedAsync(HttpResponseMessage response, string code)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(code, body.RootElement.GetProperty("code").GetString());
     }
 
     [Fact]
@@ -878,6 +885,9 @@ public sealed class SyncCheckpointTests(ITestOutputHelper output) : IAsyncLifeti
         var (other, otherCompany, otherHome) = await CloudOwnerAsync();
         var row = await DiscrepancyAsync(companyId, homeId, DiscrepancyKind.CheckpointMismatch, DateTimeOffset.UtcNow);
         var foreign = await DiscrepancyAsync(otherCompany, otherHome, DiscrepancyKind.CheckpointMismatch, DateTimeOffset.UtcNow);
+
+        await AssertCodedAsync(await owner.PostAsJsonAsync($"/api/companies/{companyId}/sync/discrepancies/{row.Id}/acknowledge",
+            new AcknowledgeRequest(new string('x', 1001))), "SyncNoteTooLong");
 
         var response = await owner.PostAsJsonAsync($"/api/companies/{companyId}/sync/discrepancies/{row.Id}/acknowledge", new AcknowledgeRequest("counted again, PC is right"));
 

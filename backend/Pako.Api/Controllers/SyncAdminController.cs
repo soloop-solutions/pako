@@ -20,14 +20,6 @@ namespace Pako.Api.Controllers;
 [Authorize]
 public class SyncAdminController : ControllerBase
 {
-    private static readonly Guid HomeId = Guid.Parse("5e7f0000-0000-4000-8000-000000000001");
-    private static readonly Guid SourceWarehouseId = Guid.Parse("22220000-0000-4000-8000-000000000001");
-    private static readonly Guid DestinationWarehouseId = Guid.Parse("22220000-0000-4000-8000-000000000002");
-    private static readonly Guid ItemId = Guid.Parse("11110000-0000-4000-8000-000000000001");
-    private static readonly DateTimeOffset Now = new(2026, 12, 9, 8, 0, 0, TimeSpan.Zero);
-
-    private static Task<ActionResult<T>> Wrap<T>(T value) => Task.FromResult<ActionResult<T>>(new OkObjectResult(value));
-
     [HttpGet("homes", Name = "SyncHomes")]
     [RequireCompanyAccess(module: AccessModule.Inventory, approve: true)]
     public async Task<ActionResult<PaginatedResponse<HomeResponse>>> Homes(
@@ -139,6 +131,7 @@ public class SyncAdminController : ControllerBase
     public async Task<ActionResult<PaginatedResponse<DiscrepancyResponse>>> Discrepancies(
         Guid companyId,
         [FromServices] PakoDbContext db,
+        [FromServices] IStringLocalizer<ErrorMessages> localizer,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50,
         [FromQuery] string? state = null,
@@ -151,7 +144,10 @@ public class SyncAdminController : ControllerBase
         if (homeId is { } home) query = query.Where(d => d.HomeId == home);
         if (!string.IsNullOrEmpty(kind))
         {
-            if (!Enum.TryParse<DiscrepancyKind>(kind, false, out var parsed) || !Enum.IsDefined(parsed)) return BadRequest();
+            if (!Enum.TryParse<DiscrepancyKind>(kind, false, out var parsed) || !Enum.IsDefined(parsed))
+            {
+                return Coded(localizer, StatusCodes.Status400BadRequest, "SyncDiscrepancyKindInvalid");
+            }
             query = query.Where(d => d.Kind == parsed);
         }
         switch (state)
@@ -165,7 +161,7 @@ public class SyncAdminController : ControllerBase
                 query = query.Where(d => d.AcknowledgedAt != null);
                 break;
             default:
-                return BadRequest();
+                return Coded(localizer, StatusCodes.Status400BadRequest, "SyncDiscrepancyStateInvalid");
         }
 
         var total = await query.CountAsync();
@@ -176,10 +172,11 @@ public class SyncAdminController : ControllerBase
 
     [HttpPost("discrepancies/{id:guid}/acknowledge", Name = "SyncAcknowledgeDiscrepancy")]
     [RequireCompanyAccess(module: AccessModule.Inventory, approve: true)]
-    public async Task<ActionResult<DiscrepancyResponse>> Acknowledge(Guid companyId, Guid id, AcknowledgeRequest request, [FromServices] PakoDbContext db)
+    public async Task<ActionResult<DiscrepancyResponse>> Acknowledge(
+        Guid companyId, Guid id, AcknowledgeRequest request, [FromServices] PakoDbContext db, [FromServices] IStringLocalizer<ErrorMessages> localizer)
     {
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
-        if (note is { Length: > 1000 }) return BadRequest();
+        if (note is { Length: > 1000 }) return Coded(localizer, StatusCodes.Status400BadRequest, "SyncNoteTooLong");
         var row = await db.SyncDiscrepancies.SingleOrDefaultAsync(d => d.Id == id && d.CompanyId == companyId);
         if (row is null) return NotFound();
         if (row.AcknowledgedAt is null)

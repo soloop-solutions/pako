@@ -2348,4 +2348,13 @@ Hapni arkën në atë kompjuter dhe zgjidhini: {appUrl}/sync/homes</value>
   <data name="SyncUploadBusy" xml:space="preserve">
     <value>Dërgimi në cloud është në punë. Provoni përsëri pas pak.</value>
   </data>
+  <data name="SyncDiscrepancyKindInvalid" xml:space="preserve">
+    <value>Lloj i panjohur mospërputhjeje.</value>
+  </data>
+  <data name="SyncDiscrepancyStateInvalid" xml:space="preserve">
+    <value>Filtri i gjendjes duhet të jetë "open" ose "acknowledged".</value>
+  </data>
+  <data name="SyncNoteTooLong" xml:space="preserve">
+    <value>Shënimi mund të ketë të shumtën 1000 karaktere.</value>
+  </data>
 </root>

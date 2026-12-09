@@ -2348,4 +2348,13 @@ Open the till on that PC and resolve them: {appUrl}/sync/homes</value>
   <data name="SyncUploadBusy" xml:space="preserve">
     <value>The cloud upload is running. Try again in a moment.</value>
   </data>
+  <data name="SyncDiscrepancyKindInvalid" xml:space="preserve">
+    <value>Unknown discrepancy kind.</value>
+  </data>
+  <data name="SyncDiscrepancyStateInvalid" xml:space="preserve">
+    <value>The state filter must be open or acknowledged.</value>
+  </data>
+  <data name="SyncNoteTooLong" xml:space="preserve">
+    <value>The note may be at most 1000 characters.</value>
+  </data>
 </root>
