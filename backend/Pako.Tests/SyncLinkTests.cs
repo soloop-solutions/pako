@@ -47,13 +47,14 @@ public sealed class SyncLinkTests : IAsyncLifetime
     private static IConfiguration Config(params (string Key, string? Value)[] values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
 
-    private (string Key, string? Value)[] Paired(Guid homeId, string token, DateTimeOffset pairedAt, string cloudUrl = "https://app.pako.example/") =>
+    private (string Key, string? Value)[] Paired(Guid homeId, string token, DateTimeOffset pairedAt, string cloudUrl = "https://app.pako.example/",
+        Guid? localCompanyId = null, string cloudCompanyId = "66660000-0000-4000-8000-000000000001") =>
     [
         ("Sync:CloudUrl", cloudUrl),
         ("Sync:HomeId", homeId.ToString()),
         ("Sync:HomeToken", token),
-        ("Sync:LocalCompanyId", _companyId.ToString()),
-        ("Sync:CloudCompanyId", "66660000-0000-4000-8000-000000000001"),
+        ("Sync:LocalCompanyId", (localCompanyId ?? _companyId).ToString()),
+        ("Sync:CloudCompanyId", cloudCompanyId),
         ("Sync:PairedAt", pairedAt.ToString("O")),
     ];
 
@@ -149,6 +150,52 @@ public sealed class SyncLinkTests : IAsyncLifetime
         Assert.Null(after.LastError);
         Assert.Equal(0, after.FailureCount);
         Assert.Equal(NegativeStockPolicy.Warn, (await Db().StockSettings.SingleAsync(s => s.CompanyId == _companyId)).NegativeStock);
+    }
+
+    [Theory]
+    [InlineData("same", false)]
+    [InlineData("cloud", true)]
+    [InlineData("local", true)]
+    public async Task Link_RePairOtherCompany_ClearsCompanyBoundState(string change, bool cleared)
+    {
+        var homeId = Guid.NewGuid();
+        var (token, _) = HomeTokens.Generate();
+        await EnsureAsync(SyncOptions.From(Config(Paired(homeId, token, FirstPairing)), Desktop));
+        var otherLocal = Guid.NewGuid();
+        var warehouseId = Guid.NewGuid();
+        var db = Db();
+        db.Companies.Add(new Company { Id = otherLocal, Name = "Other Co" });
+        db.Warehouses.Add(new Warehouse { Id = warehouseId, CompanyId = _companyId, Code = "W1", Name = "W1" });
+        db.WarehouseHomes.Add(new Pako.Domain.Sync.WarehouseHome { WarehouseId = warehouseId, CompanyId = _companyId, HomeId = homeId, AssignedAt = DateTimeOffset.UtcNow });
+        db.SyncIdMaps.Add(new Pako.Domain.Sync.SyncIdMap { EntityType = "Item", LocalId = Guid.NewGuid(), CloudId = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow });
+        Pako.Domain.Sync.SyncOutboxRow Row(Pako.Domain.Sync.SyncEventKind kind, DateTimeOffset? acked) => new()
+        {
+            EventId = Guid.CreateVersion7(), CompanyId = _companyId, Kind = kind, CreatedAt = DateTimeOffset.UtcNow, AckedAt = acked,
+        };
+        var stock = Row(Pako.Domain.Sync.SyncEventKind.StockPosted, null);
+        var coupon = Row(Pako.Domain.Sync.SyncEventKind.CouponIssued, null);
+        var acked = Row(Pako.Domain.Sync.SyncEventKind.StockPosted, DateTimeOffset.UtcNow);
+        db.SyncOutbox.AddRange(stock, coupon, acked);
+        var link = await db.SyncLinks.SingleAsync();
+        link.MasterCursor = 50;
+        link.HeldMasterItems = "[{\"code\":\"7\"}]";
+        await db.SaveChangesAsync();
+
+        var (newToken, _) = HomeTokens.Generate();
+        await EnsureAsync(SyncOptions.From(Config(Paired(homeId, newToken, FirstPairing.AddDays(1),
+            localCompanyId: change == "local" ? otherLocal : null,
+            cloudCompanyId: change == "cloud" ? "66660000-0000-4000-8000-000000000002" : "66660000-0000-4000-8000-000000000001")), Desktop));
+
+        var after = await Db().SyncLinks.SingleAsync();
+        Assert.Equal("re-paired", after.NewEpochReason);
+        Assert.Equal(cleared ? 0 : 50, after.MasterCursor);
+        Assert.Equal(cleared, after.HeldMasterItems == "[]");
+        Assert.Equal(!cleared, await Db().WarehouseHomes.AnyAsync());
+        Assert.Equal(!cleared, await Db().SyncIdMaps.AnyAsync());
+        var rows = await Db().SyncOutbox.AsNoTracking().ToDictionaryAsync(r => r.Id);
+        Assert.Equal(cleared, rows[stock.Id].SupersededAt is not null);
+        Assert.Equal(cleared, rows[coupon.Id].SupersededAt is not null);
+        Assert.Null(rows[acked.Id].SupersededAt);
     }
 
     [Fact]

@@ -26,10 +26,11 @@ public sealed class SyncLinkService(PakoDbContext db, StockService stock, SyncOp
         }
         else if (newPairing)
         {
-            if (link.CloudCompanyId != options.CloudCompanyId!.Value)
+            if (link.CloudCompanyId != options.CloudCompanyId!.Value || link.LocalCompanyId != localCompanyId)
             {
                 link.MasterCursor = 0;
                 link.HeldMasterItems = "[]";
+                await ClearCompanyBoundStateAsync();
             }
             link.HomeId = homeId;
             link.PairedAt = pairedAt;
@@ -56,5 +57,18 @@ public sealed class SyncLinkService(PakoDbContext db, StockService stock, SyncOp
             }
         }
         await db.SaveChangesAsync();
+    }
+
+    private async Task ClearCompanyBoundStateAsync()
+    {
+        db.SyncIdMaps.RemoveRange(await db.SyncIdMaps.ToListAsync());
+        db.WarehouseHomes.RemoveRange(await db.WarehouseHomes.ToListAsync());
+        var now = DateTimeOffset.UtcNow;
+        var unsent = await db.SyncOutbox.Where(r => r.AckedAt == null && r.SupersededAt == null).ToListAsync();
+        foreach (var row in unsent) row.SupersededAt = now;
+        if (unsent.Count > 0)
+        {
+            logger.LogWarning("Paired with another company: {Count} events of the previous pairing were never delivered and are dropped.", unsent.Count);
+        }
     }
 }
