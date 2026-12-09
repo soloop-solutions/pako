@@ -639,7 +639,7 @@ public sealed class SyncMasterTests : IAsyncLifetime
         Assert.False(signal.TryConsume());
     }
 
-    private static ResourceExecutingContext FilterContext(Type controller, string method, string? routeName, string httpMethod)
+    private static ResourceExecutingContext FilterContext(Type controller, string method, string? routeName, string httpMethod, Guid companyId)
     {
         var http = new DefaultHttpContext();
         http.Request.Method = httpMethod;
@@ -650,13 +650,15 @@ public sealed class SyncMasterTests : IAsyncLifetime
             ActionName = method,
             AttributeRouteInfo = routeName is null ? null : new Microsoft.AspNetCore.Mvc.Routing.AttributeRouteInfo { Name = routeName },
         };
-        return new ResourceExecutingContext(new ActionContext(http, new RouteData(), descriptor), new List<IFilterMetadata>(), new List<IValueProviderFactory>());
+        var route = new RouteData();
+        route.Values["companyId"] = companyId.ToString();
+        return new ResourceExecutingContext(new ActionContext(http, route, descriptor), new List<IFilterMetadata>(), new List<IValueProviderFactory>());
     }
 
-    private static async Task<int?> FilterStatusAsync(Type controller, string method, string? routeName, string httpMethod)
+    private async Task<int?> FilterStatusAsync(Type controller, string method, string? routeName, string httpMethod, Guid? companyId = null)
     {
-        var filter = new CloudOwnedMasterDataFilter(new NullStringLocalizer<ErrorMessages>());
-        var context = FilterContext(controller, method, routeName, httpMethod);
+        var filter = new CloudOwnedMasterDataFilter(new NullStringLocalizer<ErrorMessages>(), _options);
+        var context = FilterContext(controller, method, routeName, httpMethod, companyId ?? _h.Id);
         var ran = false;
         await filter.OnResourceExecutionAsync(context, () =>
         {
@@ -685,9 +687,10 @@ public sealed class SyncMasterTests : IAsyncLifetime
     public async Task SyncMasterFilter_Coverage(Type controller, string method, string? routeName, string httpMethod, int? expected)
     {
         Assert.Equal(expected, await FilterStatusAsync(controller, method, routeName, httpMethod));
+        Assert.Null(await FilterStatusAsync(controller, method, routeName, httpMethod, Guid.NewGuid()));
     }
 
-    private WebApplicationFactory<Program> DesktopHost(bool paired, string dataDir) =>
+    private WebApplicationFactory<Program> DesktopHost(bool paired, string dataDir, Guid? localCompanyId = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UsePakoTesting();
@@ -700,7 +703,7 @@ public sealed class SyncMasterTests : IAsyncLifetime
             b.UseSetting("Platform:AllowSelfRegistration", "true");
             if (paired)
             {
-                foreach (var (key, value) in PairedSettings(_h.Id)) b.UseSetting(key, value);
+                foreach (var (key, value) in PairedSettings(localCompanyId ?? _h.Id)) b.UseSetting(key, value);
             }
         });
 
@@ -721,13 +724,28 @@ public sealed class SyncMasterTests : IAsyncLifetime
         client.PostAsJsonAsync($"/api/companies/{companyId}/items", new { name = "Local item", unit = "pc" });
 
     [Fact]
-    public async Task Paired_ItemCreate_409_MasterDataOwnedByCloud()
+    public async Task Paired_ItemCreate_409_MasterDataOwnedByCloud_OnlyForLinkedCompany()
     {
         var dataDir = Directory.CreateTempSubdirectory("pako-master-").FullName;
-        await using var host = DesktopHost(true, dataDir);
-        var (client, companyId) = await SignedInAsync(host);
+        Guid companyId;
+        System.Net.Http.Headers.AuthenticationHeaderValue bearer;
+        await using (var unpaired = DesktopHost(false, dataDir))
+        {
+            var (signedIn, id) = await SignedInAsync(unpaired);
+            (companyId, bearer) = (id, signedIn.DefaultRequestHeaders.Authorization!);
+            signedIn.Dispose();
+        }
+        await using var host = DesktopHost(true, dataDir, companyId);
+        var client = host.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        client.DefaultRequestHeaders.Add("Cookie", $"{LaunchSecretMiddleware.CookieName}=s3cret");
+        client.DefaultRequestHeaders.Authorization = bearer;
+        var other = await client.PostAsJsonAsync("/api/companies", new CreateCompanyRequest("Other Co"));
+        other.EnsureSuccessStatusCode();
+        var otherId = (await other.Content.ReadFromJsonAsync<CompanyResponse>())!.Id;
 
         var created = await CreateItemAsync(client, companyId);
+        var otherItem = await CreateItemAsync(client, otherId);
+        var otherWarehouse = await client.PostAsJsonAsync($"/api/companies/{otherId}/inventory/warehouses", new { code = "LOC", name = "Local" });
         var warehouse = await client.PostAsJsonAsync($"/api/companies/{companyId}/inventory/warehouses", new { code = "LOC", name = "Local" });
         var list = await client.GetAsync($"/api/companies/{companyId}/items");
         var changes = await client.GetAsync($"/api/companies/{companyId}/price-changes");
@@ -738,6 +756,8 @@ public sealed class SyncMasterTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, warehouse.StatusCode);
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         Assert.Equal(HttpStatusCode.OK, changes.StatusCode);
+        Assert.DoesNotContain(CloudOwnedMasterDataFilter.Code, await otherItem.Content.ReadAsStringAsync());
+        Assert.NotEqual(HttpStatusCode.Conflict, otherWarehouse.StatusCode);
         client.Dispose();
         Directory.Delete(dataDir, true);
     }
