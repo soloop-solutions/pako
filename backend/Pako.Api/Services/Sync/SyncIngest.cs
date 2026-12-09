@@ -159,6 +159,8 @@ public sealed class SyncIngest(PakoDbContext db)
                     if (owner != homeId)
                     {
                         reason = EventIdInUse;
+                        flag = Conflict(companyId, homeId, epoch.EpochId, e, null);
+                        flag.Detail = $"{EventIdInUse}: event {e.EventId} ({e.Kind}) at sequence {e.Seq} was already received from another PC.";
                         break;
                     }
                     if (!IsCoupon(e.Kind))
@@ -174,7 +176,7 @@ public sealed class SyncIngest(PakoDbContext db)
                 if (result.Refusal is not null)
                 {
                     flag = result.Refusal;
-                    reason = result.Refusal.Kind.ToString();
+                    reason = result.Reason ?? result.Refusal.Kind.ToString();
                     break;
                 }
 
@@ -208,7 +210,7 @@ public sealed class SyncIngest(PakoDbContext db)
         }
 
         db.ChangeTracker.Clear();
-        if (flag is not null)
+        if (flag is not null && !await AlreadyFlaggedAsync(flag, ct))
         {
             db.SyncDiscrepancies.Add(flag);
             await db.SaveChangesAsync(ct);
@@ -240,6 +242,11 @@ public sealed class SyncIngest(PakoDbContext db)
         db.ChangeTracker.Clear();
         return true;
     }
+
+    private Task<bool> AlreadyFlaggedAsync(SyncDiscrepancy flag, CancellationToken ct) =>
+        db.SyncDiscrepancies.AsNoTracking().AnyAsync(d => d.HomeId == flag.HomeId && d.Kind == flag.Kind && d.EpochId == flag.EpochId
+            && d.AsOfSeq == flag.AsOfSeq && d.WarehouseId == flag.WarehouseId && d.ItemId == flag.ItemId && d.Detail == flag.Detail
+            && d.AcknowledgedAt == null, ct);
 
     private static bool IsCoupon(SyncEventKind kind) => kind is SyncEventKind.CouponIssued or SyncEventKind.CouponStatus;
 

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Localization;
 using Pako.Api.Auth;
 using Pako.Api.Contracts;
 using Pako.Api.Services.Sync;
+using Pako.Api.Sync;
 
 namespace Pako.Api.Controllers;
 
@@ -32,6 +33,7 @@ public class SyncController : ControllerBase
 
     [HttpPost("events", Name = "SyncPostEvents")]
     [RequestSizeLimit(SyncIngest.MaxBodyBytes)]
+    [RequestBodyLimit(SyncIngest.MaxBodyBytes)]
     public async Task<ActionResult<SyncEventsResponse>> Events(
         SyncEventsRequest request, [FromServices] SyncIngest ingest, [FromServices] IStringLocalizer<ErrorMessages> localizer)
     {

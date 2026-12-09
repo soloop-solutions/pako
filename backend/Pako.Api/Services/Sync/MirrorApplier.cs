@@ -7,8 +7,10 @@ using Pako.Infrastructure;
 
 namespace Pako.Api.Services.Sync;
 
-public sealed record MirrorResult(bool Handled, SyncDiscrepancy? Refusal)
+public sealed record MirrorResult(bool Handled, SyncDiscrepancy? Refusal, string? Reason = null)
 {
+    public const string CouponRegisterForeign = "CouponRegisterForeign";
+
     public static readonly MirrorResult Done = new(true, null);
     public static readonly MirrorResult NotYetHandled = new(false, null);
 }
@@ -123,9 +125,8 @@ public sealed class MirrorApplier(PakoDbContext db, Guid companyId, Guid homeId,
 
         var now = DateTimeOffset.UtcNow;
         var previousEpoch = await db.SyncHomes.AsNoTracking().Where(h => h.Id == homeId).Select(h => h.CurrentEpochId).SingleAsync(ct);
-        var homed = db.WarehouseHomes.Where(h => h.HomeId == homeId && h.CompanyId == companyId).Select(h => h.WarehouseId);
         var current = (await db.MirrorStockBalances.AsNoTracking()
-                .Where(b => b.HomeId == homeId && homed.Contains(b.WarehouseId))
+                .Where(b => b.HomeId == homeId)
                 .Select(b => new { b.WarehouseId, b.ItemId, b.LotKey, b.Quantity })
                 .ToListAsync(ct))
             .ToDictionary(b => (b.WarehouseId, b.ItemId, b.LotKey), b => b.Quantity);
@@ -180,6 +181,21 @@ public sealed class MirrorApplier(PakoDbContext db, Guid companyId, Guid homeId,
 
     private async Task<MirrorResult> CouponIssuedAsync(long seq, CouponIssuedPayload p, CancellationToken ct)
     {
+        if (await db.PosRegisters.AsNoTracking().AnyAsync(r => r.Id == p.RegisterId && r.CompanyId != companyId, ct))
+        {
+            return new MirrorResult(false, new SyncDiscrepancy
+            {
+                Id = Guid.CreateVersion7(),
+                CompanyId = companyId,
+                HomeId = homeId,
+                Kind = DiscrepancyKind.CouponMismatch,
+                EpochId = epochId,
+                AsOfSeq = seq,
+                Detail = $"{MirrorResult.CouponRegisterForeign}: register {p.RegisterId} of coupon {p.CouponId} belongs to another company.",
+                DetectedAt = DateTimeOffset.UtcNow,
+            }, MirrorResult.CouponRegisterForeign);
+        }
+
         var existing = await db.MirrorFiscalCoupons.AsNoTracking()
             .SingleOrDefaultAsync(c => c.CompanyId == companyId && c.RegisterId == p.RegisterId && c.CouponId == p.CouponId, ct);
         var now = DateTimeOffset.UtcNow;

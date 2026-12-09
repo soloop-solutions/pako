@@ -684,4 +684,145 @@ public sealed class SyncIngestTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("SyncEpochClosed", await CodeOf(response));
     }
+
+    private async Task RehomeAsync(Guid warehouseId, Guid? homeId)
+    {
+        await using var db = Db();
+        var row = await db.WarehouseHomes.SingleAsync(h => h.WarehouseId == warehouseId);
+        db.WarehouseHomes.Remove(row);
+        await db.SaveChangesAsync();
+        if (homeId is { } home)
+        {
+            db.WarehouseHomes.Add(new WarehouseHome { WarehouseId = warehouseId, CompanyId = row.CompanyId, HomeId = home, AssignedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private async Task<decimal> NetworkQuantityAsync(Guid warehouseId, Guid itemId)
+    {
+        await using var db = Db();
+        return await db.MirrorStockBalances.Where(b => b.WarehouseId == warehouseId && b.ItemId == itemId).SumAsync(b => b.Quantity);
+    }
+
+    [Fact]
+    public async Task Ingest_Rebase_WarehouseRehomedToOtherHome_ZeroedAndFlagged_NoDoubleCount()
+    {
+        var item = Guid.NewGuid();
+        var firstA = await AnnounceAsync(_a);
+        await PostAsync(_a, firstA, Rebase(1, null, new RebaseBalance(_a.Warehouse2, item, "", 5), new RebaseBalance(_a.Warehouse, item, "", 1)));
+        await RehomeAsync(_a.Warehouse2, _b.Id);
+
+        var secondA = await AnnounceAsync(_a, firstA);
+        await PostAsync(_a, secondA, Rebase(1, firstA, new RebaseBalance(_a.Warehouse, item, "", 1)));
+
+        Assert.Equal(0m, await BalanceAsync(_a.Id, _a.Warehouse2, item));
+        var flagged = Assert.Single(await DiscrepanciesAsync(_a.Id));
+        Assert.Equal(DiscrepancyKind.RestoreRebase, flagged.Kind);
+        Assert.Equal(_a.Warehouse2, flagged.WarehouseId);
+        Assert.Equal(0m, flagged.HomeQuantity);
+        Assert.Equal(5m, flagged.MirrorQuantity);
+
+        var firstB = await AnnounceAsync(_b);
+        await PostAsync(_b, firstB, Rebase(1, null, new RebaseBalance(_a.Warehouse2, item, "", 7)));
+        Assert.Equal(7m, await NetworkQuantityAsync(_a.Warehouse2, item));
+    }
+
+    [Fact]
+    public async Task Ingest_Rebase_WarehouseReturnedToCloud_Zeroed()
+    {
+        var item = Guid.NewGuid();
+        var first = await AnnounceAsync(_a);
+        await PostAsync(_a, first, Rebase(1, null, new RebaseBalance(_a.Warehouse2, item, "L1", 4)));
+        await RehomeAsync(_a.Warehouse2, null);
+
+        var second = await AnnounceAsync(_a, first);
+        await PostAsync(_a, second, Rebase(1, first));
+
+        Assert.Equal(0m, await NetworkQuantityAsync(_a.Warehouse2, item));
+        var flagged = Assert.Single(await DiscrepanciesAsync(_a.Id));
+        Assert.Equal("L1", flagged.LotNumber);
+        Assert.Equal(4m, flagged.MirrorQuantity);
+    }
+
+    [Fact]
+    public async Task Ingest_RefusedRetriedTwice_OneDiscrepancy()
+    {
+        var epoch = await AnnounceAsync(_a);
+        SyncEventDto[] batch = [Posted(1, Line(_b.Warehouse, Guid.NewGuid(), 1))];
+
+        await PostAsync(_a, epoch, batch);
+        var again = await PostAsync(_a, epoch, batch);
+
+        Assert.Equal("Refused", again.Outcome);
+        Assert.Single(await DiscrepanciesAsync(_a.Id));
+    }
+
+    [Fact]
+    public async Task Ingest_SequenceConflictRetriedTwice_OneDiscrepancy()
+    {
+        var epoch = await AnnounceAsync(_a);
+        var item = Guid.NewGuid();
+        await PostAsync(_a, epoch, Posted(1, Line(_a.Warehouse, item, 4)));
+        SyncEventDto[] batch = [Posted(1, Line(_a.Warehouse, item, 9))];
+
+        await PostAsync(_a, epoch, batch);
+        var again = await PostAsync(_a, epoch, batch);
+
+        Assert.Equal("SequenceConflict", again.Outcome);
+        Assert.Single(await DiscrepanciesAsync(_a.Id));
+    }
+
+    [Fact]
+    public async Task Ingest_EventIdOfOtherHome_Refused_Flagged()
+    {
+        var epochB = await AnnounceAsync(_b);
+        var shared = Posted(1, Line(_b.Warehouse, Guid.NewGuid(), 1));
+        await PostAsync(_b, epochB, shared);
+        var epochA = await AnnounceAsync(_a);
+        SyncEventDto[] batch = [Event(1, SyncEventKind.StockPosted, new StockPostedPayload(1, "StockDocument", Guid.NewGuid(), null, Day, [Line(_a.Warehouse, Guid.NewGuid(), 1)]), shared.EventId)];
+
+        var response = await PostAsync(_a, epochA, batch);
+        await PostAsync(_a, epochA, batch);
+
+        Assert.Equal(new SyncEventsResponse(0, "Refused", null, "EventIdInUse"), response);
+        Assert.Equal(0, await MoveCountAsync(_a.Id));
+        var flagged = Assert.Single(await DiscrepanciesAsync(_a.Id));
+        Assert.Equal(DiscrepancyKind.SequenceConflict, flagged.Kind);
+        Assert.Contains("EventIdInUse", flagged.Detail);
+    }
+
+    [Fact]
+    public async Task Ingest_BodyOverLimit_413_NothingApplied()
+    {
+        var epoch = await AnnounceAsync(_a);
+        var payload = JsonSerializer.SerializeToNode(new StockPostedPayload(1, "StockDocument", Guid.NewGuid(), null, Day, [Line(_a.Warehouse, Guid.NewGuid(), 1)]), Web)!;
+        payload["pad"] = new string('x', (int)SyncIngest.MaxBodyBytes + 1024);
+        var body = JsonSerializer.Serialize(new { homeId = _a.Id, epochId = epoch, events = new[] { new { eventId = Guid.CreateVersion7(), seq = 1, kind = "StockPosted", occurredAt = DateTimeOffset.UtcNow, payload } } }, Web);
+
+        var response = await _a.Client.PostAsync("/api/sync/events", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Equal(0, await MoveCountAsync(_a.Id));
+    }
+
+    [Fact]
+    public async Task Ingest_CouponOnOtherCompanysRegister_Refused()
+    {
+        var register = Guid.NewGuid();
+        await using (var db = Db())
+        {
+            var store = new Pako.Domain.Pos.Store { Id = Guid.NewGuid(), CompanyId = _other.CompanyId, Code = "S1", Name = "Other", WarehouseId = _other.Warehouse };
+            db.PosStores.Add(store);
+            db.PosRegisters.Add(new Pako.Domain.Pos.PosRegister { Id = register, CompanyId = _other.CompanyId, StoreId = store.Id, Code = "R1", Name = "Till" });
+            await db.SaveChangesAsync();
+        }
+        var epoch = await AnnounceAsync(_a);
+
+        var response = await PostAsync(_a, epoch, Event(1, SyncEventKind.CouponIssued, Coupon(register, 41)));
+
+        Assert.Equal(new SyncEventsResponse(0, "Refused", null, "CouponRegisterForeign"), response);
+        await using var check = Db();
+        Assert.Equal(0, await check.MirrorFiscalCoupons.CountAsync());
+        Assert.Equal(DiscrepancyKind.CouponMismatch, Assert.Single(await DiscrepanciesAsync(_a.Id)).Kind);
+    }
 }
