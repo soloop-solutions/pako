@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiException } from "@pako/shared";
+import { ApiException, type HomeResponse } from "@pako/shared";
 import { useIntl } from "react-intl";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -63,6 +63,7 @@ export function HomeDetail() {
               <span>
                 {t("sync.homes.col.lastSeen")}: {formatDateTime(home.lastSeenAt) || t("sync.homes.neverSeen")}
               </span>
+              {home.appVersion && <span>{t("sync.homes.detail.version", { version: home.appVersion })}</span>}
               <span>{t("sync.homes.detail.unsent", { count: home.unsentEvents })}</span>
               <span>{t("sync.homes.detail.applied", { seq: home.appliedThrough })}</span>
               {home.fiscal && (
@@ -71,7 +72,7 @@ export function HomeDetail() {
             </CardContent>
           </Card>
           <SettingsCard key={home.id} homeId={home.id} initialHours={home.offlineAfterHours} />
-          <WarehousesCard key={home.id} homeId={home.id} />
+          <WarehousesCard key={home.id} homeId={home.id} homes={query.data?.items ?? []} />
         </>
       ) : null}
     </div>
@@ -140,28 +141,38 @@ function SettingsCard({ homeId, initialHours }: { homeId: string; initialHours: 
   );
 }
 
-function WarehousesCard({ homeId }: { homeId: string }) {
+function WarehousesCard({ homeId, homes }: { homeId: string; homes: HomeResponse[] }) {
   const intl = useIntl();
   const t = (id: string, values?: Record<string, string>) => intl.formatMessage({ id }, values);
   const { activeCompanyId } = useCompany();
   const warehouses = useWarehouses();
-  const [assigned, setAssigned] = useState<Record<string, string>>({});
+  const current = useQuery({
+    queryKey: ["sync-warehouse-homes", activeCompanyId],
+    queryFn: () => apiClient.syncWarehouseHomes(activeCompanyId as string),
+    enabled: !!activeCompanyId,
+  });
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
 
   const assign = useMutation({
     mutationFn: ({ warehouseId, value }: { warehouseId: string; value: string }) =>
       apiClient.syncWarehouseHome(activeCompanyId as string, warehouseId, { homeId: value === CLOUD ? undefined : value }),
-    onSuccess: (_data, vars) => {
+    onSuccess: () => {
       setError(null);
-      setAssigned((prev) => ({ ...prev, [vars.warehouseId]: vars.value }));
+      void queryClient.invalidateQueries({ queryKey: ["sync-warehouse-homes"] });
       toast.success(t("sync.homes.warehouses.assigned"));
     },
     onError: (err) => setError(getApiErrorMessage(err, t("sync.homes.warehouses.error"))),
   });
 
+  const assignedTo = new Map((current.data ?? []).map((a) => [a.warehouseId, a.homeId]));
+  const others = [...new Set(assignedTo.values())]
+    .filter((id) => id !== homeId)
+    .map((id) => ({ value: id, label: homes.find((h) => h.id === id)?.name ?? t("sync.homes.warehouses.otherHome") }));
   const options = [
     { value: homeId, label: t("sync.homes.warehouses.thisHome") },
     { value: CLOUD, label: t("sync.homes.warehouses.cloud") },
+    ...others,
   ];
   const list = warehouses.data ?? [];
 
@@ -187,7 +198,7 @@ function WarehousesCard({ homeId }: { homeId: string }) {
               <Select
                 className="w-48"
                 aria-label={t("sync.homes.warehouses.aria", { name: w.name })}
-                value={assigned[w.id] ?? ""}
+                value={current.isSuccess ? (assignedTo.get(w.id) ?? CLOUD) : ""}
                 placeholder={t("sync.homes.warehouses.choose")}
                 options={options}
                 searchable={false}

@@ -8,12 +8,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmProvider } from "@/components/ui/confirm-dialog";
 import { IntlProviderWrapper } from "@/i18n/IntlProviderWrapper";
 import homesFixture from "@/mocks/sync-homes.json";
+import warehouseHomesFixture from "@/mocks/sync-warehouse-homes.json";
 import { HomeDetail } from "@/pages/sync/HomeDetail";
 import { Homes } from "@/pages/sync/Homes";
 import { chooseOption } from "@/test/chooseOption";
 
 const COMPANY = "11111111-1111-1111-1111-111111111111";
 const HOME = homesFixture.items[0];
+const WH1 = warehouseHomesFixture[0].warehouseId;
 
 const m = vi.hoisted(() => ({
   syncHomes: vi.fn(),
@@ -22,6 +24,7 @@ const m = vi.hoisted(() => ({
   syncRevokeHome: vi.fn(),
   syncHomeSettings: vi.fn(),
   syncWarehouseHome: vi.fn(),
+  syncWarehouseHomes: vi.fn(),
   listWarehouses: vi.fn(),
 }));
 
@@ -62,8 +65,9 @@ const problem = (status: number, title: string) =>
 beforeEach(() => {
   Object.values(m).forEach((fn) => fn.mockReset());
   m.syncHomes.mockResolvedValue(homesFixture);
+  m.syncWarehouseHomes.mockResolvedValue([]);
   m.listWarehouses.mockResolvedValue([
-    { id: "wh-1", code: "W1", name: "Main shop", isActive: true, isDefault: true },
+    { id: WH1, code: "W1", name: "Main shop", isActive: true, isDefault: true },
     { id: "wh-2", code: "W2", name: "Depot", isActive: true, isDefault: false },
   ]);
 });
@@ -73,7 +77,7 @@ describe("Homes", () => {
     m.syncHomes.mockResolvedValue({
       ...homesFixture,
       items: [
-        { ...HOME, heldMasterRows: 4, clockSkewMs: 600_000, fiscal: { ...HOME.fiscal, overdue: 2 } },
+        { ...HOME, heldMasterRows: 4, clockSkew: true, fiscalAttention: true, unsentOld: true },
         { ...HOME, id: "h2", name: "Peja depot", offline: true, lastSeenAt: undefined, heldMasterRows: 0 },
       ],
       total: 2,
@@ -85,8 +89,23 @@ describe("Homes", () => {
     expect(screen.getByText("Offline")).toBeInTheDocument();
     expect(screen.getByText("Clock off")).toBeInTheDocument();
     expect(screen.getByText("Fiscal needs attention")).toBeInTheDocument();
+    expect(screen.getByText("Unsent for over 1 h")).toBeInTheDocument();
     expect(screen.getByText("4 master rows held")).toBeInTheDocument();
     expect(screen.getAllByText("3").length).toBeGreaterThan(0);
+  });
+
+  it("homes_serverFlagsDriveChips_notRawFields", async () => {
+    m.syncHomes.mockResolvedValue({ ...homesFixture, items: [{ ...HOME, clockSkewMs: 9_999_999, fiscal: { ...HOME.fiscal, overdue: 5 }, clockSkew: false, fiscalAttention: false }] });
+    renderWith(<Homes />);
+    await screen.findByText("Prizren store");
+    expect(screen.queryByText("Clock off")).not.toBeInTheDocument();
+    expect(screen.queryByText("Fiscal needs attention")).not.toBeInTheDocument();
+  });
+
+  it("homes_showsAppVersion", async () => {
+    m.syncHomes.mockResolvedValue({ ...homesFixture, items: [{ ...HOME, appVersion: "1.4.2" }] });
+    renderWith(<Homes />);
+    expect(await screen.findByText("1.4.2")).toBeInTheDocument();
   });
 
   it("homes_emptyState", async () => {
@@ -156,14 +175,24 @@ describe("Homes", () => {
 });
 
 describe("HomeDetail", () => {
+  it("homes_detail_preselectsCurrentAssignment", async () => {
+    m.syncWarehouseHomes.mockResolvedValue(warehouseHomesFixture);
+    renderWith(<HomeDetail />, `/sync/homes/${HOME.id}`);
+    const trigger = await screen.findByRole("combobox", { name: "Home for Main shop" });
+    await waitFor(() => expect(trigger).toHaveTextContent("This home"));
+    expect(screen.getByRole("combobox", { name: "Home for Depot" })).toHaveTextContent("Cloud");
+  });
+
   it("homes_assignWarehouseHome", async () => {
     m.syncWarehouseHome.mockResolvedValue(undefined);
     renderWith(<HomeDetail />, `/sync/homes/${HOME.id}`);
     const trigger = await screen.findByRole("combobox", { name: "Home for Main shop" });
     await chooseOption(trigger, "This home");
-    await waitFor(() => expect(m.syncWarehouseHome).toHaveBeenCalledWith(COMPANY, "wh-1", { homeId: HOME.id }));
+    m.syncWarehouseHomes.mockResolvedValue(warehouseHomesFixture);
+    await waitFor(() => expect(m.syncWarehouseHome).toHaveBeenCalledWith(COMPANY, WH1, { homeId: HOME.id }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Home for Main shop" })).toHaveTextContent("This home"));
     await chooseOption(screen.getByRole("combobox", { name: "Home for Main shop" }), "Cloud");
-    await waitFor(() => expect(m.syncWarehouseHome).toHaveBeenLastCalledWith(COMPANY, "wh-1", { homeId: undefined }));
+    await waitFor(() => expect(m.syncWarehouseHome).toHaveBeenLastCalledWith(COMPANY, WH1, { homeId: undefined }));
   });
 
   it("shows the backend's localized conflict title when assignment is refused", async () => {

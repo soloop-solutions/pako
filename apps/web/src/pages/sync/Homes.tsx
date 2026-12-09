@@ -75,6 +75,7 @@ export function Homes() {
             header: t("sync.homes.col.lastSeen"),
             cell: ({ row }) => formatDateTime(row.original.lastSeenAt) || t("sync.homes.neverSeen"),
           },
+          { id: "appVersion", header: t("sync.homes.col.version"), cell: ({ row }) => row.original.appVersion ?? "" },
           { accessorKey: "unsentEvents", header: t("sync.homes.col.unsent") },
         ],
         [],
