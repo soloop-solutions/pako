@@ -101,17 +101,17 @@ public static class NotificationTemplates
     public const string PortalOrderCancelled = "PortalOrderCancelled";
     public const string EmployeeCreatedNeedsSalary = "EmployeeCreatedNeedsSalary";
 
+    public const string SyncHomeOffline = "SyncHomeOffline";
+    public const string SyncHomeClockSkew = "SyncHomeClockSkew";
+    public const string SyncHomeUnsentEvents = "SyncHomeUnsentEvents";
+    public const string SyncHomeFiscalPending = "SyncHomeFiscalPending";
+
     // Email delivery: sent by hand from a posted invoice, with its PDF; and "Send test email" from the
     // notification settings or the platform admin. Neither is switchable per company.
     public const string InvoiceSent = "InvoiceSent";
     public const string TestEmail = "TestEmail";
 
     // docs/USER_ACCESS_PLAN.md. Security mail: never switchable off per company.
-    public const string SyncHomeOffline = "SyncHomeOffline";
-    public const string SyncHomeClockSkew = "SyncHomeClockSkew";
-    public const string SyncHomeUnsentEvents = "SyncHomeUnsentEvents";
-    public const string SyncHomeFiscalPending = "SyncHomeFiscalPending";
-
     public const string UserInvitation = "UserInvitation";
     public const string PasswordReset = "PasswordReset";
 
