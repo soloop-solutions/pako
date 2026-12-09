@@ -267,8 +267,8 @@ public partial class PosTests
                 CultureInfo.CurrentUICulture = new CultureInfo("sq");
                 var sq = await SubmitThrough(c, LocalGateway(c, fake), OneLaptop(c, session.Id));
 
-                Assert.Equal((409, (object?)"This PC's clock is wrong, so no fiscal coupon can be signed. Correct the Windows date and time."), (en.StatusCode, en.Value));
-                Assert.Equal((409, (object?)"Ora e këtij kompjuteri është e gabuar, prandaj nuk mund të nënshkruhet asnjë kupon fiskal. Korrigjoni datën dhe orën e Windows-it."),
+                Assert.Equal((409, (object?)"This PC's clock is wrong, so no fiscal coupon can be signed. Correct the Windows date and time: small forward and backward corrections heal after about a minute; a large forward jump needs a restart of PAKO."), (en.StatusCode, en.Value));
+                Assert.Equal((409, (object?)"Ora e këtij kompjuteri është e gabuar, prandaj nuk mund të nënshkruhet asnjë kupon fiskal. Korrigjoni datën dhe orën e Windows-it: korrigjimet e vogla përpara dhe prapa rregullohen pas rreth një minute; një kërcim i madh përpara kërkon rinisjen e PAKO-s."),
                     (sq.StatusCode, sq.Value));
                 await AssertNothingPersisted(c);
 
@@ -276,9 +276,9 @@ public partial class PosTests
                 var restoredSq = await SubmitThrough(c, LocalGateway(c, fake), OneLaptop(c, session.Id));
                 CultureInfo.CurrentUICulture = new CultureInfo("en");
                 var restoredEn = await SubmitThrough(c, LocalGateway(c, fake), OneLaptop(c, session.Id));
-                Assert.Equal((409, (object?)"Të dhënat fiskale të kësaj arke erdhën nga një kopje rezervë. Regjistrojeni me një numër të ri arke për të vazhduar shitjen."),
+                Assert.Equal((409, (object?)"Të dhënat fiskale të kësaj arke erdhën nga një kopje rezervë, prandaj ajo nuk mund të lëshojë më kupona. Krijoni një arkë të re (regjistër të ri) dhe regjistrojeni për të vazhduar shitjen."),
                     (restoredSq.StatusCode, restoredSq.Value));
-                Assert.Equal((409, (object?)"This till's fiscal data came from a backup. Onboard it under a new till number to keep selling."),
+                Assert.Equal((409, (object?)"This till's fiscal data came from a backup, so it can no longer issue coupons. Create a new till (new register) and onboard it to keep selling."),
                     (restoredEn.StatusCode, restoredEn.Value));
 
                 fake.Problem = new ProblemResponse(ProblemCodes.TenantUnbound, "unbound");

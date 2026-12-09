@@ -42,7 +42,7 @@ import { checkSefPristine, markSefRestored, SefLocalProcess, snapshotSef } from 
 import { loadOrCreateSefSecrets } from './sefSecrets'
 import { createApiRestarter, pairHome, readSyncStatus, unpairHome, type SyncLinkDeps } from './syncPair'
 import { loadSyncSecrets, type SyncSecrets } from './syncSecrets'
-import { prepareSefLocal } from './sefStartup'
+import { prepareSefLocal, sefPortForRestart } from './sefStartup'
 import { pollSefStatus, sefDownMessage, startSefStatusPolling, type SefLanguage, type SefMessageReason } from './sefStatus'
 import { PostgresProcess } from './postgres'
 import { CATCH_UP_DELAY_MS, startScheduler, type Scheduler } from './scheduler'
@@ -320,6 +320,7 @@ function registerIpc(
   launchSecret: string,
   tills: TillNetworkController,
   sync: SyncLinkDeps,
+  onSefResumed: () => void,
 ): void {
   const apiOrigin = new URL(apiUrl).origin
   const { config } = ctx
@@ -338,6 +339,7 @@ function registerIpc(
   const sefSnapshot = async () =>
     (await pathExists(sefDb))
       ? {
+          workDir: ctx.workDir,
           snapshot: (to: string) =>
             snapshotSef({ exe: ctx.sefExe, dataDir: ctx.paths.sefDir, to, spawn: ctx.tools.spawn }).catch((err: unknown) => {
               console.error(`[backup] fiscal store snapshot failed: ${errorText(err)}`)
@@ -402,13 +404,17 @@ function registerIpc(
         ...apiControl,
         verifyChain: () => fetchAuditVerify(apiUrl, launchSecret),
         sef: {
-          liveState: async () => {
+          liveState: async (exclusive) => {
+            if (!exclusive && !(await pathExists(sefDb))) return 'absent'
+            const pristine = await checkSefPristine({ exe: ctx.sefExe, dataDir: ctx.paths.sefDir, spawn: ctx.tools.spawn, exclusive })
             if (!(await pathExists(sefDb))) return 'absent'
-            return (await checkSefPristine({ exe: ctx.sefExe, dataDir: ctx.paths.sefDir, spawn: ctx.tools.spawn })) ? 'pristine' : 'not-pristine'
+            return pristine ? 'pristine' : 'not-pristine'
           },
           setAside: () => setAsidePristineSefDb(ctx.paths.sefDir, new Date()),
           stop: () => supervisor!.pauseSef(),
-          start: () => supervisor!.resumeSef(),
+          start: async () => {
+            if (await supervisor!.resumeSef()) onSefResumed()
+          },
           markRestored: (dataDir) => markSefRestored({ exe: ctx.sefExe, dataDir, spawn: ctx.tools.spawn }),
           place: (from) => placeSefDb(from, ctx.paths.sefDir, new Date()),
         },
@@ -418,9 +424,11 @@ function registerIpc(
         console.error(`[sef] fiscal store from the backup was not placed: ${restored.sefError}`)
         notifySefReason('restore-sef-failed')
       }
-      if (restored.ok && restored.sefWarning) {
-        console.error(`[sef] fiscal store kept, the pristine check failed: ${restored.sefWarning}`)
-        notifySefReason('restore-sef-unchecked')
+      if (restored.ok && restored.sefWarning) console.error(`[sef] fiscal store kept: ${restored.sefWarning}`)
+      if (restored.ok && restored.sefReason) {
+        notifySefReason(
+          restored.sefReason === 'running' ? 'restore-sef-running' : restored.sefReason === 'has-data' ? 'restore-sef-kept' : 'restore-sef-unchecked',
+        )
       }
       const result = await settleVerify(restored, {
         confirmKeep,
@@ -980,7 +988,27 @@ async function start(): Promise<void> {
   })
 
   const sef = sefPlan?.env ? new SefLocalProcess({ exePath: sefExe, port: sefPlan.port, env: sefPlan.env, spawn }) : undefined
-  supervisor = new Supervisor({ pg, api, sef })
+  let apiTillPort = tillPort
+  const moveSefIfPortTaken = async () => {
+    if (!sef || !sefPlan) return
+    const port = await sefPortForRestart(sefPlan.port, { isPortFree: (p) => isPortFree(p), getFreePort, reservedPorts: [apiPort, pgPort, config.tillPort, ...(apiTillPort === undefined ? [] : [apiTillPort])] })
+    if (port === sefPlan.port) return
+    console.error(`[sef] port ${sefPlan.port} is taken by another program; moving Sef.Local to ${port}`)
+    sefPlan.port = port
+    sefPlan.url = `http://127.0.0.1:${port}`
+    sef.move(port)
+    await backupQueue
+      .exclusive(async () => {
+        await supervisor!.stopApi()
+        api.setEnv(apiEnv(apiTillPort))
+        await supervisor!.startApi()
+      })
+      .catch((err: unknown) => {
+        void shutdown.fail(`The API could not be restarted: ${errorText(err)}`)
+        throw err
+      })
+  }
+  supervisor = new Supervisor({ pg, api, sef, beforeSefRestart: sef ? moveSefIfPortTaken : undefined })
   let sefDown = false
   if (sefPlan?.dead) {
     sefDown = true
@@ -1013,7 +1041,8 @@ async function start(): Promise<void> {
     throw err
   }
   await markVersion(paths.dataDir, appVersion)
-  if (sefPlan && sef && !sefDown) {
+  const startPolling = () => {
+    if (!sefPlan || !sef || stopSefPolling) return
     stopSefPolling = startSefStatusPolling({
       poll: () => pollSefStatus({ url: sefPlan.url, token: sefPlan.token }),
       notify: notifyUser,
@@ -1021,6 +1050,7 @@ async function start(): Promise<void> {
       language: sefLanguage,
     })
   }
+  if (!sefDown) startPolling()
   const tills = new TillNetworkController({
     initial: { enabled: config.tillNetwork, port: config.tillPort },
     startedPort: tillPort,
@@ -1037,6 +1067,7 @@ async function start(): Promise<void> {
     restartApi: (till) =>
       backupQueue.exclusive(async () => {
         await supervisor!.stopApi()
+        apiTillPort = till
         api.setEnv(apiEnv(till))
         await supervisor!.startApi()
       }),
@@ -1069,7 +1100,10 @@ async function start(): Promise<void> {
         throw err
       }),
   }
-  registerIpc(ctx, apiUrl, launchSecret, tills, sync)
+  registerIpc(ctx, apiUrl, launchSecret, tills, sync, () => {
+    sefDown = false
+    startPolling()
+  })
   mainWindow = await createMainWindow(apiUrl, launchSecret)
   shutdown.markStarted()
 }

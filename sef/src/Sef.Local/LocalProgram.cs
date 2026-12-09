@@ -21,6 +21,7 @@ public sealed class LocalProgram
     {
         if (LocalCli.IsCommand(args)) return await LocalCli.RunAsync(args, Console.Out, Console.Error);
 
+        LocalThreadPool.EnsureMinimum();
         var builder = WebApplication.CreateBuilder(args);
         var environment = builder.Environment;
 
@@ -81,6 +82,7 @@ public sealed class LocalProgram
         builder.Services.AddSingleton<IKeyStore>(keyStore);
         builder.Services.AddSingleton<IMonotonicClock, TickCountClock>();
         builder.Services.AddSingleton(new ClockGuardOptions());
+        builder.Services.AddSingleton<IClockFloor, LocalClockFloor>();
         builder.Services.AddSingleton<ClockGuard>();
         builder.Services.AddSingleton<ISigningGuard, LocalSigningGuard>();
         builder.Services.AddSefEngine(builder.Configuration, atkOptions, out var atkClient);

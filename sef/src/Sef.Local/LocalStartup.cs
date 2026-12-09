@@ -1,5 +1,18 @@
 namespace Sef.Local;
 
+public static class LocalThreadPool
+{
+    public const int MinimumWorkers = 64;
+
+    public static int EnsureMinimum(int workers = MinimumWorkers)
+    {
+        ThreadPool.GetMinThreads(out var current, out var io);
+        if (current < workers) ThreadPool.SetMinThreads(workers, io);
+        ThreadPool.GetMinThreads(out current, out _);
+        return current;
+    }
+}
+
 public sealed record LocalStartupResult(int ExitCode, string? Message, LocalOptions? Options, InstanceLock? Lock)
 {
     private static readonly string[] PortKeys =

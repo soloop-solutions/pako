@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Sef.Core.Issuing;
 using Sef.Core.Store;
 using Sef.Fiscal.Xk.Issuing;
@@ -67,12 +68,42 @@ public class LocalStoreTests
         await using var db = store.NewContext();
 
         Assert.False(db.Database.HasPendingModelChanges());
-        Assert.Equal(["InitialLocalSchema"], db.Database.GetAppliedMigrations().Select(m => m[(m.IndexOf('_') + 1)..]));
+        Assert.Equal(["InitialLocalSchema", "LocalClockFloorOverride"], db.Database.GetAppliedMigrations().Select(m => m[(m.IndexOf('_') + 1)..]));
         Assert.Equal(
             ["__EFMigrationsHistory", "__EFMigrationsLock", "api_credentials", "audit_events", "coupons", "local_settings", "register_certificates", "registers", "transmission_log"],
             (await Names(store, "table")).Where(n => !n.StartsWith("sqlite_")).Order(StringComparer.Ordinal));
         var settings = await db.Settings.AsNoTracking().SingleAsync();
         Assert.Equal((1, null, null, null), (settings.Id, settings.TenantId, settings.BoundAt, settings.RestoredAt));
+    }
+
+    [Fact]
+    public async Task ClockFloorMigration_ExistingStore_KeepsDataAndTriggers()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sef-local-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var tenant = Guid.NewGuid();
+            await using (var db = new LocalDbContext(new DbContextOptionsBuilder<LocalDbContext>().UseSqlite(LocalDbContext.ConnectionString(directory)).Options))
+            {
+                await db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>().MigrateAsync("20261208181554_InitialLocalSchema");
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE local_settings SET \"TenantId\" = {tenant} WHERE \"Id\" = 1");
+                Assert.Equal(["20261208181554_InitialLocalSchema"], await db.Database.GetAppliedMigrationsAsync());
+
+                await db.Database.MigrateAsync();
+
+                var settings = await db.Settings.AsNoTracking().SingleAsync();
+                Assert.Equal((tenant, (DateTime?)null, (string?)null), (settings.TenantId!.Value, settings.ClockFloor, settings.ClockFloorMarks));
+                var changed = await Record.ExceptionAsync(() => db.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE local_settings SET \"TenantId\" = {Guid.NewGuid()} WHERE \"Id\" = 1"));
+                Assert.Contains(WriteOnceFragment, changed?.Message);
+            }
+        }
+        finally
+        {
+            LocalStore.ClearPool(directory);
+            Directory.Delete(directory, true);
+        }
     }
 
     [Fact]

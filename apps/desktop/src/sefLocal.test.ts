@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildApiEnv } from './api'
-import { buildSefLocalEnv, checkSefPristine, markSefRestored, SefCliError, SefLocalProcess, snapshotSef } from './sefLocal'
+import { buildSefLocalEnv, checkSefPristine, isAtkTestHost, markSefRestored, SefCliError, SefLocalProcess, snapshotSef } from './sefLocal'
 import { buildChildEnv } from './spawn'
 import { ChildExitError } from './types'
 import type { ChildLike } from './types'
@@ -29,6 +29,24 @@ describe('sefEnv', () => {
     expect(test.SEF_ATK_CA_ROOT_PEM).toBe('-----BEGIN CERTIFICATE-----\nX')
   })
 
+  it.each([
+    'https://FISKALIZIMI-TEST.ATK-KS.ORG/api',
+    'https://user:pass@fiskalizimi-test.atk-ks.org/api',
+    'https://fiskalizimi-test.atk-ks.org:8443/api',
+    'https://fiskalizimi-test.atk-ks.org./api',
+    'https://fiskalizimi-test.atk-ks.org../api',
+  ])('sefEnv: test host spelled %s -> Staging', (baseUrl) => {
+    expect(isAtkTestHost(baseUrl)).toBe(true)
+    expect(buildSefLocalEnv({ port: 6100, dataDir: '/d/sef', token, masterKey, atk: { applicationId: '7', baseUrl } }).ASPNETCORE_ENVIRONMENT).toBe('Staging')
+  })
+
+  it.each(['https://fiskalizimi.atk-ks.org', 'https://fiskalizimi-test.atk-ks.org.evil.example', 'https://xfiskalizimi-test.atk-ks.org'])(
+    'sefEnv: %s is not the test host',
+    (baseUrl) => {
+      expect(isAtkTestHost(baseUrl)).toBe(false)
+    },
+  )
+
   it('sefEnv: key and token only in the sef child env, never in buildApiEnv\'s master key', () => {
     const sefEnv = buildSefLocalEnv({ port: 6100, dataDir: '/d/sef', token, masterKey, atk })
     expect(sefEnv.SEF_KEY).toBe(masterKey)
@@ -51,6 +69,32 @@ describe('sefEnv', () => {
 })
 
 describe('SefLocalProcess', () => {
+  it('move: the next spawn listens on the new port and health checks follow it', async () => {
+    const envs: (Record<string, string> | undefined)[] = []
+    const urls: string[] = []
+    const sef = new SefLocalProcess({
+      exePath: '/r/sef/Sef.Local',
+      port: 6100,
+      env: { SEF_LOCAL_TOKEN: token, ASPNETCORE_URLS: 'http://127.0.0.1:6100' },
+      spawn: (_cmd, _args, o) => {
+        envs.push(o?.env)
+        return { pid: 1, on() {}, kill() {} }
+      },
+      fetch: async (u) => {
+        urls.push(u)
+        return { status: 200 }
+      },
+      now: () => 0,
+      sleep: async () => {},
+    })
+    sef.move(6200)
+    await sef.start()
+    await sef.waitHealthy(1000)
+    expect(envs[0]).toEqual({ SEF_LOCAL_TOKEN: token, ASPNETCORE_URLS: 'http://127.0.0.1:6200' })
+    expect(urls).toEqual(['http://127.0.0.1:6200/healthz'])
+    expect(sef.url).toBe('http://127.0.0.1:6200')
+  })
+
   it('SefLocalProcess: health wait, exit 75 is a ChildExitError', async () => {
     const calls: { cmd: string; args: string[]; env?: Record<string, string> }[] = []
     let n = 0
@@ -214,6 +258,13 @@ describe('sef cli wrappers', () => {
     await expect(run(1, 'is-pristine failed: disk I/O error').result).rejects.toThrow(/disk I\/O error/)
     await expect(run(78, 'newer schema').result).rejects.toMatchObject({ code: 78, reason: 'newer-schema' })
     await expect(run(75).result).rejects.toBeInstanceOf(SefCliError)
+  })
+
+  it('checkSefPristine --exclusive: passes the flag, 75 is a running error', async () => {
+    const { calls, spawn } = cliSpawn(75, 'Another Sef.Local instance holds sef.lock')
+    const err = await checkSefPristine({ exe, dataDir, spawn, exclusive: true }).catch((e) => e)
+    expect(calls[0]!.args).toEqual(['is-pristine', '--data', dataDir, '--exclusive'])
+    expect(err).toMatchObject({ code: 75, reason: 'running' })
   })
 
   it('a spawn error rejects', async () => {

@@ -1,3 +1,5 @@
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Sef.Contracts;
 using Sef.Core.Sending;
@@ -66,6 +68,36 @@ public class RestoreTests
 
             await ClockGuardTests.Issued(restored, fresh, "new-till");
             await ClockGuardTests.Refused(await ClockGuardTests.Post(restored, frozen, "old-till"), ProblemCodes.RegisterRestored);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task Restored_OnboardFrozenRegister_Refused_RegisterRestored_NoAtkCall()
+    {
+        var directory = LocalHost.NewDirectory();
+        var tenant = Guid.NewGuid();
+        try
+        {
+            Guid frozen;
+            await using (var host = await LocalHost.StartAsync(directory: directory, tenantId: tenant))
+            {
+                frozen = await host.OnboardedRegisterAsync(1, 1);
+            }
+
+            Assert.Equal(0, await MarkRestored(directory));
+
+            await using var restored = await LocalHost.StartAsync(directory: directory, tenantId: tenant);
+            var response = await restored.Client.PostAsJsonAsync($"/v1/registers/{frozen}/onboard",
+                new OnboardRegisterRequest("123456", "Biznesi Test", ReplaceUnreadableKey: true), JsonSerializerOptions.Web);
+
+            var problem = await ClockGuardTests.Refused(response, ProblemCodes.RegisterRestored);
+            Assert.Contains("new register", problem.Message);
+            Assert.Equal(0, restored.Atk.Calls);
+            Assert.Equal(0, await restored.WithStoreAsync(db => db.AuditEvents.CountAsync(e => e.Kind == AuditKinds.RegisterOnboarded)));
         }
         finally
         {

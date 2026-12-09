@@ -2212,10 +2212,10 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
     <value>The fiscal service on this PC already belongs to another company.</value>
   </data>
   <data name="PosSefClockRejected" xml:space="preserve">
-    <value>This PC's clock is wrong, so no fiscal coupon can be signed. Correct the Windows date and time.</value>
+    <value>This PC's clock is wrong, so no fiscal coupon can be signed. Correct the Windows date and time: small forward and backward corrections heal after about a minute; a large forward jump needs a restart of PAKO.</value>
   </data>
   <data name="PosSefRegisterRestored" xml:space="preserve">
-    <value>This till's fiscal data came from a backup. Onboard it under a new till number to keep selling.</value>
+    <value>This till's fiscal data came from a backup, so it can no longer issue coupons. Create a new till (new register) and onboard it to keep selling.</value>
   </data>
   <data name="SyncPairingCodeInvalid" xml:space="preserve">
     <value>This pairing code is wrong or has expired. Create a new one in the cloud.</value>

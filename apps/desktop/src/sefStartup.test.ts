@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AtkConfig } from './atkConfig'
 import { resolvePaths } from './paths'
-import { prepareSefLocal, type SefStartupDeps } from './sefStartup'
+import { prepareSefLocal, sefPortForRestart, type SefStartupDeps } from './sefStartup'
 
 const paths = resolvePaths('/data')
 const atk: AtkConfig = { applicationId: '5', baseUrl: 'https://fiskalizimi-test.atk-ks.org' }
@@ -29,15 +29,41 @@ describe('prepareSefLocal', () => {
     expect(await prepareSefLocal(paths, d)).toBeNull()
   })
 
-  it('invalid atk config: attempted-but-dead, api still gets sef url and token, no process env', async () => {
+  it('invalid atk config: attempted-but-dead on an unreachable port with a session-only token, no secrets read', async () => {
+    const loadSecrets = vi.fn(async () => ({ ok: true as const, masterKey: 'mk', token: 'tok', created: false }))
+    const getFreePort = vi.fn(async () => 7001)
     const d = deps({
       readAtk: async () => {
         throw new Error('ATK config baseUrl must be an https URL')
       },
+      loadSecrets,
+      getFreePort,
     })
     const plan = await prepareSefLocal(paths, d)
-    expect(plan).toMatchObject({ url: 'http://127.0.0.1:7001', token: 'tok', env: null, dead: 'config' })
+    expect(plan).toMatchObject({ port: 1, url: 'http://127.0.0.1:1', env: null, dead: 'config' })
+    expect(plan?.token).toMatch(/^sef_[0-9a-f]{32}_[A-Za-z0-9_-]{43}$/)
+    expect(plan?.token).not.toBe('tok')
+    expect(loadSecrets).not.toHaveBeenCalled()
+    expect(getFreePort).not.toHaveBeenCalled()
     expect(d.onConfigError).toHaveBeenCalledWith('ATK config baseUrl must be an https URL')
+  })
+
+  it.each([
+    ['sef.db', `${paths.sefDir}/sef.db`],
+    ['sef-secrets.json', paths.sefSecretsFile],
+  ])('no atk config but an existing %s: fiscal intent, dead config plan and notice', async (_name, existing) => {
+    const loadSecrets = vi.fn(async () => ({ ok: true as const, masterKey: 'mk', token: 'tok', created: false }))
+    const d = deps({
+      readAtk: async () => null,
+      loadSecrets,
+      pathExists: async (p) => p.replace(/\\/g, '/') === existing.replace(/\\/g, '/'),
+    })
+    const plan = await prepareSefLocal(paths, d)
+    expect(plan).toMatchObject({ port: 1, url: 'http://127.0.0.1:1', env: null, dead: 'config' })
+    expect(plan?.token).not.toBe('tok')
+    expect(loadSecrets).not.toHaveBeenCalled()
+    expect(d.onConfigError).toHaveBeenCalledTimes(1)
+    expect((d.onConfigError as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).toContain('atk.json is missing')
   })
 
   it('encryption unavailable with atk.json: dead plan with an in-memory token and no secrets file', async () => {
@@ -58,8 +84,9 @@ describe('prepareSefLocal', () => {
     const plan = await prepareSefLocal(paths, d)
     expect(plan?.env).toBeNull()
     expect(plan?.dead).toBe('unhealthy')
-    expect(plan?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-    expect(plan?.token).toBeTruthy()
+    expect(plan?.url).toBe('http://127.0.0.1:1')
+    expect(plan?.token).toMatch(/^sef_[0-9a-f]{32}_[A-Za-z0-9_-]{43}$/)
+    expect(plan?.token).not.toBe('tok')
   })
 
   it('enabled: free port in env, api sef url and token', async () => {
@@ -101,5 +128,23 @@ describe('prepareSefLocal', () => {
     const d = deps()
     await prepareSefLocal(paths, d)
     expect(JSON.stringify((d.log as ReturnType<typeof vi.fn>).mock.calls)).not.toMatch(/tok|mk/)
+  })
+})
+
+describe('sefPortForRestart', () => {
+  it('keeps the port while it is free', async () => {
+    const getFreePort = vi.fn(async () => 7100)
+    expect(await sefPortForRestart(7001, { isPortFree: async () => true, getFreePort, reservedPorts: [6000] })).toBe(7001)
+    expect(getFreePort).not.toHaveBeenCalled()
+  })
+
+  it('port taken: a fresh port that is neither reserved nor the old one', async () => {
+    const offered = [6000, 7001, 7200]
+    const port = await sefPortForRestart(7001, {
+      isPortFree: async () => false,
+      getFreePort: async () => offered.shift()!,
+      reservedPorts: [6000],
+    })
+    expect(port).toBe(7200)
   })
 })

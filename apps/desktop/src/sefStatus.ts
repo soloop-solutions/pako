@@ -21,6 +21,8 @@ export type SefMessageReason =
   | 'snapshot-failed'
   | 'restore-sef-failed'
   | 'restore-sef-unchecked'
+  | 'restore-sef-running'
+  | 'restore-sef-kept'
 
 export const SEF_POLL_INTERVAL_MS = 5 * 60 * 1000
 
@@ -54,8 +56,10 @@ const DOWN_TEXT: Record<SefLanguage, Record<SefMessageReason, string>> = {
     encryption: 'Secure key storage is not available on this PC, so the fiscal service cannot start. Sales cannot be fiscalised until then.',
     'restored-frozen': 'Tills from the backup were restored frozen: onboard them under a new till number to keep selling.',
     'snapshot-failed': 'The backup was saved without the fiscal data of this PC, so it is not complete. Check the logs and make a new backup.',
-    'restore-sef-failed': 'The data was restored, but the fiscal data from the backup could not be put in place. The fiscal data of this PC was not changed. Check the logs.',
+    'restore-sef-failed': 'The data was restored, but the fiscal data from the backup could not be put in place. If this PC had an empty fiscal store, it was set aside and a new empty one is used, so tills must be onboarded again. Check the logs.',
     'restore-sef-unchecked': 'The data was restored, but PAKO could not check whether the fiscal data on this PC is empty, so it was kept and the fiscal data from the backup was not put in place. Check the logs.',
+    'restore-sef-running': 'The data was restored, but the fiscal service of this PC is still running, so the fiscal data from the backup was not put in place. Close it and restore again.',
+    'restore-sef-kept': 'The data was restored. The fiscal data of the backup was not restored because this PC already has fiscal data.',
   },
   sq: {
     lock: 'Shërbimi fiskal po punon tashmë në një dritare ose proces tjetër të PAKO. Mbyllni dhe rinisni PAKO. Shitjet nuk fiskalizohen deri atëherë.',
@@ -67,8 +71,10 @@ const DOWN_TEXT: Record<SefLanguage, Record<SefMessageReason, string>> = {
     encryption: 'Ruajtja e sigurt e çelësave nuk është e disponueshme në këtë kompjuter, ndaj shërbimi fiskal nuk mund të niset. Shitjet nuk fiskalizohen deri atëherë.',
     'restored-frozen': 'Arkat nga kopja rezervë u rikthyen të ngrira: regjistrojini me një numër të ri arke që të vazhdoni shitjen.',
     'snapshot-failed': 'Kopja rezervë u ruajt pa të dhënat fiskale të këtij kompjuteri, prandaj nuk është e plotë. Kontrolloni regjistrat dhe bëni një kopje të re rezervë.',
-    'restore-sef-failed': 'Të dhënat u rikthyen, por të dhënat fiskale nga kopja rezervë nuk u vendosën. Të dhënat fiskale të këtij kompjuteri nuk u ndryshuan. Kontrolloni regjistrat.',
+    'restore-sef-failed': 'Të dhënat u rikthyen, por të dhënat fiskale nga kopja rezervë nuk u vendosën. Nëse ky kompjuter kishte të dhëna fiskale bosh, ato u vendosën mënjanë dhe përdoren të dhëna të reja bosh, prandaj arkat duhet të regjistrohen përsëri. Kontrolloni regjistrat.',
     'restore-sef-unchecked': 'Të dhënat u rikthyen, por PAKO nuk mundi të kontrollojë nëse të dhënat fiskale në këtë kompjuter janë bosh, prandaj ato u ruajtën dhe të dhënat fiskale nga kopja rezervë nuk u vendosën. Kontrolloni regjistrat.',
+    'restore-sef-running': 'Të dhënat u rikthyen, por shërbimi fiskal i këtij kompjuteri po punon ende, prandaj të dhënat fiskale nga kopja rezervë nuk u vendosën. Mbylleni dhe bëni rikthimin përsëri.',
+    'restore-sef-kept': 'Të dhënat u rikthyen. Të dhënat fiskale të kopjes rezervë nuk u rikthyen, sepse ky kompjuter ka tashmë të dhëna fiskale.',
   },
 }
 

@@ -104,9 +104,12 @@ pnpm --filter web build
 
 ## SEF
 
-- `sef/` holds the fiscal service: `src/Sef.Fiscal.Xk` (ATK protocol, signing, issuing), `Sef.Core` (key store,
-  numbering, send policy), `Sef.Contracts`, `Sef.Client` (typed HTTP client), `Sef.Cloud` (host, own Postgres schema
-  `sef`, one squashed migration `InitialSefSchema`), `tests/Sef.Tests`. `Sef.*` never references `Pako.*`.
+- `sef/` holds the fiscal service: `src/Sef.Fiscal.Xk` (ATK protocol, signing, issuing), `Sef.Core` (engine: key store,
+  numbering, send policy, `SefStoreContext`, signing guard), `Sef.Hosting` (shared controllers and middleware),
+  `Sef.Contracts`, `Sef.Client` (typed HTTP client), `Sef.Cloud` (Postgres host, schema `sef`, one squashed migration
+  `InitialSefSchema`) and `Sef.Local` (SQLite host, the desktop sidecar). Tests: `tests/Sef.Tests` (Cloud),
+  `tests/Sef.Local.Tests`, and `tests/Sef.Conformance`, a host-agnostic suite run on both Cloud and Local: a behaviour
+  change must pass on both. `Sef.*` never references `Pako.*`.
 - PAKO picks the coupon path with `Sef:Mode`: `InProcess` (default, PAKO signs and sends), `Shadow` (PAKO signs, SEF
   gets Training copies), `Remote` (SEF signs). Shadow and Remote need `Sef:BaseUrl`; each company's SEF
   credential is stored encrypted in `sef_credentials` (platform admin, `PUT api/companies/{id}/pos/sef-credential`,
@@ -119,6 +122,18 @@ pnpm --filter web build
   Rollback: drain `SefManaged` rows with `POST pos/sef/sync` before InProcess; after switching back to Remote and
   before any sale, run `atk-verify` on every linked register and confirm the SEF `couponIdFloor` (section 7). Remote
   sales refuse with 409 `PosSefFloorStale` while PAKO holds a self-issued coupon above `pos_registers.SefCouponIdFloor`.
+- `Local` (desktop only): PAKO talks to Sef.Local over `http://127.0.0.1`; needs `Desktop:Enabled`, `Sef:BaseUrl` and
+  `Sef:LocalToken`; never reads `Sef:AllowRemote`. Sef.Local sends to ATK on its own (no manual submit). A desktop with
+  an `atk.json`, a `sef/sef.db` or a `sef-secrets.json` and a broken or missing Sef.Local config fails sales, it never
+  falls back to InProcess. Runbook, restore, clock guard and
+  Windows steps: `docs/SEF_CUTOVER.md` section 11; Sef.Local settings and CLI: `sef/README.md`.
+- `sef.db` (Sef.Local) is never rolled back by a desktop restore: the backup's copy is placed only over an absent or
+  pristine store, frozen by `mark-restored` (onboarding a frozen register is refused; create a new till and onboard it).
+- Sef.Local gotchas: coupons share one `IssuedAt` floor per tenant (a far-ahead clock blocks signing until support runs the audited, lock-gated `Sef.Local reset-clock-floor`, `docs/SEF_CUTOVER.md` 11.5); write-once
+  triggers only hold with `PRAGMA recursive_triggers=ON` (set on every connection by `SqlitePragmas`; without it
+  `INSERT OR REPLACE` bypasses them); `VACUUM INTO` output must be switched to WAL or `SchemaGuard` and the host exit 78;
+  Sef.Local refuses Kestrel and `HTTP_PORTS` config, so the desktop's `SefLocalProcess` spawns with a clean allowlisted env
+  and does not inherit `process.env`; `Pako.Tests` builds Sef.Local.
 - Dev fiscal key: Development may use it without the flag; Testing needs `Pako:AllowDevFiscalKey`; every other
   environment refuses that flag at startup, and it must never be set in production. Dev databases from
   before Plan 3 must be recreated (migrations `AddSefRemoteSupport` and SEF `InitialSefSchema` were regenerated).

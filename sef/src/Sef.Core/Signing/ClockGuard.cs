@@ -12,28 +12,32 @@ public sealed class ClockGuardOptions
     public TimeSpan JumpTolerance { get; init; } = TimeSpan.FromMinutes(2);
     public TimeSpan AtkDriftLimit { get; init; } = TimeSpan.FromMinutes(5);
     public TimeSpan AtkReanchorWithin { get; init; } = TimeSpan.FromMinutes(2);
+    public TimeSpan StableReanchorAfter { get; init; } = TimeSpan.FromSeconds(60);
+    public TimeSpan StableTolerance { get; init; } = TimeSpan.FromSeconds(2);
+    public TimeSpan ForwardHealLimit { get; init; } = TimeSpan.FromHours(2);
 }
 
-public sealed record ClockRefusal(Guid TenantId, DateTimeOffset At, string Reason);
+public sealed record ClockRefusal(Guid TenantId, DateTimeOffset At, string Reason, string Kind = AuditKinds.ClockRefused);
 
 public sealed class ClockGuard
 {
     private sealed record Mark(DateTimeOffset Wall, long Mono);
 
-    private static readonly string Training = CouponKind.Training.ToString();
-
     private readonly TimeProvider _wall;
     private readonly IMonotonicClock _mono;
     private readonly ClockGuardOptions _options;
     private readonly ILogger<ClockGuard> _logger;
+    private readonly IClockFloor _floor;
     private readonly ConcurrentDictionary<Guid, DateTimeOffset> _highest = new();
     private readonly ConcurrentDictionary<Guid, bool> _refusing = new();
     private readonly ConcurrentQueue<ClockRefusal> _refusals = new();
     private Mark _anchor;
     private Mark? _atk;
+    private Mark? _jumpSeen;
 
-    public ClockGuard(TimeProvider wall, IMonotonicClock mono, ClockGuardOptions options, ILogger<ClockGuard> logger)
+    public ClockGuard(TimeProvider wall, IMonotonicClock mono, ClockGuardOptions options, ILogger<ClockGuard> logger, IClockFloor? floor = null)
     {
+        _floor = floor ?? CouponClockFloor.Instance;
         _wall = wall;
         _mono = mono;
         _options = options;
@@ -96,7 +100,7 @@ public sealed class ClockGuard
             {
                 db.AuditEvents.Add(new SefAuditEvent
                 {
-                    Id = Guid.NewGuid(), TenantId = refusal.TenantId, Kind = AuditKinds.ClockRefused, At = refusal.At.UtcDateTime, Detail = refusal.Reason,
+                    Id = Guid.NewGuid(), TenantId = refusal.TenantId, Kind = refusal.Kind, At = refusal.At.UtcDateTime, Detail = refusal.Reason,
                 });
             }
             await db.SaveChangesAsync(ct);
@@ -127,10 +131,13 @@ public sealed class ClockGuard
         }
         var anchor = Volatile.Read(ref _anchor);
         var jump = now - anchor.Wall - TimeSpan.FromMilliseconds(mono - anchor.Mono);
-        if (jump.Duration() > _options.JumpTolerance)
+        if (jump.Duration() > _options.JumpTolerance && (jump > _options.ForwardHealLimit || !StableSinceJump(tenantId, anchor, jump, now, mono)))
         {
-            return $"The computer clock jumped by {Minutes(jump)} minutes while Sef.Local was running. Set the correct date and time before issuing.";
+            return $"The computer clock jumped by {Minutes(jump)} minutes while Sef.Local was running. " + (jump > _options.ForwardHealLimit
+                ? "Set the correct date and time and restart PAKO."
+                : "Set the correct date and time; issuing resumes once the clock has run steadily for a minute.");
         }
+        Volatile.Write(ref _jumpSeen, null);
 
         if (atk is not null)
         {
@@ -143,15 +150,34 @@ public sealed class ClockGuard
         return null;
     }
 
+    private bool StableSinceJump(Guid tenantId, Mark anchor, TimeSpan jump, DateTimeOffset now, long mono)
+    {
+        var seen = Volatile.Read(ref _jumpSeen);
+        var current = new Mark(now, mono);
+        if (seen is null)
+        {
+            Volatile.Write(ref _jumpSeen, current);
+            return false;
+        }
+        var monoElapsed = TimeSpan.FromMilliseconds(mono - seen.Mono);
+        if ((now - seen.Wall - monoElapsed).Duration() > _options.StableTolerance)
+        {
+            Volatile.Write(ref _jumpSeen, current);
+            return false;
+        }
+        if (monoElapsed < _options.StableReanchorAfter) return false;
+        Volatile.Write(ref _anchor, current);
+        var detail = $"Re-anchored after the clock ran steady for {(int)monoElapsed.TotalSeconds} s following a jump of {Minutes(jump)} minutes: " +
+            $"anchor {anchor.Wall:yyyy-MM-dd HH:mm:ss} UTC -> {now:yyyy-MM-dd HH:mm:ss} UTC.";
+        _refusals.Enqueue(new ClockRefusal(tenantId, now, detail, AuditKinds.ClockReanchored));
+        _logger.LogWarning("Fiscal signing re-anchored for tenant {TenantId}: {Detail}", tenantId, detail);
+        return true;
+    }
+
     private async Task<DateTimeOffset> HighestAsync(SefStoreContext db, Guid tenantId, CancellationToken ct)
     {
         if (_highest.TryGetValue(tenantId, out var cached)) return cached;
-        var stored = await db.Coupons.AsNoTracking()
-            .Where(c => c.TenantId == tenantId && c.Kind != Training)
-            .OrderByDescending(c => c.IssuedAt)
-            .Select(c => (DateTime?)c.IssuedAt)
-            .FirstOrDefaultAsync(ct);
-        var highest = stored is { } s ? new DateTimeOffset(DateTime.SpecifyKind(s, DateTimeKind.Utc)) : DateTimeOffset.MinValue;
+        var highest = await _floor.HighestAsync(db, tenantId, ct);
         return _highest.AddOrUpdate(tenantId, highest, (_, current) => current > highest ? current : highest);
     }
 

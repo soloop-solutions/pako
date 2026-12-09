@@ -50,6 +50,22 @@ public class LocalHostTests
     }
 
     [Fact]
+    public void ThreadPool_RaisedToFloor_NeverLowered()
+    {
+        ThreadPool.GetMinThreads(out var workers, out var io);
+        try
+        {
+            Assert.True(LocalThreadPool.EnsureMinimum() >= LocalThreadPool.MinimumWorkers);
+            ThreadPool.SetMinThreads(LocalThreadPool.MinimumWorkers + 16, io);
+            Assert.Equal(LocalThreadPool.MinimumWorkers + 16, LocalThreadPool.EnsureMinimum());
+        }
+        finally
+        {
+            ThreadPool.SetMinThreads(Math.Max(workers, LocalThreadPool.MinimumWorkers), io);
+        }
+    }
+
+    [Fact]
     public async Task Auth_WrongToken_401()
     {
         await using var host = await LocalHost.StartAsync();
