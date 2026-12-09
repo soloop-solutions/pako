@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Pako.Api.Contracts;
@@ -18,6 +19,8 @@ public class HomeRegistry(PakoDbContext db, TimeProvider clock)
     public const int MaxOfflineAfterHours = 168;
     public const string UnmappedItemPrefix = "UnmappedItem:";
     public const string CloudMovesInHomedWarehouse = "CloudMovesInHomedWarehouse";
+    public static readonly TimeSpan RaceCheckInterval = TimeSpan.FromMinutes(15);
+    private static readonly ConcurrentDictionary<Guid, (DateTimeOffset At, string Homed)> RaceChecks = new();
     public const string UnmappedItemResolvedNote = "Resolved: the PC no longer reports this item as unmapped.";
 
     public async Task<SyncHome> CreateAsync(Guid companyId, string name)
@@ -210,6 +213,16 @@ public class HomeRegistry(PakoDbContext db, TimeProvider clock)
 
     private async Task CloudMovesInHomedWarehousesAsync(Guid companyId, Guid homeId, DateTimeOffset now, CancellationToken ct)
     {
+        var homed = await db.WarehouseHomes.AsNoTracking()
+            .Where(w => w.HomeId == homeId && w.CompanyId == companyId)
+            .OrderBy(w => w.WarehouseId)
+            .Select(w => w.WarehouseId)
+            .ToListAsync(ct);
+        var set = string.Join(",", homed);
+        if (RaceChecks.TryGetValue(homeId, out var last) && last.Homed == set && now - last.At < RaceCheckInterval) return;
+        RaceChecks[homeId] = (now, set);
+        if (homed.Count == 0) return;
+
         var flagged = await db.WarehouseHomes.AsNoTracking()
             .Where(w => w.HomeId == homeId && w.CompanyId == companyId)
             .Where(w => db.StockMoves.Any(m => m.CompanyId == companyId && db.StockLocations.Any(l =>

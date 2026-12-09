@@ -261,6 +261,22 @@ public sealed class SyncStatusTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Heartbeat_RaceCheck_ThrottledUntilIntervalOrHomedSetChanges()
+    {
+        var db = CloudDb();
+        db.WarehouseHomes.Add(new WarehouseHome { WarehouseId = _main, CompanyId = _c.Id, HomeId = _home, AssignedAt = T0 });
+        await db.SaveChangesAsync();
+        await HeartbeatAsync(Beat(T0), T0);
+
+        await BillAsync(_c, _c.Laptop, Mar1, 5, 118m);
+        await HeartbeatAsync(Beat(T0), T0.AddMinutes(1));
+        Assert.Empty(await DiscrepanciesAsync(DiscrepancyKind.WarehouseNotHomedHere));
+
+        await HeartbeatAsync(Beat(T0), T0 + HomeRegistry.RaceCheckInterval);
+        Assert.Equal(_main, Assert.Single(await DiscrepanciesAsync(DiscrepancyKind.WarehouseNotHomedHere)).WarehouseId);
+    }
+
+    [Fact]
     public void Flags_OfflineAfterConfiguredHours()
     {
         var home = new SyncHome { PairedAt = T0.AddDays(-2), LastSeenAt = T0.AddHours(-5), OfflineAfterHours = 6 };
