@@ -20,6 +20,8 @@ export interface SyncSecretsDeps {
   fs?: SyncSecretsFs
   randomBytes?: (n: number) => Buffer
   now?: () => Date
+  allowLoopbackHttp?: boolean
+  peek?: boolean
 }
 
 export type SyncSecretsResult =
@@ -37,15 +39,35 @@ interface StoredSyncSecrets {
 }
 
 export const HOME_TOKEN_SHAPE = /^pkh_[0-9a-f]{32}_[A-Za-z0-9_-]{43}$/
-export const GUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const GUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const EMPTY_GUID = /^[0-]+$/
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-function wellFormed(s: Omit<SyncSecrets, 'token'>): boolean {
+export function isGuid(value: unknown): value is string {
+  return typeof value === 'string' && GUID_SHAPE.test(value) && !EMPTY_GUID.test(value)
+}
+
+export function normalizeCloudUrl(raw: unknown, allowLoopbackHttp: boolean): string | null {
+  if (typeof raw !== 'string') return null
+  let url: URL
+  try {
+    url = new URL(raw.trim())
+  } catch {
+    return null
+  }
+  const httpOk = url.protocol === 'http:' && allowLoopbackHttp && LOOPBACK.has(url.hostname)
+  if (url.protocol !== 'https:' && !httpOk) return null
+  if (url.username || url.password || url.search || url.hash) return null
+  const path = url.pathname.endsWith('/') ? url.pathname : `${url.pathname}/`
+  return `${url.origin}${path}`
+}
+
+function wellFormed(s: Omit<SyncSecrets, 'token'>, allowLoopbackHttp: boolean): boolean {
   return (
-    GUID_SHAPE.test(s.homeId) &&
-    GUID_SHAPE.test(s.cloudCompanyId) &&
-    GUID_SHAPE.test(s.localCompanyId) &&
-    typeof s.cloudUrl === 'string' &&
-    /^https?:\/\//.test(s.cloudUrl) &&
+    isGuid(s.homeId) &&
+    isGuid(s.cloudCompanyId) &&
+    isGuid(s.localCompanyId) &&
+    normalizeCloudUrl(s.cloudUrl, allowLoopbackHttp) === s.cloudUrl &&
     typeof s.pairedAt === 'string' &&
     !Number.isNaN(Date.parse(s.pairedAt))
   )
@@ -56,8 +78,9 @@ export async function loadSyncSecrets(paths: DesktopPaths, deps: SyncSecretsDeps
   const now = deps.now ?? (() => new Date())
   if (!(await fs.exists(paths.syncSecretsFile))) return { ok: false, reason: 'absent' }
   if (!deps.safeStorage.isEncryptionAvailable()) return { ok: false, reason: 'encryption-unavailable' }
-  const opened = await tryOpen(paths.syncSecretsFile, fs, deps.safeStorage)
+  const opened = await tryOpen(paths.syncSecretsFile, fs, deps.safeStorage, deps.allowLoopbackHttp ?? false)
   if (opened) return { ok: true, ...opened }
+  if (deps.peek) return { ok: false, reason: 'unreadable' }
   const stamp = now().toISOString().replace(/[:.]/g, '-')
   const dir = nodePath.dirname(paths.syncSecretsFile)
   let aside = nodePath.join(dir, `sync-secrets.unreadable-${stamp}.json`)
@@ -69,7 +92,7 @@ export async function loadSyncSecrets(paths: DesktopPaths, deps: SyncSecretsDeps
 export async function saveSyncSecrets(paths: DesktopPaths, secrets: SyncSecrets, deps: SyncSecretsDeps): Promise<void> {
   const safe = deps.safeStorage
   if (!safe.isEncryptionAvailable()) throw new Error('Windows cannot protect the cloud credential on this PC.')
-  if (!HOME_TOKEN_SHAPE.test(secrets.token) || !wellFormed(secrets)) throw new Error('The pairing answer is not valid.')
+  if (!HOME_TOKEN_SHAPE.test(secrets.token) || !wellFormed(secrets, deps.allowLoopbackHttp ?? false)) throw new Error('The pairing answer is not valid.')
   const fs = deps.fs ?? realFs
   const randomBytes = deps.randomBytes ?? nodeRandomBytes
   const stored: StoredSyncSecrets = {
@@ -96,7 +119,7 @@ export async function deleteSyncSecrets(paths: DesktopPaths, deps: { fs?: SyncSe
   await (deps.fs ?? realFs).rm(paths.syncSecretsFile)
 }
 
-async function tryOpen(file: string, fs: SyncSecretsFs, safe: SafeStorageLike): Promise<SyncSecrets | null> {
+async function tryOpen(file: string, fs: SyncSecretsFs, safe: SafeStorageLike, allowLoopbackHttp: boolean): Promise<SyncSecrets | null> {
   const text = await fs.readFile(file)
   try {
     const stored = JSON.parse(text) as Partial<StoredSyncSecrets>
@@ -108,7 +131,7 @@ async function tryOpen(file: string, fs: SyncSecretsFs, safe: SafeStorageLike): 
       localCompanyId: stored.localCompanyId as string,
       pairedAt: stored.pairedAt as string,
     }
-    if (!wellFormed(fields)) return null
+    if (!wellFormed(fields, allowLoopbackHttp)) return null
     const token = safe.decryptString(Buffer.from(stored.sealedToken, 'base64'))
     if (!HOME_TOKEN_SHAPE.test(token)) return null
     return { ...fields, token }

@@ -139,6 +139,7 @@ describe('syncPair', () => {
       { cloudUrl: 'http://app.pako.example/', code, localCompanyId },
       { cloudUrl: 'https://app.pako.example/', code: '', localCompanyId },
       { cloudUrl: 'https://app.pako.example/', code, localCompanyId: 'nope' },
+      { cloudUrl: 'https://app.pako.example/', code, localCompanyId: '00000000-0000-0000-0000-000000000000' },
     ]
     for (const input of bad) {
       const { calls, deps } = setup()
@@ -211,5 +212,23 @@ describe('syncPair', () => {
     expect(normalizeCloudUrl('https://app.pako.example/?x=1', false)).toBeNull()
     expect(normalizeCloudUrl('ftp://app.pako.example/', true)).toBeNull()
     expect(normalizeCloudUrl(42, true)).toBeNull()
+  })
+
+  it('syncPair: zero GUID in the cloud answer writes nothing', async () => {
+    const zero = '00000000-0000-0000-0000-000000000000'
+    for (const body of [{ homeId: zero, cloudCompanyId, token }, { homeId, cloudCompanyId: zero, token }]) {
+      const { fs, restarts, deps } = setup({ status: 200, body })
+      expect((await pairHome({ cloudUrl: 'https://app.pako.example/', code, localCompanyId }, deps)).ok).toBe(false)
+      expect(fs.files.size).toBe(0)
+      expect(restarts).toEqual([])
+    }
+  })
+
+  it('syncStatus: a corrupt file stays in place', async () => {
+    const { fs, deps } = setup()
+    fs.files.set(paths.syncSecretsFile, '{not json')
+    expect(await readSyncStatus(deps)).toEqual({ paired: false, reason: 'unreadable' })
+    expect([...fs.files.keys()]).toEqual([paths.syncSecretsFile])
+    expect(fs.files.get(paths.syncSecretsFile)).toBe('{not json')
   })
 })

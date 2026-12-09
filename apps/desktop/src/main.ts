@@ -899,7 +899,7 @@ async function start(): Promise<void> {
     log: (message) => console.error(`[sef] ${message}`),
   })
 
-  const syncLoaded = await loadSyncSecrets(paths, { safeStorage })
+  const syncLoaded = await loadSyncSecrets(paths, { safeStorage, allowLoopbackHttp: !app.isPackaged })
   if (!syncLoaded.ok && syncLoaded.reason !== 'absent') {
     console.error(`[sync] the cloud credential could not be read (${syncLoaded.reason}); this PC runs unpaired until it is paired again`)
   }

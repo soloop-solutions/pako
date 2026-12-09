@@ -108,4 +108,33 @@ describe('syncSecrets', () => {
     await deleteSyncSecrets(paths, { fs })
     expect(fs.files.size).toBe(0)
   })
+
+  it('syncSecrets: a file the API would refuse loads as unreadable and is set aside', async () => {
+    const zero = '00000000-0000-0000-0000-000000000000'
+    for (const bad of [{ cloudUrl: 'http://app.pako.example/' }, { localCompanyId: zero }, { homeId: zero }, { cloudCompanyId: zero }]) {
+      const fs = memFs()
+      const raw = JSON.stringify({ version: 1, ...secrets, token: undefined, sealedToken: reversing.encryptString(token).toString('base64'), ...bad })
+      fs.files.set(paths.syncSecretsFile, raw)
+      expect(await loadSyncSecrets(paths, { safeStorage: reversing, fs })).toEqual({ ok: false, reason: 'unreadable' })
+      expect(fs.files.has(paths.syncSecretsFile)).toBe(false)
+      const aside = [...fs.files.keys()].filter((k) => k.includes('sync-secrets.unreadable-'))
+      expect(fs.files.get(aside[0]!)).toBe(raw)
+    }
+  })
+
+  it('syncSecrets: loopback http only when allowed, never saved otherwise', async () => {
+    const local = { ...secrets, cloudUrl: 'http://127.0.0.1:5248/' }
+    const fs = memFs()
+    await expect(saveSyncSecrets(paths, local, { safeStorage: reversing, fs })).rejects.toThrow()
+    expect(fs.files.size).toBe(0)
+    await saveSyncSecrets(paths, local, { safeStorage: reversing, fs, allowLoopbackHttp: true })
+    expect(await loadSyncSecrets(paths, { safeStorage: reversing, fs, allowLoopbackHttp: true })).toEqual({ ok: true, ...local })
+  })
+
+  it('syncSecrets: peek never moves a bad file', async () => {
+    const fs = memFs()
+    fs.files.set(paths.syncSecretsFile, '{not json')
+    expect(await loadSyncSecrets(paths, { safeStorage: reversing, fs, peek: true })).toEqual({ ok: false, reason: 'unreadable' })
+    expect([...fs.files.keys()]).toEqual([paths.syncSecretsFile])
+  })
 })

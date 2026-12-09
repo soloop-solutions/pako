@@ -3,9 +3,10 @@ import type { SafeStorageLike } from './config'
 import type { DesktopPaths } from './paths'
 import {
   deleteSyncSecrets,
-  GUID_SHAPE,
   HOME_TOKEN_SHAPE,
+  isGuid,
   loadSyncSecrets,
+  normalizeCloudUrl,
   saveSyncSecrets,
   type SyncSecrets,
   type SyncSecretsFs,
@@ -30,22 +31,7 @@ export interface SyncLinkDeps {
 
 const PAIR_TIMEOUT_MS = 20000
 const BUSY = 'PAKO is restoring a backup. Try again when it has finished.'
-const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]'])
-
-export function normalizeCloudUrl(raw: unknown, allowLoopbackHttp: boolean): string | null {
-  if (typeof raw !== 'string') return null
-  let url: URL
-  try {
-    url = new URL(raw.trim())
-  } catch {
-    return null
-  }
-  const httpOk = url.protocol === 'http:' && allowLoopbackHttp && LOOPBACK.has(url.hostname)
-  if (url.protocol !== 'https:' && !httpOk) return null
-  if (url.username || url.password || url.search || url.hash) return null
-  const path = url.pathname.endsWith('/') ? url.pathname : `${url.pathname}/`
-  return `${url.origin}${path}`
-}
+export { normalizeCloudUrl }
 
 function statusOf(s: SyncSecrets): SyncStatus {
   return { paired: true, homeId: s.homeId, cloudUrl: s.cloudUrl, cloudCompanyId: s.cloudCompanyId, localCompanyId: s.localCompanyId }
@@ -75,7 +61,7 @@ export async function pairHome(
   if (!cloudUrl) return { ok: false, error: 'Enter the cloud address, starting with https://.' }
   const code = typeof input.code === 'string' ? input.code.trim() : ''
   if (code.length === 0 || code.length > 64) return { ok: false, error: 'Enter the pairing code from the cloud Homes page.' }
-  if (typeof input.localCompanyId !== 'string' || !GUID_SHAPE.test(input.localCompanyId)) {
+  if (!isGuid(input.localCompanyId)) {
     return { ok: false, error: 'Choose the company on this PC to pair.' }
   }
   const localCompanyId = input.localCompanyId
@@ -100,10 +86,8 @@ export async function pairHome(
 
   const body = (await res.json().catch(() => null)) as { homeId?: unknown; cloudCompanyId?: unknown; token?: unknown } | null
   if (
-    typeof body?.homeId !== 'string' ||
-    !GUID_SHAPE.test(body.homeId) ||
-    typeof body.cloudCompanyId !== 'string' ||
-    !GUID_SHAPE.test(body.cloudCompanyId) ||
+    !isGuid(body?.homeId) ||
+    !isGuid(body.cloudCompanyId) ||
     typeof body.token !== 'string' ||
     !HOME_TOKEN_SHAPE.test(body.token)
   ) {
@@ -118,7 +102,7 @@ export async function pairHome(
     pairedAt: (deps.now ?? (() => new Date()))().toISOString(),
     token: body.token,
   }
-  await saveSyncSecrets(deps.paths, secrets, { safeStorage: deps.safeStorage, fs: deps.fs })
+  await saveSyncSecrets(deps.paths, secrets, { safeStorage: deps.safeStorage, fs: deps.fs, allowLoopbackHttp: deps.allowLoopbackHttp })
   await deps.restartApi(secrets)
   return { ok: true, status: statusOf(secrets) }
 }
@@ -130,8 +114,13 @@ export async function unpairHome(deps: SyncLinkDeps): Promise<SyncLinkResult> {
   return { ok: true, status: { paired: false } }
 }
 
-export async function readSyncStatus(deps: Pick<SyncLinkDeps, 'paths' | 'safeStorage' | 'fs' | 'now'>): Promise<SyncStatus> {
-  const loaded = await loadSyncSecrets(deps.paths, { safeStorage: deps.safeStorage, fs: deps.fs, now: deps.now })
+export async function readSyncStatus(deps: Pick<SyncLinkDeps, 'paths' | 'safeStorage' | 'fs' | 'allowLoopbackHttp'>): Promise<SyncStatus> {
+  const loaded = await loadSyncSecrets(deps.paths, {
+    safeStorage: deps.safeStorage,
+    fs: deps.fs,
+    allowLoopbackHttp: deps.allowLoopbackHttp,
+    peek: true,
+  })
   if (loaded.ok) return statusOf(loaded)
   return loaded.reason === 'absent' ? { paired: false } : { paired: false, reason: loaded.reason }
 }
