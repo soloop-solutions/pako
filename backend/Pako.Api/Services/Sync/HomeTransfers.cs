@@ -43,7 +43,7 @@ public sealed class HomeTransfers(PakoDbContext db)
 
     public static HomeTransferDto Dto(HomeTransfer t) =>
         new(t.Id, t.SourceWarehouseId, t.DestinationWarehouseId, t.SourceHomeId, t.DestinationHomeId, t.State.ToString(), t.RequestedAt, t.Note,
-            t.Lines.OrderBy(l => l.ItemId).ThenBy(l => l.LotNumber).Select(l => new HomeTransferLineDto(l.ItemId, l.LotNumber, l.Quantity)).ToList());
+            t.Lines.OrderBy(l => l.ItemId).ThenBy(l => l.LotNumber).Select(l => new HomeTransferLineDto(l.ItemId, l.LotNumber, t.State == HomeTransferState.Shipped ? l.ShippedQuantity : l.Quantity)).ToList());
 
     public async Task<TransferOutcome> CreateAsync(Guid companyId, Guid? userId, CreateHomeTransferRequest request, CancellationToken ct)
     {
@@ -215,22 +215,32 @@ public sealed class HomeTransfers(PakoDbContext db)
         {
             if (transfer.State is HomeTransferState.Shipped or HomeTransferState.Received)
             {
-                Detach(transfer);
-                return MirrorResult.Done;
-            }
-            if (transfer.State == HomeTransferState.Requested)
-            {
-                transfer.ApprovedAt = now;
-                transfer.ApprovedByHomeId = homeId;
-            }
-            if (transfer.State == HomeTransferState.Cancelled)
-            {
+                var same = quantities.All(q => transfer.Lines.Any(l => l.ItemId == q.Key.ItemId && l.LotNumber == q.Key.Lot && l.ShippedQuantity == q.Value))
+                    && transfer.Lines.Where(l => l.ShippedQuantity != 0).All(l => quantities.ContainsKey((l.ItemId, l.LotNumber)));
+                if (same)
+                {
+                    Detach(transfer);
+                    return MirrorResult.Done;
+                }
                 flags.Add(Flag(companyId, homeId, epochId, seq, transfer.Id, DiscrepancyKind.TransferQuantity, warehouse,
-                    $"Transfer {transfer.Id} was cancelled on the cloud at {transfer.CancelledAt:O}, but the PC shipped it at sequence {seq}."));
+                    $"Transfer {transfer.Id}: a second out half with different quantities arrived after it was shipped; the first one stands."));
             }
-            foreach (var (key, quantity) in quantities) LineFor(transfer, key).ShippedQuantity = quantity;
-            transfer.State = HomeTransferState.Shipped;
-            transfer.ShippedAt = now;
+            else
+            {
+                if (transfer.State == HomeTransferState.Requested)
+                {
+                    transfer.ApprovedAt = now;
+                    transfer.ApprovedByHomeId = homeId;
+                }
+                if (transfer.State == HomeTransferState.Cancelled)
+                {
+                    flags.Add(Flag(companyId, homeId, epochId, seq, transfer.Id, DiscrepancyKind.TransferQuantity, warehouse,
+                        $"Transfer {transfer.Id} was cancelled on the cloud at {transfer.CancelledAt:O}, but the PC shipped it at sequence {seq}."));
+                }
+                foreach (var (key, quantity) in quantities) LineFor(transfer, key).ShippedQuantity = quantity;
+                transfer.State = HomeTransferState.Shipped;
+                transfer.ShippedAt = now;
+            }
         }
         else
         {

@@ -119,7 +119,7 @@ public sealed class SyncIngest(PakoDbContext db)
 
     private static TransferEventPayload Valid(TransferEventPayload? p) =>
         p is { Lines: not null } && p.TransferId != Guid.Empty && p.Half is TransferEventPayload.Out or TransferEventPayload.In
-        && p.Lines.Count <= HomeTransfers.MaxLines
+        && p.Lines.Count is > 0 and <= HomeTransfers.MaxLines
         && p.Lines.All(l => l is not null && l.ItemId != Guid.Empty && (l.LotNumber is null || l.LotNumber.Length <= 64)
             && l.Quantity >= 0 && Quantity(l.Quantity))
             ? p

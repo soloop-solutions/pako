@@ -670,4 +670,56 @@ public sealed class SyncTransferTests : IAsyncLifetime
             fixture.RootElement.GetProperty("items")[0].EnumerateObject().Select(p => p.Name),
             real.RootElement.GetProperty("items")[0].EnumerateObject().Select(p => p.Name));
     }
+
+    [Fact]
+    public async Task Transfer_Inbox_ShippedShowsShippedQuantities()
+    {
+        var transfer = await CreateAsync(_a.Warehouse, _b.Warehouse, new HomeTransferLineDto(_item, null, 10m));
+        Assert.Equal(HttpStatusCode.OK, (await _a.Client.PostAsync($"/api/sync/transfers/{transfer.Id}/approve", null)).StatusCode);
+        var epoch = await AnnounceAsync(_a);
+
+        await PostAsync(_a, epoch, Half(1, transfer.Id, TransferEventPayload.Out,
+            new TransferEventLine(_item, null, 8m), new TransferEventLine(_item2, null, 1m)));
+
+        var inbox = Assert.Single(await InboxAsync(_b));
+        Assert.Equal("Shipped", inbox.State);
+        Assert.Equal(
+            new[] { new HomeTransferLineDto(_item, null, 8m), new HomeTransferLineDto(_item2, null, 1m) }.OrderBy(l => l.ItemId),
+            inbox.Lines.OrderBy(l => l.ItemId));
+    }
+
+    [Fact]
+    public async Task Transfer_SecondDifferentOutHalf_DiscrepancyDeduped()
+    {
+        var transfer = await ShippedAsync(10m);
+        var epoch = await AnnounceAsync(_a);
+
+        Assert.Equal("Applied", (await PostAsync(_a, epoch, Half(1, transfer.Id, TransferEventPayload.Out, new TransferEventLine(_item, null, 7m)))).Outcome);
+        Assert.Equal("Applied", (await PostAsync(_a, epoch, Half(2, transfer.Id, TransferEventPayload.Out, new TransferEventLine(_item, null, 7m)))).Outcome);
+        Assert.Equal("Applied", (await PostAsync(_a, epoch, Half(3, transfer.Id, TransferEventPayload.Out, new TransferEventLine(_item, null, 10m)))).Outcome);
+
+        var row = await RowAsync(transfer.Id);
+        Assert.Equal(("Shipped", 10m), (row.State, row.ShippedQuantity));
+        var flag = Assert.Single(await TransferDiscrepanciesAsync(transfer.Id));
+        Assert.Equal(DiscrepancyKind.TransferQuantity, flag.Kind);
+        Assert.Equal(_a.Id, flag.HomeId);
+        Assert.Equal(_a.Warehouse, flag.WarehouseId);
+    }
+
+    [Fact]
+    public async Task Transfer_EmptyHalf_400_ZeroReceiveAllowed()
+    {
+        var transfer = await ShippedAsync(10m);
+        var epochB = await AnnounceAsync(_b);
+
+        var empty = Half(1, transfer.Id, TransferEventPayload.In);
+        var refused = await _b.Client.PostAsJsonAsync("/api/sync/events", new SyncEventsRequest(_b.Id, epochB, [empty]), Web);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal(SyncIngest.PayloadInvalid, await CodeOf(refused));
+
+        Assert.Equal("Applied", (await PostAsync(_b, epochB, Half(1, transfer.Id, TransferEventPayload.In, new TransferEventLine(_item, null, 0m)))).Outcome);
+        var row = await RowAsync(transfer.Id);
+        Assert.Equal(("Received", 0m), (row.State, row.ReceivedQuantity));
+        Assert.Equal(0m, Assert.Single(await TransferDiscrepanciesAsync(transfer.Id)).HomeQuantity);
+    }
 }
