@@ -38369,6 +38369,7 @@ export interface MasterDataResponse {
     taxes: MasterTaxDto[];
     warehouses: MasterWarehouseDto[];
     inbox: HomeTransferDto[];
+    hasMore: boolean;
 
     [key: string]: any;
 }

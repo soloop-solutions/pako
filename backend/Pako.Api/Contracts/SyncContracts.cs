@@ -81,7 +81,8 @@ public record MasterDataResponse(
     IReadOnlyList<MasterPriceListDto> PriceLists,
     IReadOnlyList<MasterTaxDto> Taxes,
     IReadOnlyList<MasterWarehouseDto> Warehouses,
-    IReadOnlyList<HomeTransferDto> Inbox);
+    IReadOnlyList<HomeTransferDto> Inbox,
+    bool HasMore);
 
 public record CreateHomeTransferRequest(
     Guid SourceWarehouseId,

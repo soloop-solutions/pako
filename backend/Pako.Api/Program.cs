@@ -41,11 +41,13 @@ var desktop = builder.Configuration.GetSection(Pako.Api.Desktop.DesktopOptions.S
 builder.Services.AddSingleton(desktop);
 var uploads = Pako.Api.Services.UploadStorage.From(desktop);
 builder.Services.AddSingleton(uploads);
+var syncOptions = Pako.Api.Sync.SyncOptions.From(builder.Configuration, desktop);
 builder.Services.AddControllers(options =>
     {
         options.Filters.Add<Pako.Api.Authorization.ActiveUserFilter>();
         options.Filters.Add<Pako.Api.Services.ExportNumberStyleFilter>();
         if (desktop.Enabled) options.Filters.Add<Pako.Api.Desktop.LicenseEnforcementFilter>();
+        if (syncOptions.Paired) options.Filters.Add<Pako.Api.Sync.CloudOwnedMasterDataFilter>();
     })
     .ConfigureApplicationPartManager(m => m.FeatureProviders.Add(new Pako.Api.Controllers.DesktopControllerFeatureProvider(desktop.Enabled)));
 if (desktop.Enabled)
@@ -300,12 +302,12 @@ builder.Services.AddAuthorization(o => o.AddPolicy(Pako.Api.Auth.HomeTokenAuthen
     .AddAuthenticationSchemes(Pako.Api.Auth.HomeTokenAuthenticationHandler.SchemeName)
     .RequireClaim(Pako.Api.Auth.HomeTokenAuthenticationHandler.HomeIdClaim)));
 builder.Services.AddScoped<Pako.Api.Services.Sync.HomeRegistry>();
-var syncOptions = Pako.Api.Sync.SyncOptions.From(builder.Configuration, desktop);
 builder.Services.AddSingleton(syncOptions);
 builder.Services.AddScoped<Pako.Api.Services.Sync.SyncLinkService>();
 builder.Services.AddSingleton(_ => new Pako.Api.Services.Sync.EpochWitness(desktop.DataDirectory ?? string.Empty));
 builder.Services.AddScoped<Pako.Api.Services.Sync.HomeEpochs>();
 builder.Services.AddScoped<Pako.Api.Services.Sync.SyncIngest>();
+builder.Services.AddScoped<Pako.Api.Services.Sync.MasterFeed>();
 if (syncOptions.Paired)
 {
     builder.Services.AddSingleton<Pako.Api.Services.Sync.SyncCaptureSignal>();
@@ -313,6 +315,9 @@ if (syncOptions.Paired)
     Pako.Api.Services.Sync.SyncCloudClient.Register(builder.Services, syncOptions);
     builder.Services.AddScoped<Pako.Api.Services.Sync.IdTranslator>();
     builder.Services.AddScoped<Pako.Api.Services.Sync.SyncUploader>();
+    builder.Services.AddSingleton<Pako.Api.Services.Sync.MasterPullSignal>();
+    builder.Services.AddScoped<Pako.Api.Services.Sync.MasterApplier>();
+    builder.Services.AddScoped<Pako.Api.Services.Sync.MasterPuller>();
     if (builder.Configuration.GetValue("BackgroundJobs:Enabled", true))
     {
         builder.Services.AddHostedService<Pako.Api.Services.Sync.SyncUploadJob>();

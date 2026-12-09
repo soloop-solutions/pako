@@ -2265,4 +2265,7 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="UnmappedWarehouse" xml:space="preserve">
     <value>Një depo në këtë kompjuter nuk njihet në cloud. Ndryshimet e stokut presin derisa depoja të lidhet.</value>
   </data>
+  <data name="MasterDataOwnedByCloud" xml:space="preserve">
+    <value>Artikujt, çmimet dhe tatimet për këtë kompjuter menaxhohen në cloud. Ndryshojini atje.</value>
+  </data>
 </root>

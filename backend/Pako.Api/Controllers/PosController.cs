@@ -1117,7 +1117,8 @@ public class PosController : ControllerBase
     [HttpPost("registers/{registerId:guid}/sessions", Name = "OpenPosSession")]
     [RequireCompanyAccess(writeAccess: true, module: AccessModule.Pos)]
     [ProducesResponseType(typeof(SessionSummaryResponse), StatusCodes.Status201Created)]
-    public async Task<ActionResult<SessionSummaryResponse>> OpenSession(Guid companyId, Guid registerId, OpenSessionRequest request)
+    public async Task<ActionResult<SessionSummaryResponse>> OpenSession(Guid companyId, Guid registerId, OpenSessionRequest request,
+        [FromServices] Pako.Api.Services.Sync.MasterPullSignal? masterPull = null)
     {
         if (await TillPinMissingAsync(companyId) is { } noPin) return noPin;
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
@@ -1126,6 +1127,7 @@ public class PosController : ControllerBase
         {
             var session = await _pos.OpenSessionAsync(companyId, register, request.OpeningFloat, CurrentUserId);
             await _db.SaveChangesAsync();
+            masterPull?.Notify();
             return StatusCode(StatusCodes.Status201Created, await SessionSummaryAsync(session, register.Code));
         }
         catch (PosException ex)

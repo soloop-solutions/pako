@@ -2265,4 +2265,7 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="UnmappedWarehouse" xml:space="preserve">
     <value>A warehouse on this PC is not known in the cloud. Stock changes wait until the warehouse is linked.</value>
   </data>
+  <data name="MasterDataOwnedByCloud" xml:space="preserve">
+    <value>Items, prices and taxes are managed in the cloud for this PC. Change them there.</value>
+  </data>
 </root>

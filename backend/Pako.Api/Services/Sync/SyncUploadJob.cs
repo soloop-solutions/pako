@@ -1,6 +1,7 @@
 namespace Pako.Api.Services.Sync;
 
-public sealed class SyncUploadJob(IServiceScopeFactory scopes, SyncCaptureSignal signal, ILogger<SyncUploadJob> logger, TimeProvider? clock = null)
+public sealed class SyncUploadJob(
+    IServiceScopeFactory scopes, SyncCaptureSignal signal, MasterPullSignal pullSignal, ILogger<SyncUploadJob> logger, TimeProvider? clock = null)
     : BackgroundService
 {
     public static readonly TimeSpan Tick = TimeSpan.FromSeconds(60);
@@ -8,6 +9,8 @@ public sealed class SyncUploadJob(IServiceScopeFactory scopes, SyncCaptureSignal
     private const int MaxRoundsInARow = 50;
 
     private DateOnly? _prunedOn;
+    private DateTimeOffset _nextPullAt = DateTimeOffset.MinValue;
+    private int _pullFailures;
 
     private DateTimeOffset Now => (clock ?? TimeProvider.System).GetUtcNow();
 
@@ -19,6 +22,7 @@ public sealed class SyncUploadJob(IServiceScopeFactory scopes, SyncCaptureSignal
             while (!stoppingToken.IsCancellationRequested)
             {
                 var wait = await RunRoundsAsync(stoppingToken);
+                wait = await PullIfDueAsync(wait, stoppingToken);
                 await PruneDailyAsync(stoppingToken);
                 await signal.WaitAsync(wait, stoppingToken);
             }
@@ -52,6 +56,28 @@ public sealed class SyncUploadJob(IServiceScopeFactory scopes, SyncCaptureSignal
             if (result.Error is not null || !result.More) return Tick;
         }
         return TimeSpan.Zero;
+    }
+
+    private async Task<TimeSpan> PullIfDueAsync(TimeSpan wait, CancellationToken ct)
+    {
+        if (pullSignal.TryConsume() || Now >= _nextPullAt)
+        {
+            string? error;
+            try
+            {
+                using var scope = scopes.CreateScope();
+                error = (await scope.ServiceProvider.GetRequiredService<MasterPuller>().RunOnceAsync(ct)).Error;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Master data pull failed");
+                error = ex.GetType().Name;
+            }
+            _pullFailures = error is null ? 0 : _pullFailures + 1;
+            _nextPullAt = Now + (error is null ? MasterPuller.Interval : SyncUploader.BackoffAfter(_pullFailures));
+        }
+        var untilPull = _nextPullAt - Now;
+        return untilPull <= TimeSpan.Zero ? TimeSpan.FromSeconds(1) : untilPull < wait ? untilPull : wait;
     }
 
     private async Task PruneDailyAsync(CancellationToken ct)

@@ -76,26 +76,9 @@ public class SyncController : ControllerBase
         Task.FromResult<IActionResult>(NoContent());
 
     [HttpGet("master", Name = "SyncMaster")]
-    public Task<ActionResult<MasterDataResponse>> MasterStub([FromQuery] long? cursor = null)
-    {
-        var itemId = Guid.Parse("11110000-0000-4000-8000-000000000001");
-        var warehouseId = Guid.Parse("22220000-0000-4000-8000-000000000001");
-        var response = new MasterDataResponse(
-            42,
-            new List<MasterItemDto>
-            {
-                new(itemId, 1001, "Kafe Lavazza 250g", "pcs", "Goods", true, false, "700100", "500100", "130100", "VAT18", 4.5m, true, 41)
-            },
-            new List<MasterPriceListDto>
-            {
-                new(Guid.Parse("33330000-0000-4000-8000-000000000001"), "Retail", warehouseId, false, true, 42,
-                    new List<MasterPriceListLineDto> { new(itemId, 4.5m, 1m, new DateOnly(2026, 12, 1)) })
-            },
-            new List<MasterTaxDto> { new("VAT18", "VAT 18%", 18m, "Vat", true, 40) },
-            new List<MasterWarehouseDto> { new(warehouseId, "PRZ", "Prizren store", true, HomeId, 39) },
-            new List<HomeTransferDto>());
-        return Task.FromResult<ActionResult<MasterDataResponse>>(Ok(response));
-    }
+    public async Task<ActionResult<MasterDataResponse>> Master([FromServices] MasterFeed feed, [FromQuery] long? cursor = null) =>
+        Ok(await feed.ReadAsync(
+            Guid.Parse(User.FindFirstValue(HomeTokenAuthenticationHandler.CompanyIdClaim)!), CurrentHomeId, cursor ?? 0, HttpContext.RequestAborted));
 
     [HttpPost("transfers/{id:guid}/approve", Name = "SyncApproveTransfer")]
     public Task<ActionResult<HomeTransferDto>> ApproveStub(Guid id) => Task.FromResult<ActionResult<HomeTransferDto>>(Ok(Transfer(id, "Approved")));

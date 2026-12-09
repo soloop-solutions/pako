@@ -63,10 +63,19 @@ public sealed class SyncContractTests
     }
 
     [Fact]
-    public async Task Stub_GetSyncMaster_ReturnsFixture()
+    public void Fixture_SyncMaster_MatchesRecord()
     {
-        var result = await new SyncController().MasterStub(0);
-        Assert.Equal(Fixture<MasterDataResponse>("sync-master-response.json"), Json(Ok(result)));
+        var json = File.ReadAllText(Path.Combine(MocksDirectory(), "sync-master-response.json"));
+        var response = FixtureValue<MasterDataResponse>("sync-master-response.json");
+        Assert.Equal(42, response.Cursor);
+        Assert.False(response.HasMore);
+        Assert.Equal("Kafe Lavazza 250g", Assert.Single(response.Items).Name);
+        Assert.Single(Assert.Single(response.PriceLists).Lines);
+        Assert.Equal("VAT18", Assert.Single(response.Taxes).Code);
+        Assert.NotNull(Assert.Single(response.Warehouses).HomeId);
+        using var raw = JsonDocument.Parse(json);
+        using var shaped = JsonDocument.Parse(Json(response));
+        Assert.Equal(raw.RootElement.EnumerateObject().Select(p => p.Name), shaped.RootElement.EnumerateObject().Select(p => p.Name));
     }
 
     [Fact]

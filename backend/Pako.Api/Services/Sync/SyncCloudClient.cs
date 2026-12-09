@@ -17,6 +17,7 @@ public sealed class SyncCloudClient(HttpClient http, SyncOptions options)
 {
     public const string EventsPath = "api/sync/events";
     public const string EpochsPath = "api/sync/epochs";
+    public const string MasterPath = "api/sync/master";
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -44,9 +45,15 @@ public sealed class SyncCloudClient(HttpClient http, SyncOptions options)
     public Task<CloudReply<object>> OpenEpochAsync(OpenEpochRequest request, CancellationToken ct) =>
         PostAsync<object>(EpochsPath, request, ct);
 
-    private async Task<CloudReply<T>> PostAsync<T>(string path, object body, CancellationToken ct)
+    public Task<CloudReply<MasterDataResponse>> GetMasterAsync(long cursor, CancellationToken ct) =>
+        SendAsync<MasterDataResponse>(new HttpRequestMessage(HttpMethod.Get, $"{MasterPath}?cursor={cursor.ToString(System.Globalization.CultureInfo.InvariantCulture)}"), ct);
+
+    private Task<CloudReply<T>> PostAsync<T>(string path, object body, CancellationToken ct) =>
+        SendAsync<T>(new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body, body.GetType(), options: Json) }, ct);
+
+    private async Task<CloudReply<T>> SendAsync<T>(HttpRequestMessage message, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body, body.GetType(), options: Json) };
+        using var request = message;
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.HomeToken);
         try
         {

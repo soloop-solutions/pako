@@ -259,10 +259,12 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         StampCreator();
         var captured = AuditCapture.Capture(this, _auditContext);
         List<Pako.Domain.Sync.SyncOutboxRow> outbox;
+        List<Pako.Domain.Sync.SyncMasterChange> masterChanges;
         try
         {
             HomeGuard.Check(this, _syncSide);
             outbox = SyncCapture.Capture(this, _syncSide);
+            masterChanges = MasterChangeCapture.Capture(this, _syncSide);
         }
         catch
         {
@@ -281,6 +283,7 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
             catch
             {
                 SyncCapture.Discard(this, outbox);
+                MasterChangeCapture.Discard(this, masterChanges);
                 throw;
             }
 
@@ -317,6 +320,7 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         {
             DiscardCapturedAudit(captured);
             SyncCapture.Discard(this, outbox);
+            MasterChangeCapture.Discard(this, masterChanges);
             throw;
         }
         finally
@@ -348,10 +352,12 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         StampCreator();
         var captured = AuditCapture.Capture(this, _auditContext);
         List<Pako.Domain.Sync.SyncOutboxRow> outbox;
+        List<Pako.Domain.Sync.SyncMasterChange> masterChanges;
         try
         {
             await HomeGuard.CheckAsync(this, _syncSide, cancellationToken);
             outbox = await SyncCapture.CaptureAsync(this, _syncSide, cancellationToken);
+            masterChanges = await MasterChangeCapture.CaptureAsync(this, _syncSide, cancellationToken);
         }
         catch
         {
@@ -370,6 +376,7 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
             catch
             {
                 SyncCapture.Discard(this, outbox);
+                MasterChangeCapture.Discard(this, masterChanges);
                 throw;
             }
 
@@ -410,6 +417,7 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         {
             DiscardCapturedAudit(captured);
             SyncCapture.Discard(this, outbox);
+            MasterChangeCapture.Discard(this, masterChanges);
             throw;
         }
         finally
