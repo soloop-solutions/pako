@@ -224,6 +224,83 @@ public sealed class SyncHomeGuardTests : IAsyncLifetime
         Assert.Equal(before.Moves + 1, (await CountsAsync(c.Id)).Moves);
     }
 
+    private sealed class RecordingGateway(Pako.Api.Services.Sef.ISefGateway inner) : Pako.Api.Services.Sef.ISefGateway
+    {
+        public int Calls;
+        public bool HoldsKeysLocally => inner.HoldsKeysLocally;
+
+        public Task<Sef.Fiscal.Xk.Issuing.IssuedCoupon> IssueAsync(Pako.Api.Services.Sef.SefIssue issue, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Calls);
+            return inner.IssueAsync(issue, ct);
+        }
+    }
+
+    private static PosController Pos(StockCo c, Pako.Api.Services.Sef.ISefGateway gateway)
+    {
+        var l = new NullStringLocalizer<ErrorMessages>();
+        return As(new PosController(c.Db, new PosService(c.Db, new StockService(c.Db, l), l,
+                new AtkFiscalClient(new HttpClient(new OfflineAtk()) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }), NullLogger<PosService>.Instance,
+                new Pako.Api.Services.Fiscal.AtkOptions { ApplicationId = 77 }, Keys, gateway,
+                new FixedClock(new DateTime(2026, 10, 31, 12, 0, 0, DateTimeKind.Utc))),
+            new PriceListService(c.Db, new StockService(c.Db, l), new NumberSeriesService(c.Db), l),
+            l, CompanyAccessContext.Unrestricted(), new PosOperatorService(c.Db, Protection, l)), c.UserId);
+    }
+
+    private static RecordingGateway Recording(StockCo c) =>
+        new(new Pako.Api.Services.Sef.InProcessSefGateway(new Sef.Fiscal.Xk.Issuing.CouponIssuer(new Pako.Api.Services.Fiscal.EfFiscalNumbering(c.Db), SignatureEncoding.Der)));
+
+    private async Task<(Guid SessionId, Guid Cash)> TillAsync(StockCo c, Guid warehouseId)
+    {
+        var store = (StoreResponse)Assert.IsAssignableFrom<ObjectResult>((await Pos(c).CreateStore(c.Id,
+            new SaveStoreRequest("PR1", "Prishtina 1", "Rr. Agim Ramadani", 1, "Prishtinë", warehouseId))).Result).Value!;
+        var register = (RegisterResponse)Assert.IsAssignableFrom<ObjectResult>((await Pos(c).CreateRegister(c.Id,
+            new SaveRegisterRequest(store.Id, "K1", "Arka 1", RegisterProfile.Retail, FiscalMode.Training, 1, c.Account("100100")))).Result).Value!;
+        var session = (SessionSummaryResponse)Assert.IsAssignableFrom<ObjectResult>((await Pos(c).OpenSession(c.Id, register.Id, new OpenSessionRequest(50m))).Result).Value!;
+        var cash = (await c.Db.PaymentMethods.AsNoTracking().FirstAsync(m => m.CompanyId == c.Id && m.Kind == PaymentMethodKind.Cash)).Id;
+        return (session.Id, cash);
+    }
+
+    private static PosOrderRequest Sale(Guid sessionId, Guid cash, Guid itemId) =>
+        new(Guid.NewGuid(), sessionId, PosOrderKind.Sale, new DateTime(2026, 10, 31, 10, 0, 0, DateTimeKind.Utc),
+            new List<PosOrderLineRequest> { new(itemId, "Laptop", 1m, 236m, null) }, new List<PosPaymentRequest> { new(cash, 236m) });
+
+    [Fact]
+    public async Task PosSale_WarehouseHomedElsewhere_RefusedBeforeSigning()
+    {
+        var (c, main, _) = await SeedAsync();
+        var own = Guid.NewGuid();
+        var till = await TillAsync(c, main);
+        await HomeAsync(c, main, Guid.NewGuid());
+        var before = await CountsAsync(c.Id);
+        var home = On(c, ISyncSide.Home(own));
+        var gateway = Recording(home);
+
+        await Assert.ThrowsAsync<HomeGuardException>(() => Pos(home, gateway).SubmitOrder(c.Id, Sale(till.SessionId, till.Cash, c.Laptop)));
+
+        Assert.Equal(0, gateway.Calls);
+        Assert.Equal(before, await CountsAsync(c.Id));
+        Assert.Equal(0, await Db().FiscalDocuments.CountAsync(d => d.CompanyId == c.Id));
+    }
+
+    [Fact]
+    public async Task PosSale_WarehouseHomedHere_SignsAndSaves()
+    {
+        var (c, main, _) = await SeedAsync();
+        var own = Guid.NewGuid();
+        var till = await TillAsync(c, main);
+        await HomeAsync(c, main, own);
+        var home = On(c, ISyncSide.Home(own));
+        var gateway = Recording(home);
+
+        var result = await Pos(home, gateway).SubmitOrder(c.Id, Sale(till.SessionId, till.Cash, c.Laptop));
+
+        Assert.Equal(StatusCodes.Status201Created, Assert.IsType<ObjectResult>(result.Result).StatusCode);
+        Assert.Equal(1, gateway.Calls);
+        Assert.Equal(1, await Db().PosOrders.CountAsync(o => o.CompanyId == c.Id));
+        Assert.Equal(1, await Db().FiscalDocuments.CountAsync(d => d.CompanyId == c.Id));
+    }
+
     [Fact]
     public async Task Guard_Off_NoChange()
     {
