@@ -33129,6 +33129,45 @@ export class PakoApiClient {
     /**
      * @return OK
      */
+    syncWarehouseHomes(companyId: string): Promise<WarehouseHomeResponse[]> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/warehouse-homes";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncWarehouseHomes(_response);
+        });
+    }
+
+    protected processSyncWarehouseHomes(response: Response): Promise<WarehouseHomeResponse[]> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as WarehouseHomeResponse[];
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<WarehouseHomeResponse[]>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
     syncWarehouseHome(companyId: string, warehouseId: string, body: WarehouseHomeRequest): Promise<void> {
         let url_ = this.baseUrl + "/api/companies/{companyId}/sync/warehouse-homes/{warehouseId}";
         if (companyId === undefined || companyId === null)
@@ -37565,6 +37604,10 @@ export interface HomeResponse {
     revokedAt: string | undefined;
     offlineAfterHours: number;
     heldMasterRows: number;
+    clockSkew: boolean;
+    unsentOld: boolean;
+    fiscalAttention: boolean;
+    appVersion: string | undefined;
 
     [key: string]: any;
 }
@@ -43542,6 +43585,13 @@ export interface WaiterSummaryResponse {
 
 export interface WarehouseHomeRequest {
     homeId: string | undefined;
+
+    [key: string]: any;
+}
+
+export interface WarehouseHomeResponse {
+    warehouseId: string;
+    homeId: string;
 
     [key: string]: any;
 }

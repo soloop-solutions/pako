@@ -262,8 +262,10 @@ public class HomeRegistry(PakoDbContext db, TimeProvider clock)
         var fiscal = home.FiscalPending is null
             ? null
             : new SefOutboxBands(home.FiscalPending ?? 0, home.FiscalPast24h ?? 0, home.FiscalPast36h ?? 0, home.FiscalOverdue ?? 0, home.FiscalRejected ?? 0);
-        return new HomeResponse(home.Id, home.Name, home.LastSeenAt, HomeStatus.Evaluate(home, clock.GetUtcNow()).Offline, home.ClockSkewMs,
-            home.UnsentEvents, home.OldestUnsentAt, fiscal, home.CurrentEpochId, applied, home.RevokedAt, home.OfflineAfterHours, home.HeldMasterRows);
+        var flags = HomeStatus.Evaluate(home, clock.GetUtcNow());
+        return new HomeResponse(home.Id, home.Name, home.LastSeenAt, flags.Offline, home.ClockSkewMs,
+            home.UnsentEvents, home.OldestUnsentAt, fiscal, home.CurrentEpochId, applied, home.RevokedAt, home.OfflineAfterHours, home.HeldMasterRows,
+            flags.ClockSkew, flags.UnsentOld, flags.FiscalAttention, home.AppVersion);
     }
 
     private static string NewCode() =>

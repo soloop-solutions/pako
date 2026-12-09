@@ -456,6 +456,10 @@ public sealed class SyncStatusTests : IAsyncLifetime
         Assert.Equal(epoch, row.CurrentEpochId);
         Assert.Equal(42, row.AppliedThrough);
         Assert.Equal(5, row.HeldMasterRows);
+        Assert.False(row.ClockSkew);
+        Assert.False(row.UnsentOld);
+        Assert.True(row.FiscalAttention);
+        Assert.Null(row.AppVersion);
 
         var put = await owner.PutAsJsonAsync($"/api/companies/{companyId}/sync/homes/{home.Id}/settings", new HomeSettingsRequest(48));
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
@@ -491,6 +495,46 @@ public sealed class SyncStatusTests : IAsyncLifetime
             Assert.Equal(element.EnumerateObject().Select(p => p.Name), shaped.RootElement.EnumerateObject().Select(p => p.Name));
             Assert.NotNull(parsed.Fiscal);
         }
+    }
+
+    [Fact]
+    public async Task Homes_ServerFlagsAndVersion_FromHomeStatus()
+    {
+        await using var scratch = await PostgresTestDatabase.CreateAsync();
+        var cs = scratch.Database.GetConnectionString()!;
+        using var host = CloudHost(cs);
+        var owner = await OwnerAsync(host);
+        var companyId = (await (await owner.PostAsJsonAsync("/api/companies", new CreateCompanyRequest("Sync Co"))).Content.ReadFromJsonAsync<CompanyResponse>())!.Id;
+        var home = (await (await owner.PostAsJsonAsync($"/api/companies/{companyId}/sync/homes", new CreateHomeRequest("Prizren"))).Content.ReadFromJsonAsync<HomeResponse>())!;
+        await using (var db = new PakoDbContext(new DbContextOptionsBuilder<PakoDbContext>().UseNpgsql(cs).Options))
+        {
+            await db.SyncHomes.Where(h => h.Id == home.Id).ExecuteUpdateAsync(s => s
+                .SetProperty(h => h.PairedAt, T0)
+                .SetProperty(h => h.LastSeenAt, DateTimeOffset.UtcNow)
+                .SetProperty(h => h.ClockSkewMs, 10L * 60_000)
+                .SetProperty(h => h.OldestUnsentAt, DateTimeOffset.UtcNow.AddHours(-3))
+                .SetProperty(h => h.AppVersion, "1.4.2"));
+        }
+
+        var row = Assert.Single((await owner.GetFromJsonAsync<PaginatedResponse<HomeResponse>>($"/api/companies/{companyId}/sync/homes", Web))!.Items);
+
+        Assert.True(row.ClockSkew);
+        Assert.True(row.UnsentOld);
+        Assert.False(row.FiscalAttention);
+        Assert.False(row.Offline);
+        Assert.Equal("1.4.2", row.AppVersion);
+    }
+
+    [Fact]
+    public void Fixtures_WarehouseHomes_MatchRecord()
+    {
+        var json = File.ReadAllText(Path.Combine(MocksDirectory(), "sync-warehouse-homes.json"));
+        var parsed = JsonSerializer.Deserialize<List<WarehouseHomeResponse>>(json, Web)!;
+        Assert.NotEmpty(parsed);
+        Assert.All(parsed, p => Assert.NotEqual(Guid.Empty, p.HomeId));
+        using var raw = JsonDocument.Parse(json);
+        using var shaped = JsonDocument.Parse(JsonSerializer.Serialize(parsed, Web));
+        Assert.Equal(raw.RootElement[0].EnumerateObject().Select(p => p.Name), shaped.RootElement[0].EnumerateObject().Select(p => p.Name));
     }
 
     private static string MocksDirectory([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "") =>

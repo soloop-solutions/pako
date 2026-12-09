@@ -125,7 +125,11 @@ public record HomeResponse(
     long AppliedThrough,
     DateTimeOffset? RevokedAt,
     int OfflineAfterHours,
-    int HeldMasterRows);
+    int HeldMasterRows,
+    bool ClockSkew,
+    bool UnsentOld,
+    bool FiscalAttention,
+    string? AppVersion);
 
 public record CreateHomeRequest(string Name);
 
@@ -137,6 +141,8 @@ public record PairingCodeResponse(string Code, DateTimeOffset ExpiresAt)
 public record HomeSettingsRequest(int OfflineAfterHours);
 
 public record WarehouseHomeRequest(Guid? HomeId);
+
+public record WarehouseHomeResponse(Guid WarehouseId, Guid HomeId);
 
 public record DiscrepancyResponse(
     Guid Id,

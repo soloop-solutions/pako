@@ -352,6 +352,37 @@ public sealed class SyncHomeGuardTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task WarehouseHomes_ListsAssignments_CompanyScoped_InventoryApprove()
+    {
+        using var host = await HostAsync(cloud: true);
+        var (owner, companyId) = await OwnerWithCompanyAsync(host);
+        var homeId = await HomeIdAsync(owner, companyId);
+        var homed = await WarehouseAsync(owner, companyId, "W1");
+        await WarehouseAsync(owner, companyId, "W2");
+        Assert.Equal(HttpStatusCode.NoContent, (await AssignAsync(owner, companyId, homed, homeId)).StatusCode);
+        var (other, otherCompanyId) = await OwnerWithCompanyAsync(host);
+
+        var list = (await owner.GetFromJsonAsync<List<WarehouseHomeResponse>>($"/api/companies/{companyId}/sync/warehouse-homes"))!;
+        var otherList = (await other.GetFromJsonAsync<List<WarehouseHomeResponse>>($"/api/companies/{otherCompanyId}/sync/warehouse-homes"))!;
+
+        Assert.Equal(new WarehouseHomeResponse(homed, homeId), Assert.Single(list));
+        Assert.Empty(otherList);
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync($"/api/companies/{companyId}/sync/warehouse-homes")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await AssignAsync(other, companyId, homed, null)).StatusCode);
+    }
+
+    [Fact]
+    public void WarehouseHome_Routes_UseInventoryApprove()
+    {
+        foreach (var name in new[] { nameof(SyncAdminController.WarehouseHome), nameof(SyncAdminController.WarehouseHomes) })
+        {
+            var attribute = typeof(SyncAdminController).GetMethod(name)!
+                .GetCustomAttributes(typeof(RequireCompanyAccessAttribute), false).Cast<RequireCompanyAccessAttribute>().Single();
+            Assert.Equal(new object[] { false, false, Pako.Domain.Hr.AccessModule.Inventory, true }, attribute.Arguments);
+        }
+    }
+
+    [Fact]
     public async Task AssignHome_SideNotCloud_409()
     {
         using var host = await HostAsync(cloud: false);

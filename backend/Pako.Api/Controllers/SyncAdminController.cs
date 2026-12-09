@@ -72,8 +72,17 @@ public class SyncAdminController : ControllerBase
         return await registry.UpdateSettingsAsync(companyId, id, request.OfflineAfterHours, HttpContext.RequestAborted) is { } home ? Ok(home) : NotFound();
     }
 
+    [HttpGet("warehouse-homes", Name = "SyncWarehouseHomes")]
+    [RequireCompanyAccess(module: AccessModule.Inventory, approve: true)]
+    public async Task<ActionResult<List<WarehouseHomeResponse>>> WarehouseHomes(Guid companyId, [FromServices] PakoDbContext db) =>
+        Ok(await db.WarehouseHomes.AsNoTracking()
+            .Where(w => w.CompanyId == companyId)
+            .OrderBy(w => w.WarehouseId)
+            .Select(w => new WarehouseHomeResponse(w.WarehouseId, w.HomeId))
+            .ToListAsync(HttpContext.RequestAborted));
+
     [HttpPut("warehouse-homes/{warehouseId:guid}", Name = "SyncWarehouseHome")]
-    [RequireCompanyAccess(adminOnly: true)]
+    [RequireCompanyAccess(module: AccessModule.Inventory, approve: true)]
     public async Task<IActionResult> WarehouseHome(
         Guid companyId,
         Guid warehouseId,
