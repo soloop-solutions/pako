@@ -212,6 +212,8 @@ export class PostgresProcess {
       'shared_buffers=128MB',
       '-c',
       'max_connections=50',
+      '-c',
+      'idle_in_transaction_session_timeout=10min',
     ])
     this.child = child
     child.on('exit', (code) => {
