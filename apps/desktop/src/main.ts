@@ -3,7 +3,7 @@ import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { promises as nodeFs } from 'node:fs'
-import { networkInterfaces } from 'node:os'
+import { hostname, networkInterfaces } from 'node:os'
 import nodePath from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { BackupInfo, BackupResult, RestoreResult } from '@pako/shared'
@@ -25,7 +25,7 @@ import {
   type VerifyResult,
 } from './backup'
 import { loadOrCreateConfig, saveApiPort, saveBackupDir, saveTillNetwork, type DesktopConfig } from './config'
-import { handleRestoreRequest, isTrustedSender } from './ipcGuard'
+import { guardMainWindow, handleRestoreRequest, isTrustedSender } from './ipcGuard'
 import { IPC } from './ipcChannels'
 import {
   LAUNCH_COOKIE_NAME,
@@ -40,6 +40,8 @@ import { readAtkConfig } from './atkConfig'
 import { chooseApiPort, getFreePort, isPortFree } from './ports'
 import { checkSefPristine, markSefRestored, SefLocalProcess, snapshotSef } from './sefLocal'
 import { loadOrCreateSefSecrets } from './sefSecrets'
+import { createApiRestarter, pairHome, readSyncStatus, unpairHome, type SyncLinkDeps } from './syncPair'
+import { loadSyncSecrets, type SyncSecrets } from './syncSecrets'
 import { prepareSefLocal } from './sefStartup'
 import { pollSefStatus, sefDownMessage, startSefStatusPolling, type SefLanguage, type SefMessageReason } from './sefStatus'
 import { PostgresProcess } from './postgres'
@@ -311,7 +313,13 @@ async function fetchAuditVerify(apiUrl: string, launchSecret: string): Promise<V
   return { ok: body.ok, failures: body.failures }
 }
 
-function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, tills: TillNetworkController): void {
+function registerIpc(
+  ctx: BackupContext,
+  apiUrl: string,
+  launchSecret: string,
+  tills: TillNetworkController,
+  sync: SyncLinkDeps,
+): void {
   const apiOrigin = new URL(apiUrl).origin
   const { config } = ctx
   const trusted = (event: IpcMainEvent | IpcMainInvokeEvent) => isTrustedSender(event.senderFrame?.url, apiOrigin)
@@ -529,6 +537,27 @@ function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, t
       return { ok: false as const, error: errorText(err) }
     })
   })
+  const mainOnly =
+    <T>(fn: (...args: unknown[]) => Promise<T>) =>
+    (event: IpcMainInvokeEvent, ...args: unknown[]): Promise<T> =>
+      guardMainWindow(
+        { senderUrl: event.senderFrame?.url, apiOrigin, fromMainWindow: !!mainWindow && event.sender === mainWindow.webContents },
+        () => fn(...args),
+      )
+  ipcMain.handle(
+    IPC.syncPair,
+    mainOnly((cloudUrl, code, localCompanyId) =>
+      pairHome({ cloudUrl, code, localCompanyId }, sync).catch((err: unknown) => ({ ok: false as const, error: errorText(err) })),
+    ),
+  )
+  ipcMain.handle(
+    IPC.syncUnpair,
+    mainOnly(() => unpairHome(sync).catch((err: unknown) => ({ ok: false as const, error: errorText(err) }))),
+  )
+  ipcMain.handle(
+    IPC.syncStatus,
+    mainOnly(() => readSyncStatus(sync)),
+  )
   ipcMain.handle(
     IPC.openLogFolder,
     guarded(async () => {
@@ -870,6 +899,21 @@ async function start(): Promise<void> {
     log: (message) => console.error(`[sef] ${message}`),
   })
 
+  const syncLoaded = await loadSyncSecrets(paths, { safeStorage })
+  if (!syncLoaded.ok && syncLoaded.reason !== 'absent') {
+    console.error(`[sync] the cloud credential could not be read (${syncLoaded.reason}); this PC runs unpaired until it is paired again`)
+  }
+  let currentSync: SyncSecrets | undefined = syncLoaded.ok
+    ? {
+        homeId: syncLoaded.homeId,
+        cloudUrl: syncLoaded.cloudUrl,
+        cloudCompanyId: syncLoaded.cloudCompanyId,
+        localCompanyId: syncLoaded.localCompanyId,
+        pairedAt: syncLoaded.pairedAt,
+        token: syncLoaded.token,
+      }
+    : undefined
+
   const pg = new PostgresProcess({
     binDir: pgBin,
     dataDir: paths.pgData,
@@ -887,6 +931,7 @@ async function start(): Promise<void> {
       dataDir: paths.dataDir,
       tillPort: till,
       sef: sefPlan ? { url: sefPlan.url, token: sefPlan.token } : undefined,
+      sync: currentSync,
     })
   const api = new ApiProcess({
     exePath: apiExe,
@@ -996,7 +1041,33 @@ async function start(): Promise<void> {
     keepAwake,
     isBusy: () => restoreGate.busy,
   })
-  registerIpc(ctx, apiUrl, launchSecret, tills)
+  const restartWithSync = createApiRestarter({
+    exclusive: (fn) => backupQueue.exclusive(fn),
+    stopApi: () => supervisor!.stopApi(),
+    startApi: () => supervisor!.startApi(),
+    setEnv: (env) => api.setEnv(env),
+    apiEnv: (till, sync) => {
+      currentSync = sync
+      return apiEnv(till)
+    },
+    currentTill: () => {
+      const status = tills.status()
+      return status.running ? status.port : undefined
+    },
+  })
+  const sync: SyncLinkDeps = {
+    paths,
+    safeStorage,
+    machineName: hostname(),
+    allowLoopbackHttp: !app.isPackaged,
+    isBusy: () => restoreGate.busy,
+    restartApi: (next) =>
+      restartWithSync(next).catch((err: unknown) => {
+        void shutdown.fail(`The API could not be restarted: ${errorText(err)}`)
+        throw err
+      }),
+  }
+  registerIpc(ctx, apiUrl, launchSecret, tills, sync)
   mainWindow = await createMainWindow(apiUrl, launchSecret)
   shutdown.markStarted()
 }

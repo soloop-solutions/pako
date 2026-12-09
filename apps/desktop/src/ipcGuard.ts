@@ -11,6 +11,14 @@ export function isTrustedSender(frameUrl: string | undefined, apiOrigin: string)
   }
 }
 
+export async function guardMainWindow<T>(
+  sender: { senderUrl: string | undefined; apiOrigin: string; fromMainWindow: boolean },
+  fn: () => Promise<T>,
+): Promise<T> {
+  if (!sender.fromMainWindow || !isTrustedSender(sender.senderUrl, sender.apiOrigin)) throw new Error('Untrusted sender')
+  return fn()
+}
+
 export interface RestoreRequestDeps {
   senderUrl: string | undefined
   apiOrigin: string

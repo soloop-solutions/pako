@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { handleRestoreRequest, isTrustedSender } from './ipcGuard'
+import { guardMainWindow, handleRestoreRequest, isTrustedSender } from './ipcGuard'
 
 const origin = 'http://127.0.0.1:5050'
 
@@ -78,5 +78,24 @@ describe('handleRestoreRequest', () => {
       },
     })
     expect(await handleRestoreRequest(d)).toEqual({ ok: false, error: 'boom' })
+  })
+})
+
+describe('guardMainWindow', () => {
+  it('ipcGuard: sync channels need the main window', async () => {
+    let ran = 0
+    const fn = async () => {
+      ran++
+      return 'done'
+    }
+    await expect(guardMainWindow({ senderUrl: 'http://evil.example/', apiOrigin: origin, fromMainWindow: true }, fn)).rejects.toThrow(
+      'Untrusted sender',
+    )
+    await expect(guardMainWindow({ senderUrl: `${origin}/settings`, apiOrigin: origin, fromMainWindow: false }, fn)).rejects.toThrow(
+      'Untrusted sender',
+    )
+    expect(ran).toBe(0)
+    expect(await guardMainWindow({ senderUrl: `${origin}/settings`, apiOrigin: origin, fromMainWindow: true }, fn)).toBe('done')
+    expect(ran).toBe(1)
   })
 })

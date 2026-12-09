@@ -1,6 +1,7 @@
 import nodePath from 'node:path'
 import { ChildExitError, type ChildLike, type SpawnFn } from './types'
 import { defaultSpawn } from './spawn'
+import type { SyncSecrets } from './syncSecrets'
 
 export interface ApiOptions {
   exePath: string
@@ -22,6 +23,7 @@ export interface ApiEnvInput {
   // "Allow tills on this network": also listen on all interfaces on this port.
   tillPort?: number
   sef?: { url: string; token: string }
+  sync?: SyncSecrets
 }
 
 export function buildApiEnv(input: ApiEnvInput): Record<string, string> {
@@ -43,6 +45,14 @@ export function buildApiEnv(input: ApiEnvInput): Record<string, string> {
     env.Sef__Mode = 'Local'
     env.Sef__BaseUrl = input.sef.url
     env.Sef__LocalToken = input.sef.token
+  }
+  if (input.sync) {
+    env.Sync__CloudUrl = input.sync.cloudUrl
+    env.Sync__HomeId = input.sync.homeId
+    env.Sync__HomeToken = input.sync.token
+    env.Sync__LocalCompanyId = input.sync.localCompanyId
+    env.Sync__CloudCompanyId = input.sync.cloudCompanyId
+    env.Sync__PairedAt = input.sync.pairedAt
   }
   return env
 }

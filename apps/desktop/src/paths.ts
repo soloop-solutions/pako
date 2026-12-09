@@ -9,6 +9,7 @@ export interface DesktopPaths {
   configFile: string
   sefDir: string
   sefSecretsFile: string
+  syncSecretsFile: string
 }
 
 export function resolvePaths(appData: string, pathModule: PathModule = nodePath): DesktopPaths {
@@ -20,5 +21,6 @@ export function resolvePaths(appData: string, pathModule: PathModule = nodePath)
     configFile: pathModule.join(appData, 'config.json'),
     sefDir: pathModule.join(appData, 'sef'),
     sefSecretsFile: pathModule.join(appData, 'sef-secrets.json'),
+    syncSecretsFile: pathModule.join(appData, 'sync-secrets.json'),
   }
 }

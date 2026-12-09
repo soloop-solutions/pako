@@ -53,3 +53,15 @@ export interface DesktopTillNetworkBridge {
   getTillNetwork(): Promise<TillNetworkStatus>
   setTillNetwork(settings: { enabled: boolean; port: number }): Promise<TillNetworkResult>
 }
+
+export type DesktopSyncStatus =
+  | { paired: false; reason?: 'encryption-unavailable' | 'unreadable' }
+  | { paired: true; homeId: string; cloudUrl: string; cloudCompanyId: string; localCompanyId: string }
+
+export type DesktopSyncResult = { ok: true; status: DesktopSyncStatus } | { ok: false; error: string }
+
+export interface DesktopSyncBridge {
+  syncPair(cloudUrl: string, code: string, localCompanyId: string): Promise<DesktopSyncResult>
+  syncUnpair(): Promise<DesktopSyncResult>
+  syncStatus(): Promise<DesktopSyncStatus>
+}
