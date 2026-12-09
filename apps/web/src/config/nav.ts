@@ -2,6 +2,7 @@ import { lazy, type ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
 import type { Pack } from "@/lib/business-types";
 import {
+  Server,
   LayoutDashboard,
   BookOpen,
   FileText,
@@ -149,6 +150,7 @@ const StockDocuments = lazy(() => import("@/pages/inventory/StockDocuments").the
 const StockLevels = lazy(() => import("@/pages/inventory/StockLevels").then(m => ({ default: m.StockLevels })));
 const StockReports = lazy(() => import("@/pages/inventory/StockReports").then(m => ({ default: m.StockReports })));
 const Warehouses = lazy(() => import("@/pages/inventory/Warehouses").then(m => ({ default: m.Warehouses })));
+const Homes = lazy(() => import("@/pages/sync/Homes").then(m => ({ default: m.Homes })));
 const Vehicles = lazy(() => import("@/pages/inventory/Vehicles").then(m => ({ default: m.Vehicles })));
 const AccountingDocumentsPage = lazy(() => import("@/pages/accounting-documents/AccountingDocuments").then(m => ({ default: m.AccountingDocuments })));
 const AccountingDocumentTypeSelectionPage = lazy(() => import("@/pages/accounting-documents/AccountingDocumentTypeSelection").then(m => ({ default: m.AccountingDocumentTypeSelection })));
@@ -379,6 +381,7 @@ export const navCategories: NavCategory[] = [
       { titleKey: "nav.stockDocuments", path: "/stock-documents", icon: ArrowLeftRight, descriptionKey: "nav.stockDocuments.description", Element: StockDocuments, module: "inventory", gridId: "stock-documents" },
       { titleKey: "nav.stockReports", path: "/stock-reports", icon: PieChart, descriptionKey: "nav.stockReports.description", Element: StockReports, module: "inventory" },
       { titleKey: "nav.warehouses", path: "/warehouses", icon: WarehouseIcon, descriptionKey: "nav.warehouses.description", Element: Warehouses, module: "inventory" },
+      { titleKey: "nav.syncHomes", path: "/sync/homes", icon: Server, descriptionKey: "nav.syncHomes.description", Element: Homes, module: "inventory", gridId: "sync-homes" },
       { titleKey: "nav.vehicles", path: "/vehicles", icon: Truck, descriptionKey: "nav.vehicles.description", Element: Vehicles, module: "inventory", gridId: "vehicles" },
       { titleKey: "nav.priceLists", path: "/price-lists", icon: BadgeEuro, descriptionKey: "nav.priceLists.description", Element: PriceLists, module: "items", gridId: "price-list-items" },
       { titleKey: "nav.itemCategories", path: "/item-categories", icon: Tags, descriptionKey: "nav.itemCategories.description", Element: ItemCategories, module: "items" },

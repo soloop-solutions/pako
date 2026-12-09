@@ -41,6 +41,7 @@ const BankStatementDetail = lazy(() => import("@/pages/bank/BankStatementDetail"
 const PayrollRunDetail = lazy(() => import("@/pages/payroll/PayrollRunDetail").then(m => ({ default: m.PayrollRunDetail })));
 const EmployeeDetail = lazy(() => import("@/pages/hr/EmployeeDetail").then(m => ({ default: m.EmployeeDetail })));
 const StockDocumentDetail = lazy(() => import("@/pages/inventory/StockDocumentDetail").then(m => ({ default: m.StockDocumentDetail })));
+const HomeDetail = lazy(() => import("@/pages/sync/HomeDetail").then(m => ({ default: m.HomeDetail })));
 const PriceChangeDetail = lazy(() => import("@/pages/inventory/PriceChangeDetail").then(m => ({ default: m.PriceChangeDetail })));
 const PurchaseOrderDetail = lazy(() => import("@/pages/bills/PurchaseOrderDetail").then(m => ({ default: m.PurchaseOrderDetail })));
 const PlatformAdmin = lazy(() => import("@/pages/platform/PlatformAdmin").then(m => ({ default: m.PlatformAdmin })));
@@ -161,6 +162,7 @@ export function App() {
                       <Route path="/payroll/:id" element={<ModuleGate module="payroll"><InstanceRoute Component={PayrollRunDetail} /></ModuleGate>} />
                       <Route path="/employees/:id" element={<ModuleGate module="hr"><InstanceRoute Component={EmployeeDetail} /></ModuleGate>} />
                       <Route path="/stock-documents/:id" element={<ModuleGate module="inventory"><InstanceRoute Component={StockDocumentDetail} /></ModuleGate>} />
+                      <Route path="/sync/homes/:homeId" element={<ModuleGate module="inventory"><HomeDetail /></ModuleGate>} />
                       <Route path="/price-changes/:id" element={<ModuleGate module="items"><InstanceRoute Component={PriceChangeDetail} /></ModuleGate>} />
                       <Route path="/purchase-orders/:id" element={<ModuleGate module="purchases"><InstanceRoute Component={PurchaseOrderDetail} /></ModuleGate>} />
                       <Route path="/sales-orders/:id" element={<ModuleGate module="sales"><InstanceRoute Component={SalesOrderDetail} /></ModuleGate>} />
