@@ -23,9 +23,9 @@ public sealed class HomeEpochs(PakoDbContext db, EpochWitness witness)
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static readonly SyncEventKind[] StockKinds =
-        [SyncEventKind.StockPosted, SyncEventKind.Checkpoint, SyncEventKind.Rebase, SyncEventKind.TransferEvent];
+        [SyncEventKind.StockPosted, SyncEventKind.Checkpoint, SyncEventKind.Rebase];
 
-    private static readonly SyncEventKind[] CouponKinds = [SyncEventKind.CouponIssued, SyncEventKind.CouponStatus];
+    private static readonly SyncEventKind[] CarriedKinds = [SyncEventKind.CouponIssued, SyncEventKind.CouponStatus, SyncEventKind.TransferEvent];
 
     public static string LockKey(Guid homeId) => SyncLockKeys.Home(homeId);
 
@@ -116,7 +116,7 @@ public sealed class HomeEpochs(PakoDbContext db, EpochWitness witness)
             .Where(r => StockKinds.Contains(r.Kind) && r.AckedAt == null && r.SupersededAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.SupersededAt, now));
         var carried = await db.SyncOutbox.AsNoTracking()
-            .Where(r => CouponKinds.Contains(r.Kind) && r.AckedAt == null && (r.EpochId != null || r.Seq != null))
+            .Where(r => CarriedKinds.Contains(r.Kind) && r.AckedAt == null && (r.EpochId != null || r.Seq != null))
             .Select(r => r.Id).ToArrayAsync();
         if (carried.Length > 0)
         {

@@ -65,7 +65,9 @@ The flow on a home PC (desktop API, `Desktop:Enabled`, paired):
    - makes posting twice impossible: one document per transfer and half.
 5. The cloud changes state **only** when it ingests that `TransferEvent`. `out` moves the
    transfer to `Shipped`; `in` moves it to `Received`. The mirror balances move only through the
-   `StockPosted` events of your documents, never through the `TransferEvent`.
+   `StockPosted` events of your documents, never through the `TransferEvent`. An unacked
+   `TransferEvent` is carried into a new epoch like a coupon (new `EventId`, resequenced after the
+   `Rebase`), never superseded; ingest is idempotent per transfer and half.
 
 ## What Plan 5 already provides
 

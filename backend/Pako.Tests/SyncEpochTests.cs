@@ -236,7 +236,7 @@ public sealed class SyncEpochTests(ITestOutputHelper output) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task NewEpoch_SupersedesStock_ResequencesCoupons()
+    public async Task NewEpoch_SupersedesStock_ResequencesCouponsAndTransferEvents()
     {
         var first = await Epochs().OpenAsync(HomeEpochs.First);
         var acked = DateTimeOffset.UtcNow;
@@ -258,7 +258,10 @@ public sealed class SyncEpochTests(ITestOutputHelper output) : IAsyncLifetime
         var rows = await Db().SyncOutbox.AsNoTracking().ToDictionaryAsync(r => r.Id);
         Assert.NotNull(rows[stockUnacked.Id].SupersededAt);
         Assert.NotNull(rows[checkpointPending.Id].SupersededAt);
-        Assert.NotNull(rows[transferUnacked.Id].SupersededAt);
+        var transfer = rows[transferUnacked.Id];
+        Assert.Null(transfer.SupersededAt);
+        Assert.Equal((null, null, null), (transfer.EpochId, transfer.Seq, transfer.SentAt));
+        Assert.NotEqual(transferUnacked.EventId, transfer.EventId);
         Assert.NotNull((await Db().SyncOutbox.AsNoTracking().SingleAsync(r => r.Kind == SyncEventKind.Rebase && r.EpochId == first)).SupersededAt);
         Assert.Null(rows[stockAcked.Id].SupersededAt);
         Assert.Equal((first, 3L), (rows[stockAcked.Id].EpochId!.Value, rows[stockAcked.Id].Seq!.Value));

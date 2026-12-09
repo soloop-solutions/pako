@@ -265,6 +265,25 @@ public sealed class SyncTransferTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Transfer_OutHalfCarriedIntoNewEpoch_AppliedAfterRebase()
+    {
+        var transfer = await CreateAsync(_a.Warehouse, _b.Warehouse, new HomeTransferLineDto(_item, null, 10m));
+        Assert.Equal(HttpStatusCode.OK, (await _a.Client.PostAsync($"/api/sync/transfers/{transfer.Id}/approve", null)).StatusCode);
+        var first = await AnnounceAsync(_a);
+        var second = Guid.CreateVersion7();
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await _a.Client.PostAsJsonAsync("/api/sync/epochs", new OpenEpochRequest(second, first, "restore"))).StatusCode);
+        var rebase = new SyncEventDto(Guid.CreateVersion7(), 1, nameof(SyncEventKind.Rebase), DateTimeOffset.UtcNow,
+            JsonSerializer.SerializeToElement(new RebasePayload(1, first, "restore", []), Web));
+
+        var applied = await PostAsync(_a, second, rebase, Half(2, transfer.Id, TransferEventPayload.Out, new TransferEventLine(_item, null, 10m)));
+
+        Assert.Equal(("Applied", 2L), (applied.Outcome, applied.AppliedThrough));
+        Assert.Equal("Shipped", (await RowAsync(transfer.Id)).State);
+        Assert.Empty(await TransferDiscrepanciesAsync(transfer.Id));
+    }
+
+    [Fact]
     public async Task Transfer_ShipRoute_DoesNotChangeState()
     {
         var poster = new RecordingPoster();
