@@ -1,8 +1,11 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Pako.Api.Contracts;
 using Pako.Api.Services.Sync;
+using Pako.Api.Sync;
+using Pako.Domain.Inventory;
 using Pako.Infrastructure;
 
 namespace Pako.Api.Controllers;
@@ -13,19 +16,53 @@ namespace Pako.Api.Controllers;
 public class DesktopSyncController : ControllerBase
 {
     [HttpGet("status", Name = "DesktopSyncStatus")]
-    public Task<ActionResult<DesktopSyncStatusResponse>> StatusStub() =>
-        Task.FromResult<ActionResult<DesktopSyncStatusResponse>>(Ok(new DesktopSyncStatusResponse(
+    public async Task<ActionResult<DesktopSyncStatusResponse>> Status([FromServices] PakoDbContext db, [FromServices] SyncOptions options)
+    {
+        var link = options.Paired ? await db.SyncLinks.AsNoTracking().SingleOrDefaultAsync() : null;
+        if (link is null) return Ok(new DesktopSyncStatusResponse(false, null, null, null, 0, 0, null, null, null, 0, 0));
+
+        var unsent = db.SyncOutbox.AsNoTracking().Where(r => r.AckedAt == null && r.SupersededAt == null);
+        var count = await unsent.CountAsync();
+        var oldest = await unsent.MinAsync(r => (DateTimeOffset?)r.CreatedAt);
+        var lastAcked = await db.SyncOutbox.AsNoTracking()
+            .Where(r => r.EpochId == link.CurrentEpochId && r.AckedAt != null).MaxAsync(r => r.Seq) ?? 0;
+
+        var homed = db.WarehouseHomes.Where(h => h.HomeId == link.HomeId).Select(h => h.WarehouseId);
+        var unhomed = db.StockLocations
+            .Where(l => l.WarehouseId != null && !homed.Contains(l.WarehouseId.Value)
+                && (l.Usage == LocationUsage.Internal || l.Usage == LocationUsage.Transit))
+            .Select(l => l.Id);
+        var since = link.PairedAt.UtcDateTime;
+        var movesUnhomed = await db.StockMoves.AsNoTracking()
+            .CountAsync(m => m.CompanyId == link.LocalCompanyId && m.CreatedAt >= since && m.Kind != StockMoveKind.Revaluation
+                && (unhomed.Contains(m.FromLocationId) || unhomed.Contains(m.ToLocationId)));
+
+        return Ok(new DesktopSyncStatusResponse(
             true,
-            Guid.Parse("5e7f0000-0000-4000-8000-000000000001"),
-            "https://app.pako.example",
-            Guid.Parse("66660000-0000-4000-8000-000000000001"),
-            118,
-            3,
-            new DateTimeOffset(2026, 12, 9, 7, 40, 0, TimeSpan.Zero),
-            new DateTimeOffset(2026, 12, 9, 7, 59, 0, TimeSpan.Zero),
-            null,
-            0,
-            0)));
+            link.HomeId,
+            link.CloudUrl,
+            link.CurrentEpochId,
+            lastAcked,
+            count,
+            oldest,
+            link.LastAckAt,
+            link.LastError,
+            HeldRows(link.HeldMasterItems),
+            movesUnhomed));
+    }
+
+    private static int HeldRows(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement.GetArrayLength() : 0;
+        }
+        catch (JsonException)
+        {
+            return 0;
+        }
+    }
 
     [AllowAnonymous]
     [HttpPost("after-restore", Name = "DesktopSyncAfterRestore")]

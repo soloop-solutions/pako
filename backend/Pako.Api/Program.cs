@@ -306,6 +306,18 @@ builder.Services.AddScoped<Pako.Api.Services.Sync.SyncLinkService>();
 builder.Services.AddSingleton(_ => new Pako.Api.Services.Sync.EpochWitness(desktop.DataDirectory ?? string.Empty));
 builder.Services.AddScoped<Pako.Api.Services.Sync.HomeEpochs>();
 builder.Services.AddScoped<Pako.Api.Services.Sync.SyncIngest>();
+if (syncOptions.Paired)
+{
+    builder.Services.AddSingleton<Pako.Api.Services.Sync.SyncCaptureSignal>();
+    builder.Services.AddSingleton<Pako.Infrastructure.Sync.ISyncCaptureSignal>(sp => sp.GetRequiredService<Pako.Api.Services.Sync.SyncCaptureSignal>());
+    Pako.Api.Services.Sync.SyncCloudClient.Register(builder.Services, syncOptions);
+    builder.Services.AddScoped<Pako.Api.Services.Sync.IdTranslator>();
+    builder.Services.AddScoped<Pako.Api.Services.Sync.SyncUploader>();
+    if (builder.Configuration.GetValue("BackgroundJobs:Enabled", true))
+    {
+        builder.Services.AddHostedService<Pako.Api.Services.Sync.SyncUploadJob>();
+    }
+}
 builder.Services.AddSingleton<Pako.Infrastructure.Sync.ISyncSide>(syncOptions.Paired
     ? Pako.Infrastructure.Sync.ISyncSide.Home(syncOptions.HomeId!.Value)
     : !desktop.Enabled && builder.Configuration.GetValue<bool>("Sync:CloudEnabled")

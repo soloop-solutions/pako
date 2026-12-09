@@ -2250,4 +2250,19 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="SyncEpochClosed" xml:space="preserve">
     <value>Kjo epokë sinkronizimi është mbyllur tashmë. Hapni një të re.</value>
   </data>
+  <data name="SyncCloudUnreachable" xml:space="preserve">
+    <value>Cloud-i nuk arrihet. Ndryshimet e stokut ruhen në këtë kompjuter dhe dërgohen kur të kthehet lidhja.</value>
+  </data>
+  <data name="SyncRefused" xml:space="preserve">
+    <value>Cloud-i i refuzoi ndryshimet e stokut nga ky kompjuter. Ato ruhen këtu dhe dërgohen përsëri më vonë.</value>
+  </data>
+  <data name="SyncCloudError" xml:space="preserve">
+    <value>Cloud-i u përgjigj në mënyrë të papritur. Ndryshimet e stokut ruhen në këtë kompjuter dhe dërgohen përsëri më vonë.</value>
+  </data>
+  <data name="UnmappedItem" xml:space="preserve">
+    <value>Një artikull në këtë kompjuter nuk njihet në cloud. Ndryshimet e stokut presin derisa artikulli të lidhet.</value>
+  </data>
+  <data name="UnmappedWarehouse" xml:space="preserve">
+    <value>Një depo në këtë kompjuter nuk njihet në cloud. Ndryshimet e stokut presin derisa depoja të lidhet.</value>
+  </data>
 </root>

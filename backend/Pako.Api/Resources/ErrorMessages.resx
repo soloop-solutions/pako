@@ -2250,4 +2250,19 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="SyncEpochClosed" xml:space="preserve">
     <value>This sync epoch is already closed. Open a new one.</value>
   </data>
+  <data name="SyncCloudUnreachable" xml:space="preserve">
+    <value>The cloud cannot be reached. Stock changes are kept on this PC and sent when the connection returns.</value>
+  </data>
+  <data name="SyncRefused" xml:space="preserve">
+    <value>The cloud refused the stock changes from this PC. They are kept here and sent again later.</value>
+  </data>
+  <data name="SyncCloudError" xml:space="preserve">
+    <value>The cloud answered unexpectedly. Stock changes are kept on this PC and sent again later.</value>
+  </data>
+  <data name="UnmappedItem" xml:space="preserve">
+    <value>An item on this PC is not known in the cloud. Stock changes wait until the item is linked.</value>
+  </data>
+  <data name="UnmappedWarehouse" xml:space="preserve">
+    <value>A warehouse on this PC is not known in the cloud. Stock changes wait until the warehouse is linked.</value>
+  </data>
 </root>

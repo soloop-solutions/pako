@@ -1,0 +1,73 @@
+namespace Pako.Api.Services.Sync;
+
+public sealed class SyncUploadJob(IServiceScopeFactory scopes, SyncCaptureSignal signal, ILogger<SyncUploadJob> logger, TimeProvider? clock = null)
+    : BackgroundService
+{
+    public static readonly TimeSpan Tick = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan StartDelay = TimeSpan.FromSeconds(5);
+    private const int MaxRoundsInARow = 50;
+
+    private DateOnly? _prunedOn;
+
+    private DateTimeOffset Now => (clock ?? TimeProvider.System).GetUtcNow();
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await Task.Delay(StartDelay, stoppingToken);
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                var wait = await RunRoundsAsync(stoppingToken);
+                await PruneDailyAsync(stoppingToken);
+                await signal.WaitAsync(wait, stoppingToken);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private async Task<TimeSpan> RunRoundsAsync(CancellationToken ct)
+    {
+        for (var round = 0; round < MaxRoundsInARow; round++)
+        {
+            UploadResult result;
+            try
+            {
+                using var scope = scopes.CreateScope();
+                result = await scope.ServiceProvider.GetRequiredService<SyncUploader>().RunOnceAsync(ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Sync upload round failed");
+                return Tick;
+            }
+
+            if (result.RetryAt is { } retryAt)
+            {
+                var untilRetry = retryAt - Now;
+                return untilRetry <= TimeSpan.Zero ? TimeSpan.FromSeconds(1) : untilRetry < Tick ? untilRetry : Tick;
+            }
+            if (result.Error is not null || !result.More) return Tick;
+        }
+        return TimeSpan.Zero;
+    }
+
+    private async Task PruneDailyAsync(CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(Now.UtcDateTime);
+        if (_prunedOn == today) return;
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var pruned = await scope.ServiceProvider.GetRequiredService<SyncUploader>().PruneAsync(ct);
+            _prunedOn = today;
+            if (pruned > 0) logger.LogInformation("Sync upload: pruned {Count} acknowledged outbox rows older than 90 days", pruned);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Sync outbox pruning failed");
+        }
+    }
+}

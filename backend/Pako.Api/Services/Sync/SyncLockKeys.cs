@@ -5,4 +5,6 @@ public static class SyncLockKeys
     public static string Home(Guid homeId) => $"sync-home:{homeId}";
 
     public static string Ingest(Guid homeId) => $"sync-ingest:{homeId}";
+
+    public static string Upload(Guid homeId) => $"sync-upload:{homeId}";
 }

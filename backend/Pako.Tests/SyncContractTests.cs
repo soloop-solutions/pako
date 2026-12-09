@@ -161,13 +161,6 @@ public sealed class SyncContractTests
     }
 
     [Fact]
-    public async Task Stub_GetDesktopSyncStatus_ReturnsFixture()
-    {
-        var result = await new DesktopSyncController().StatusStub();
-        Assert.Equal(Fixture<DesktopSyncStatusResponse>("sync-desktop-status.json"), Json(Ok(result)));
-    }
-
-    [Fact]
     public void Stub_DesktopSyncActions_Return204()
     {
         var controller = new DesktopSyncController();
