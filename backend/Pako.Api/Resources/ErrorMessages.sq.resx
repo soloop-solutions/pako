@@ -2235,4 +2235,19 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="SyncHomeUnknown" xml:space="preserve">
     <value>Ky kompjuter nuk është i regjistruar për këtë kompani.</value>
   </data>
+  <data name="SyncPayloadInvalid" xml:space="preserve">
+    <value>Paketa e sinkronizimit përmban një ngjarje që reja nuk e lexon. Asgjë nuk u zbatua.</value>
+  </data>
+  <data name="SyncUnknownEventKind" xml:space="preserve">
+    <value>Paketa e sinkronizimit përmban një lloj ngjarjeje që reja nuk e njeh. Asgjë nuk u zbatua.</value>
+  </data>
+  <data name="SyncPayloadVersionUnsupported" xml:space="preserve">
+    <value>Ky kompjuter dërgon ngjarje sinkronizimi në një version që reja nuk e mbështet. Përditësoni PAKO në këtë kompjuter ose në re.</value>
+  </data>
+  <data name="SyncBatchTooLarge" xml:space="preserve">
+    <value>Paketa e sinkronizimit ka shumë ngjarje. Dërgoni më së shumti 500 njëherësh.</value>
+  </data>
+  <data name="SyncEpochClosed" xml:space="preserve">
+    <value>Kjo epokë sinkronizimi është mbyllur tashmë. Hapni një të re.</value>
+  </data>
 </root>

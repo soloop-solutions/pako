@@ -305,6 +305,7 @@ builder.Services.AddSingleton(syncOptions);
 builder.Services.AddScoped<Pako.Api.Services.Sync.SyncLinkService>();
 builder.Services.AddSingleton(_ => new Pako.Api.Services.Sync.EpochWitness(desktop.DataDirectory ?? string.Empty));
 builder.Services.AddScoped<Pako.Api.Services.Sync.HomeEpochs>();
+builder.Services.AddScoped<Pako.Api.Services.Sync.SyncIngest>();
 builder.Services.AddSingleton<Pako.Infrastructure.Sync.ISyncSide>(syncOptions.Paired
     ? Pako.Infrastructure.Sync.ISyncSide.Home(syncOptions.HomeId!.Value)
     : !desktop.Enabled && builder.Configuration.GetValue<bool>("Sync:CloudEnabled")

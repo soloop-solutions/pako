@@ -2235,4 +2235,19 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="SyncHomeUnknown" xml:space="preserve">
     <value>This PC is not registered for this company.</value>
   </data>
+  <data name="SyncPayloadInvalid" xml:space="preserve">
+    <value>The sync batch contains an event the cloud cannot read. Nothing was applied.</value>
+  </data>
+  <data name="SyncUnknownEventKind" xml:space="preserve">
+    <value>The sync batch contains an event type the cloud does not know. Nothing was applied.</value>
+  </data>
+  <data name="SyncPayloadVersionUnsupported" xml:space="preserve">
+    <value>This PC sends sync events in a version the cloud does not support. Update PAKO on this PC or in the cloud.</value>
+  </data>
+  <data name="SyncBatchTooLarge" xml:space="preserve">
+    <value>The sync batch has too many events. Send at most 500 at a time.</value>
+  </data>
+  <data name="SyncEpochClosed" xml:space="preserve">
+    <value>This sync epoch is already closed. Open a new one.</value>
+  </data>
 </root>

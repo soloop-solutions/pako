@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -30,12 +31,43 @@ public class SyncController : ControllerBase
     }
 
     [HttpPost("events", Name = "SyncPostEvents")]
-    public Task<ActionResult<SyncEventsResponse>> EventsStub(SyncEventsRequest request) =>
-        Task.FromResult<ActionResult<SyncEventsResponse>>(Ok(new SyncEventsResponse(2, "Applied", null, null)));
+    [RequestSizeLimit(SyncIngest.MaxBodyBytes)]
+    public async Task<ActionResult<SyncEventsResponse>> Events(
+        SyncEventsRequest request, [FromServices] SyncIngest ingest, [FromServices] IStringLocalizer<ErrorMessages> localizer)
+    {
+        try
+        {
+            return Ok(await ingest.ApplyAsync(CurrentHomeId, request, HttpContext.RequestAborted));
+        }
+        catch (SyncBatchInvalidException e)
+        {
+            return BadRequest(Refusal(StatusCodes.Status400BadRequest, e.Code, localizer));
+        }
+    }
 
     [HttpPost("epochs", Name = "SyncOpenEpoch")]
-    public Task<IActionResult> OpenEpochStub(OpenEpochRequest request) =>
-        Task.FromResult<IActionResult>(NoContent());
+    public async Task<IActionResult> OpenEpoch(
+        OpenEpochRequest request, [FromServices] SyncIngest ingest, [FromServices] IStringLocalizer<ErrorMessages> localizer)
+    {
+        try
+        {
+            if (await ingest.OpenEpochAsync(CurrentHomeId, request, HttpContext.RequestAborted)) return NoContent();
+            return Conflict(Refusal(StatusCodes.Status409Conflict, "SyncEpochClosed", localizer));
+        }
+        catch (SyncBatchInvalidException e)
+        {
+            return BadRequest(Refusal(StatusCodes.Status400BadRequest, e.Code, localizer));
+        }
+    }
+
+    private Guid CurrentHomeId => Guid.Parse(User.FindFirstValue(HomeTokenAuthenticationHandler.HomeIdClaim)!);
+
+    private static ProblemDetails Refusal(int status, string code, IStringLocalizer<ErrorMessages> localizer)
+    {
+        var problem = new ProblemDetails { Status = status, Title = localizer[code].Value };
+        problem.Extensions["code"] = code;
+        return problem;
+    }
 
     [HttpPost("heartbeat", Name = "SyncHeartbeat")]
     public Task<IActionResult> HeartbeatStub(HeartbeatRequest request) =>

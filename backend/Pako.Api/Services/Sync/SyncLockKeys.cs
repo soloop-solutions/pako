@@ -1,0 +1,8 @@
+namespace Pako.Api.Services.Sync;
+
+public static class SyncLockKeys
+{
+    public static string Home(Guid homeId) => $"sync-home:{homeId}";
+
+    public static string Ingest(Guid homeId) => $"sync-ingest:{homeId}";
+}

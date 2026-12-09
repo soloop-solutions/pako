@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Pako.Api.Contracts;
 using Pako.Api.Controllers;
 using Pako.Api.Services;
+using Pako.Api.Services.Sync;
 using Pako.Domain.Sync;
 using Pako.Infrastructure;
 
@@ -35,11 +36,14 @@ public sealed class SyncContractTests
     private static T Ok<T>(ActionResult<T> result) => (T)((ObjectResult)result.Result!).Value!;
 
     [Fact]
-    public async Task Stub_PostSyncEvents_ReturnsFixture()
+    public void Fixture_SyncEventsRequest_ParsesAsValidBatch_ResponseFixtureMatchesRecord()
     {
         var request = FixtureValue<SyncEventsRequest>("sync-events-request.json");
-        var result = await new SyncController().EventsStub(request);
-        Assert.Equal(Fixture<SyncEventsResponse>("sync-events-response.json"), Json(Ok(result)));
+        var parsed = SyncIngest.Parse(request);
+        Assert.Equal(request.Events.Select(e => e.Seq), parsed.Select(e => e.Seq));
+        Assert.All(parsed, e => Assert.IsType<StockPostedPayload>(e.Payload));
+        var response = FixtureValue<SyncEventsResponse>("sync-events-response.json");
+        Assert.Equal(new SyncEventsResponse(2, SyncIngest.Applied, null, null), response);
     }
 
     [Fact]
@@ -63,13 +67,6 @@ public sealed class SyncContractTests
     {
         var result = await new SyncController().MasterStub(0);
         Assert.Equal(Fixture<MasterDataResponse>("sync-master-response.json"), Json(Ok(result)));
-    }
-
-    [Fact]
-    public async Task Stub_PostSyncEpochs_Returns204()
-    {
-        var result = await new SyncController().OpenEpochStub(new OpenEpochRequest(Guid.NewGuid(), null, "Install"));
-        Assert.IsType<NoContentResult>(result);
     }
 
     [Fact]

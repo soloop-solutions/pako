@@ -27,7 +27,7 @@ public sealed class HomeEpochs(PakoDbContext db, EpochWitness witness)
 
     private static readonly SyncEventKind[] CouponKinds = [SyncEventKind.CouponIssued, SyncEventKind.CouponStatus];
 
-    public static string LockKey(Guid homeId) => $"sync-home:{homeId}";
+    public static string LockKey(Guid homeId) => SyncLockKeys.Home(homeId);
 
     public async Task<string?> CheckAtStartupAsync()
     {
