@@ -1,0 +1,6 @@
+{
+  "allowed": [
+    { "test": "FiscalAtkLiveTests", "reason": "needs ATK_LIVE_TEST=true and ATK credentials; run by Erion (E5)" },
+    { "test": "PowerLoss", "reason": "Docker power-loss chaos test needs PAKO_CHAOS_DOCKER=1 and Docker" }
+  ]
+}

@@ -17,3 +17,6 @@ backend/Pako.Api/appsettings.*.local.json
 # Desktop packaging: downloaded Postgres and staged resources
 .cache/
 apps/desktop/resources/
+
+# SEF gate and dossier outputs
+artifacts/
