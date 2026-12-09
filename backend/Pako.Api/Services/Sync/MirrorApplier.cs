@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NpgsqlTypes;
@@ -193,16 +194,31 @@ public sealed class MirrorApplier(PakoDbContext db, Guid companyId, Guid homeId,
         var differences = CheckpointComparer.Compare(p.Rows.Where(r => scope.Contains(r.WarehouseId)), mirror);
         if (differences.Count == 0) return MirrorResult.Done;
 
-        var known = (await db.SyncDiscrepancies.AsNoTracking()
-                .Where(d => d.HomeId == homeId && d.Kind == DiscrepancyKind.CheckpointMismatch && d.EpochId == epochId && d.AsOfSeq == seq)
-                .Select(d => new { d.WarehouseId, d.ItemId, d.LotNumber })
+        var itemIds = differences.Select(d => d.ItemId).Distinct().ToList();
+        var previous = (await db.SyncDiscrepancies.AsNoTracking()
+                .Where(d => d.HomeId == homeId && d.Kind == DiscrepancyKind.CheckpointMismatch && itemIds.Contains(d.ItemId!.Value))
                 .ToListAsync(ct))
-            .Select(d => (d.WarehouseId, d.ItemId, LotKey: SyncLotKey.Of(d.LotNumber)))
-            .ToHashSet();
+            .GroupBy(d => (d.WarehouseId, d.ItemId, LotKey: SyncLotKey.Of(d.LotNumber)))
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(d => d.DetectedAt).ThenByDescending(d => d.Id).ToList());
         var now = DateTimeOffset.UtcNow;
-        var rows = differences
-            .Where(d => !known.Contains((d.WarehouseId, d.ItemId, d.LotNumber)))
-            .Select(d => new SyncDiscrepancy
+        var rows = new List<SyncDiscrepancy>();
+        foreach (var d in differences)
+        {
+            var detail = string.Create(CultureInfo.InvariantCulture,
+                $"Checkpoint at sequence {seq}: the PC counts {d.HomeQuantity}, the cloud mirror {d.MirrorQuantity}.");
+            var history = previous.GetValueOrDefault(((Guid?)d.WarehouseId, (Guid?)d.ItemId, d.LotNumber)) ?? [];
+            if (history.FirstOrDefault(h => h.AcknowledgedAt is null) is { } open)
+            {
+                await db.SyncDiscrepancies.Where(x => x.Id == open.Id).ExecuteUpdateAsync(x => x
+                    .SetProperty(r => r.HomeQuantity, d.HomeQuantity)
+                    .SetProperty(r => r.MirrorQuantity, d.MirrorQuantity)
+                    .SetProperty(r => r.AsOfSeq, seq)
+                    .SetProperty(r => r.EpochId, epochId)
+                    .SetProperty(r => r.Detail, detail), ct);
+                continue;
+            }
+            if (history.FirstOrDefault() is { } last && last.HomeQuantity == d.HomeQuantity && last.MirrorQuantity == d.MirrorQuantity) continue;
+            rows.Add(new SyncDiscrepancy
             {
                 Id = Guid.CreateVersion7(),
                 CompanyId = companyId,
@@ -215,9 +231,10 @@ public sealed class MirrorApplier(PakoDbContext db, Guid companyId, Guid homeId,
                 HomeQuantity = d.HomeQuantity,
                 MirrorQuantity = d.MirrorQuantity,
                 AsOfSeq = seq,
-                Detail = $"Checkpoint at sequence {seq}: the PC counts {d.HomeQuantity}, the cloud mirror {d.MirrorQuantity}.",
+                Detail = detail,
                 DetectedAt = now,
-            }).ToList();
+            });
+        }
         await SaveDetachedAsync(rows, ct);
         return MirrorResult.Done;
     }

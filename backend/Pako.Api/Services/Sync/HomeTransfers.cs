@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -262,7 +263,7 @@ public sealed class HomeTransfers(PakoDbContext db)
             foreach (var line in transfer.Lines.Where(l => l.ReceivedQuantity != l.ShippedQuantity))
             {
                 var flag = Flag(companyId, homeId, epochId, seq, transfer.Id, DiscrepancyKind.TransferQuantity, warehouse,
-                    $"Transfer {transfer.Id}: {line.ShippedQuantity} shipped, {line.ReceivedQuantity} received.");
+                    string.Create(CultureInfo.InvariantCulture, $"Transfer {transfer.Id}: {line.ShippedQuantity} shipped, {line.ReceivedQuantity} received."));
                 flag.ItemId = line.ItemId;
                 flag.LotNumber = line.LotNumber;
                 flag.HomeQuantity = line.ReceivedQuantity;

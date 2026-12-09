@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -177,7 +178,7 @@ public sealed class SyncIngest(PakoDbContext db)
                     {
                         reason = EventIdInUse;
                         flag = Conflict(companyId, homeId, epoch.EpochId, e, null);
-                        flag.Detail = $"{EventIdInUse}: event {e.EventId} ({e.Kind}) at sequence {e.Seq} was already received from another PC.";
+                        flag.Detail = string.Create(CultureInfo.InvariantCulture, $"{EventIdInUse}: event {e.EventId} ({e.Kind}) at sequence {e.Seq} was already received from another PC.");
                         break;
                     }
                     if (!IsCoupon(e.Kind))
@@ -279,8 +280,8 @@ public sealed class SyncIngest(PakoDbContext db)
         EpochId = epochId,
         AsOfSeq = e.Seq,
         Detail = held is { } id
-            ? $"Sequence {e.Seq} was applied as event {id}; the home sent event {e.EventId} ({e.Kind})."
-            : $"Event {e.EventId} ({e.Kind}) at sequence {e.Seq} does not match what was applied.",
+            ? string.Create(CultureInfo.InvariantCulture, $"Sequence {e.Seq} was applied as event {id}; the home sent event {e.EventId} ({e.Kind}).")
+            : string.Create(CultureInfo.InvariantCulture, $"Event {e.EventId} ({e.Kind}) at sequence {e.Seq} does not match what was applied."),
         DetectedAt = DateTimeOffset.UtcNow,
     };
 }

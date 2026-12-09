@@ -535,26 +535,62 @@ public sealed class SyncCheckpointTests(ITestOutputHelper output) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task Checkpoint_AppliedTwiceAtSameSeq_NoDuplicateDiscrepancy()
+    public async Task Checkpoint_PersistingMismatch_OneOpenRow_AcknowledgedStaysUntilQuantitiesChange()
     {
         var epoch = await CloudEpochAsync();
         var item = Guid.NewGuid();
         await MirrorRowAsync(_cloudWarehouse, item, 1m, "L1");
 
-        for (var i = 0; i < 2; i++)
+        async Task CheckpointAsync(long seq, decimal home)
         {
             await using var db = CloudDb();
-            await CloudApplier(db, epoch).ApplyAsync(CheckpointEvent(4, Row(_cloudWarehouse, item, 5m, "L1")), default);
-        }
-        await using (var db = CloudDb())
-        {
-            await CloudApplier(db, epoch).ApplyAsync(CheckpointEvent(9, Row(_cloudWarehouse, item, 5m, "L1")), default);
+            await CloudApplier(db, epoch).ApplyAsync(CheckpointEvent(seq, Row(_cloudWarehouse, item, home, "L1")), default);
         }
 
-        var mismatches = await MismatchesAsync();
-        Assert.Equal(2, mismatches.Count);
-        Assert.Equal([4L, 9L], mismatches.Select(d => d.AsOfSeq!.Value).Order());
-        Assert.All(mismatches, d => Assert.Equal("L1", d.LotNumber));
+        await CheckpointAsync(4, 5m);
+        await CheckpointAsync(4, 5m);
+        await CheckpointAsync(9, 5m);
+        var open = Assert.Single(await MismatchesAsync());
+        Assert.Equal((9L, 5m, 1m, "L1"), (open.AsOfSeq!.Value, open.HomeQuantity!.Value, open.MirrorQuantity!.Value, open.LotNumber));
+        Assert.Null(open.AcknowledgedAt);
+
+        await using (var db = CloudDb())
+        {
+            await db.SyncDiscrepancies.Where(d => d.Id == open.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.AcknowledgedAt, DateTimeOffset.UtcNow));
+        }
+        await CheckpointAsync(12, 5m);
+        var acknowledged = Assert.Single(await MismatchesAsync());
+        Assert.NotNull(acknowledged.AcknowledgedAt);
+        Assert.Equal(9L, acknowledged.AsOfSeq);
+
+        await CheckpointAsync(15, 6m);
+        await CheckpointAsync(18, 7m);
+        var rows = await MismatchesAsync();
+        Assert.Equal(2, rows.Count);
+        var reopened = Assert.Single(rows, d => d.AcknowledgedAt is null);
+        Assert.Equal((18L, 7m), (reopened.AsOfSeq!.Value, reopened.HomeQuantity!.Value));
+        Assert.Contains("18", reopened.Detail);
+    }
+
+    [Fact]
+    public async Task Checkpoint_Detail_InvariantCulture()
+    {
+        var epoch = await CloudEpochAsync();
+        var item = Guid.NewGuid();
+        await MirrorRowAsync(_cloudWarehouse, item, 1m);
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+        try
+        {
+            await using var db = CloudDb();
+            await CloudApplier(db, epoch).ApplyAsync(CheckpointEvent(3, Row(_cloudWarehouse, item, 2.5m)), default);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+        }
+
+        Assert.Contains("counts 2.5,", Assert.Single(await MismatchesAsync()).Detail);
     }
 
     private sealed class ManualClock(DateTimeOffset now) : TimeProvider
