@@ -1083,10 +1083,7 @@ async function start(): Promise<void> {
       currentSync = sync
       return apiEnv(till)
     },
-    currentTill: () => {
-      const status = tills.status()
-      return status.running ? status.port : undefined
-    },
+    currentTill: () => apiTillPort,
   })
   const sync: SyncLinkDeps = {
     paths,
