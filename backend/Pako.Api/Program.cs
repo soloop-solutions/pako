@@ -324,6 +324,7 @@ if (syncOptions.Paired)
     if (builder.Configuration.GetValue("BackgroundJobs:Enabled", true))
     {
         builder.Services.AddHostedService<Pako.Api.Services.Sync.SyncUploadJob>();
+        builder.Services.AddHostedService<Pako.Api.Services.Sync.CheckpointJob>();
     }
 }
 if (!desktop.Enabled && builder.Configuration.GetValue<bool>("Sync:CloudEnabled") && builder.Configuration.GetValue("BackgroundJobs:Enabled", true))

@@ -13,3 +13,7 @@ public sealed record CouponStatusPayload(int V, Guid RegisterId, long CouponId, 
 public sealed record RebaseBalance(Guid WarehouseId, Guid ItemId, string LotNumber, decimal Quantity);
 
 public sealed record RebasePayload(int V, Guid? PreviousEpochId, string Reason, IReadOnlyList<RebaseBalance> Balances);
+
+public sealed record CheckpointRow(Guid WarehouseId, Guid ItemId, string LotNumber, decimal Quantity);
+
+public sealed record CheckpointPayload(int V, IReadOnlyList<CheckpointRow> Rows);

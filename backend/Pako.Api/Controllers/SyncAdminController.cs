@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using ClosedXML.Excel;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -24,11 +25,7 @@ public class SyncAdminController : ControllerBase
     private static readonly Guid DestinationWarehouseId = Guid.Parse("22220000-0000-4000-8000-000000000002");
     private static readonly Guid ItemId = Guid.Parse("11110000-0000-4000-8000-000000000001");
     private static readonly Guid TransferId = Guid.Parse("44440000-0000-4000-8000-000000000001");
-    private static readonly Guid DiscrepancyId = Guid.Parse("55550000-0000-4000-8000-000000000001");
     private static readonly DateTimeOffset Now = new(2026, 12, 9, 8, 0, 0, TimeSpan.Zero);
-
-    private static DiscrepancyResponse Discrepancy() =>
-        new(DiscrepancyId, HomeId, "NegativeStock", SourceWarehouseId, ItemId, null, -2m, 3m, 118, Now.AddHours(-2), null, null, null, null);
 
     private static HomeTransferResponse Transfer(string state = "Requested") =>
         new(TransferId, SourceWarehouseId, "Prizren store", DestinationWarehouseId, "Central warehouse", HomeId, null, state, 1, 0m, 0m,
@@ -134,20 +131,74 @@ public class SyncAdminController : ControllerBase
     }
 
     [HttpGet("discrepancies", Name = "SyncDiscrepancies")]
-    [RequireCompanyAccess(adminOnly: true)]
-    public Task<ActionResult<PaginatedResponse<DiscrepancyResponse>>> DiscrepanciesStub(
+    [RequireCompanyAccess(module: AccessModule.Inventory, approve: true)]
+    public async Task<ActionResult<PaginatedResponse<DiscrepancyResponse>>> Discrepancies(
         Guid companyId,
+        [FromServices] PakoDbContext db,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50,
         [FromQuery] string? state = null,
         [FromQuery] Guid? homeId = null,
-        [FromQuery] string? kind = null) =>
-        Wrap(new PaginatedResponse<DiscrepancyResponse>(new List<DiscrepancyResponse> { Discrepancy() }, 1, 1, 50));
+        [FromQuery] string? kind = null)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
+        var query = db.SyncDiscrepancies.AsNoTracking().Where(d => d.CompanyId == companyId);
+        if (homeId is { } home) query = query.Where(d => d.HomeId == home);
+        if (!string.IsNullOrEmpty(kind))
+        {
+            if (!Enum.TryParse<DiscrepancyKind>(kind, false, out var parsed) || !Enum.IsDefined(parsed)) return BadRequest();
+            query = query.Where(d => d.Kind == parsed);
+        }
+        switch (state)
+        {
+            case null or "":
+                break;
+            case "open":
+                query = query.Where(d => d.AcknowledgedAt == null);
+                break;
+            case "acknowledged":
+                query = query.Where(d => d.AcknowledgedAt != null);
+                break;
+            default:
+                return BadRequest();
+        }
+
+        var total = await query.CountAsync();
+        var rows = await query.OrderByDescending(d => d.DetectedAt).ThenByDescending(d => d.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return Ok(new PaginatedResponse<DiscrepancyResponse>(await ResponsesAsync(db, rows), total, page, pageSize));
+    }
 
     [HttpPost("discrepancies/{id:guid}/acknowledge", Name = "SyncAcknowledgeDiscrepancy")]
-    [RequireCompanyAccess(adminOnly: true)]
-    public Task<ActionResult<DiscrepancyResponse>> AcknowledgeStub(Guid companyId, Guid id, AcknowledgeRequest request) =>
-        Wrap(Discrepancy() with { Id = id, AcknowledgedAt = Now, AcknowledgedBy = "Alice Berisha", Note = request.Note });
+    [RequireCompanyAccess(module: AccessModule.Inventory, approve: true)]
+    public async Task<ActionResult<DiscrepancyResponse>> Acknowledge(Guid companyId, Guid id, AcknowledgeRequest request, [FromServices] PakoDbContext db)
+    {
+        var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+        if (note is { Length: > 1000 }) return BadRequest();
+        var row = await db.SyncDiscrepancies.SingleOrDefaultAsync(d => d.Id == id && d.CompanyId == companyId);
+        if (row is null) return NotFound();
+        if (row.AcknowledgedAt is null)
+        {
+            row.AcknowledgedAt = DateTimeOffset.UtcNow;
+            row.AcknowledgedByUserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ? userId : null;
+            row.Note = note;
+            await db.SaveChangesAsync();
+        }
+        return Ok((await ResponsesAsync(db, [row]))[0]);
+    }
+
+    private static async Task<List<DiscrepancyResponse>> ResponsesAsync(PakoDbContext db, IReadOnlyList<SyncDiscrepancy> rows)
+    {
+        var userIds = rows.Where(r => r.AcknowledgedByUserId != null).Select(r => r.AcknowledgedByUserId!.Value).Distinct().ToList();
+        var names = userIds.Count == 0
+            ? new Dictionary<Guid, string?>()
+            : await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => string.IsNullOrWhiteSpace(u.FullName) ? u.Email : u.FullName);
+        return rows.Select(r => new DiscrepancyResponse(
+            r.Id, r.HomeId, r.Kind.ToString(), r.WarehouseId, r.ItemId, r.LotNumber, r.HomeQuantity, r.MirrorQuantity, r.AsOfSeq, r.DetectedAt,
+            r.AcknowledgedAt, r.AcknowledgedByUserId is { } u ? names.GetValueOrDefault(u) : null, r.Note, r.TransferId)).ToList();
+    }
 
     [HttpGet("network-stock", Name = "SyncNetworkStock")]
     [RequireCompanyAccess]

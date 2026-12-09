@@ -2,7 +2,6 @@ using System.Data;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Pako.Domain.Inventory;
 using Pako.Domain.Sync;
 using Pako.Infrastructure;
 
@@ -15,6 +14,7 @@ public sealed class HomeEpochs(PakoDbContext db, EpochWitness witness)
     public const string WitnessOtherEpoch = "witness-other-epoch";
     public const string WitnessMissing = "witness-missing";
     public const string Restore = "restore";
+    public const string Manual = "manual";
 
     private const int Version = 1;
     private const int Attempts = 5;
@@ -128,7 +128,8 @@ public sealed class HomeEpochs(PakoDbContext db, EpochWitness witness)
                 """);
         }
 
-        var balances = await BalancesAsync(link.HomeId);
+        var balances = (await HomeBalances.ReadAsync(db, link.HomeId))
+            .Select(b => new RebaseBalance(b.WarehouseId, b.ItemId, b.LotNumber, b.Quantity)).ToList();
         var row = new SyncOutboxRow
         {
             EventId = Guid.CreateVersion7(),
@@ -151,32 +152,5 @@ public sealed class HomeEpochs(PakoDbContext db, EpochWitness witness)
         }
 
         return epochId;
-    }
-
-    private async Task<List<RebaseBalance>> BalancesAsync(Guid homeId)
-    {
-        var homed = db.WarehouseHomes.Where(h => h.HomeId == homeId).Select(h => h.WarehouseId);
-        var stock = db.StockLocations.Where(l => l.WarehouseId != null && homed.Contains(l.WarehouseId.Value)
-            && (l.Usage == LocationUsage.Internal || l.Usage == LocationUsage.Transit));
-
-        var totals = await (
-            from b in db.StockBalances.AsNoTracking()
-            join l in stock on b.LocationId equals l.Id
-            group b.Quantity by new { WarehouseId = l.WarehouseId!.Value, b.ItemId } into g
-            select new { g.Key.WarehouseId, g.Key.ItemId, Quantity = g.Sum() }).ToListAsync();
-        var lots = await (
-            from b in db.LotBalances.AsNoTracking()
-            join l in stock on b.LocationId equals l.Id
-            join lot in db.Lots.AsNoTracking() on b.LotId equals lot.Id
-            group b.Quantity by new { WarehouseId = l.WarehouseId!.Value, b.ItemId, lot.Number } into g
-            select new { g.Key.WarehouseId, g.Key.ItemId, g.Key.Number, Quantity = g.Sum() }).ToListAsync();
-
-        var totalByKey = totals.ToDictionary(t => (t.WarehouseId, t.ItemId), t => t.Quantity);
-        var lotsByKey = lots.ToLookup(l => (l.WarehouseId, l.ItemId), l => (l.Number, l.Quantity));
-        return totalByKey.Keys.Union(lotsByKey.Select(g => g.Key))
-            .SelectMany(key => SyncLotKey.Split(totalByKey.GetValueOrDefault(key), lotsByKey[key])
-                .Select(part => new RebaseBalance(key.WarehouseId, key.ItemId, part.LotKey, part.Quantity)))
-            .OrderBy(b => b.WarehouseId).ThenBy(b => b.ItemId).ThenBy(b => b.LotNumber, StringComparer.Ordinal)
-            .ToList();
     }
 }

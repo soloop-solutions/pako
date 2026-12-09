@@ -553,13 +553,13 @@ public sealed class SyncIngestTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Ingest_CheckpointAndTransferEvent_RecordedNotApplied_SequenceAdvances()
+    public async Task Ingest_EmptyCheckpointApplied_TransferEventRecordedNotApplied_SequenceAdvances()
     {
         var epoch = await AnnounceAsync(_a);
         var item = Guid.NewGuid();
 
         var response = await PostAsync(_a, epoch,
-            Raw(1, "Checkpoint", "{\"v\":1,\"balances\":[]}"),
+            Raw(1, "Checkpoint", "{\"v\":1,\"rows\":[]}"),
             Raw(2, "TransferEvent", "{\"v\":1,\"half\":\"out\"}"),
             Posted(3, Line(_a.Warehouse, item, 2)));
 
@@ -568,7 +568,7 @@ public sealed class SyncIngestTests : IAsyncLifetime
         await using var db = Db();
         var received = await db.SyncReceivedEvents.Where(e => e.EpochId == epoch).OrderBy(e => e.Seq).ToListAsync();
         Assert.Equal([SyncEventKind.Checkpoint, SyncEventKind.TransferEvent, SyncEventKind.StockPosted], received.Select(e => e.Kind));
-        Assert.Null(received[0].AppliedAt);
+        Assert.NotNull(received[0].AppliedAt);
         Assert.Null(received[1].AppliedAt);
         Assert.NotNull(received[2].AppliedAt);
     }

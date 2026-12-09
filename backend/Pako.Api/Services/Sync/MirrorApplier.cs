@@ -55,6 +55,7 @@ public sealed class MirrorApplier(PakoDbContext db, Guid companyId, Guid homeId,
             case SyncEventKind.CouponStatus:
                 return await CouponStatusAsync((CouponStatusPayload)e.Payload!, ct);
             case SyncEventKind.Checkpoint:
+                return await CheckpointAsync(e.Seq, (CheckpointPayload)e.Payload!, ct);
             case SyncEventKind.TransferEvent:
             default:
                 return MirrorResult.NotYetHandled;
@@ -176,6 +177,47 @@ public sealed class MirrorApplier(PakoDbContext db, Guid companyId, Guid homeId,
             DetectedAt = now,
         }).ToList();
         await SaveDetachedAsync(differences, ct);
+        return MirrorResult.Done;
+    }
+
+    private async Task<MirrorResult> CheckpointAsync(long seq, CheckpointPayload p, CancellationToken ct)
+    {
+        var homed = await db.WarehouseHomes.AsNoTracking()
+            .Where(h => h.HomeId == homeId && h.CompanyId == companyId).Select(h => h.WarehouseId).ToListAsync(ct);
+        var scope = homed.ToHashSet();
+        var mirror = await db.MirrorStockBalances.AsNoTracking()
+            .Where(b => b.HomeId == homeId && homed.Contains(b.WarehouseId))
+            .Select(b => new CheckpointRow(b.WarehouseId, b.ItemId, b.LotKey, b.Quantity))
+            .ToListAsync(ct);
+        var differences = CheckpointComparer.Compare(p.Rows.Where(r => scope.Contains(r.WarehouseId)), mirror);
+        if (differences.Count == 0) return MirrorResult.Done;
+
+        var known = (await db.SyncDiscrepancies.AsNoTracking()
+                .Where(d => d.HomeId == homeId && d.Kind == DiscrepancyKind.CheckpointMismatch && d.EpochId == epochId && d.AsOfSeq == seq)
+                .Select(d => new { d.WarehouseId, d.ItemId, d.LotNumber })
+                .ToListAsync(ct))
+            .Select(d => (d.WarehouseId, d.ItemId, LotKey: SyncLotKey.Of(d.LotNumber)))
+            .ToHashSet();
+        var now = DateTimeOffset.UtcNow;
+        var rows = differences
+            .Where(d => !known.Contains((d.WarehouseId, d.ItemId, d.LotNumber)))
+            .Select(d => new SyncDiscrepancy
+            {
+                Id = Guid.CreateVersion7(),
+                CompanyId = companyId,
+                HomeId = homeId,
+                Kind = DiscrepancyKind.CheckpointMismatch,
+                EpochId = epochId,
+                WarehouseId = d.WarehouseId,
+                ItemId = d.ItemId,
+                LotNumber = d.LotNumber == SyncLotKey.None ? null : d.LotNumber,
+                HomeQuantity = d.HomeQuantity,
+                MirrorQuantity = d.MirrorQuantity,
+                AsOfSeq = seq,
+                Detail = $"Checkpoint at sequence {seq}: the PC counts {d.HomeQuantity}, the cloud mirror {d.MirrorQuantity}.",
+                DetectedAt = now,
+            }).ToList();
+        await SaveDetachedAsync(rows, ct);
         return MirrorResult.Done;
     }
 

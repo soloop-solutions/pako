@@ -91,22 +91,6 @@ public sealed class SyncContractTests
     }
 
     [Fact]
-    public async Task Stub_GetDiscrepancies_ReturnsFixture()
-    {
-        var result = await new SyncAdminController().DiscrepanciesStub(CompanyId);
-        Assert.Equal(Fixture<PaginatedResponse<DiscrepancyResponse>>("sync-discrepancies.json"), Json(Ok(result)));
-    }
-
-    [Fact]
-    public async Task Stub_PostAcknowledgeDiscrepancy_ReturnsAcknowledgedRow()
-    {
-        var first = FixtureValue<PaginatedResponse<DiscrepancyResponse>>("sync-discrepancies.json").Items[0];
-        var body = Ok(await new SyncAdminController().AcknowledgeStub(CompanyId, first.Id, new AcknowledgeRequest("seen")));
-        Assert.NotNull(body.AcknowledgedAt);
-        Assert.Equal("seen", body.Note);
-    }
-
-    [Fact]
     public async Task Stub_GetNetworkStock_ReturnsFixture()
     {
         var result = await new SyncAdminController().NetworkStockStub(CompanyId);
@@ -145,14 +129,6 @@ public sealed class SyncContractTests
         var first = FixtureValue<PaginatedResponse<HomeTransferResponse>>("sync-transfers.json").Items[0];
         Assert.Equal("Approved", Ok(await controller.ApproveTransferStub(CompanyId, first.Id)).State);
         Assert.Equal("Cancelled", Ok(await controller.CancelTransferStub(CompanyId, first.Id)).State);
-    }
-
-    [Fact]
-    public void Stub_DesktopSyncActions_Return204()
-    {
-        var controller = new DesktopSyncController();
-        Assert.IsType<NoContentResult>(controller.CheckpointStub());
-        Assert.IsType<NoContentResult>(controller.RebaseStub());
     }
 
     private static WebApplicationFactory<Program> Host(string connection, bool desktop) =>

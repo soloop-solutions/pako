@@ -2226,6 +2226,9 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="WarehouseHomedElsewhere" xml:space="preserve">
     <value>This warehouse is managed on another PC. Request a transfer instead.</value>
   </data>
+  <data name="SyncNotPaired" xml:space="preserve">
+    <value>This PC is not paired with the cloud. Pair it first.</value>
+  </data>
   <data name="SyncNotEnabledHere" xml:space="preserve">
     <value>Stock sync is not enabled on this server.</value>
   </data>

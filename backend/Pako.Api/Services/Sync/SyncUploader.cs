@@ -39,6 +39,7 @@ public sealed class SyncUploader(
     public const string EpochClosedReason = "epoch-closed";
 
     private const int MaxError = 1000;
+    private const int CheckpointVersion = 1;
 
     private static readonly TimeSpan[] Backoff =
         [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10)];
@@ -126,29 +127,57 @@ public sealed class SyncUploader(
         {
             var link = await db.SyncLinks.AsNoTracking().SingleAsync();
             if (link.CurrentEpochId is not { } epochId) return (EpochId: Guid.Empty, HighSeq: 0L, Count: 0);
-            var ids = await db.Database.SqlQuery<long>($"""
-                SELECT o."Id" AS "Value"
-                FROM sync_outbox o
-                WHERE o."Seq" IS NULL AND o."SupersededAt" IS NULL
-                  AND (o.xmin::text::bigint - pg_snapshot_xmin(pg_current_snapshot())::text::bigint % 4294967296 + 4294967296) % 4294967296 >= 2147483648
-                ORDER BY o."Id"
-                LIMIT {BatchSize}
-                """).ToArrayAsync();
-            if (ids.Length == 0) return (EpochId: epochId, HighSeq: link.NextSeq - 1, Count: 0);
+            var checkpoints = await db.SyncOutbox.AsNoTracking()
+                .Where(r => r.Kind == SyncEventKind.Checkpoint && r.Seq == null && r.SupersededAt == null)
+                .OrderBy(r => r.Id).Select(r => r.Id).ToListAsync();
+            var ids = checkpoints.Count > 0
+                ? await db.SyncOutbox.AsNoTracking()
+                    .Where(r => r.Kind != SyncEventKind.Checkpoint && r.Seq == null && r.SupersededAt == null)
+                    .OrderBy(r => r.Id).Select(r => r.Id).ToArrayAsync()
+                : await db.Database.SqlQuery<long>($"""
+                    SELECT o."Id" AS "Value"
+                    FROM sync_outbox o
+                    WHERE o."Seq" IS NULL AND o."SupersededAt" IS NULL
+                      AND (o.xmin::text::bigint - pg_snapshot_xmin(pg_current_snapshot())::text::bigint % 4294967296 + 4294967296) % 4294967296 >= 2147483648
+                    ORDER BY o."Id"
+                    LIMIT {BatchSize}
+                    """).ToArrayAsync();
+            if (ids.Length == 0 && checkpoints.Count == 0) return (EpochId: epochId, HighSeq: link.NextSeq - 1, Count: 0);
 
             var first = link.NextSeq;
-            await db.Database.ExecuteSqlAsync($"""
-                UPDATE sync_outbox o SET "EpochId" = {epochId}, "Seq" = {first} + t.n - 1
-                FROM unnest({ids}) WITH ORDINALITY AS t(id, n)
-                WHERE o."Id" = t.id
-                """);
-            var next = first + ids.Length;
+            var count = ids.Length + (checkpoints.Count > 0 ? 1 : 0);
+            var next = first + count;
             await db.SyncLinks.Where(l => l.Id == link.Id).ExecuteUpdateAsync(s => s.SetProperty(l => l.NextSeq, next));
-            return (EpochId: epochId, HighSeq: next - 1, Count: ids.Length);
+            if (ids.Length > 0)
+            {
+                await db.Database.ExecuteSqlAsync($"""
+                    UPDATE sync_outbox o SET "EpochId" = {epochId}, "Seq" = {first} + t.n - 1
+                    FROM unnest({ids}) WITH ORDINALITY AS t(id, n)
+                    WHERE o."Id" = t.id
+                    """);
+            }
+            if (checkpoints.Count > 0) await FillCheckpointAsync(link.HomeId, epochId, checkpoints, next - 1);
+            return (EpochId: epochId, HighSeq: next - 1, Count: count);
         }, r =>
         {
             if (r.Count > 0) witness.Write(r.EpochId, r.HighSeq);
         });
+    }
+
+    private async Task FillCheckpointAsync(Guid homeId, Guid epochId, List<long> checkpoints, long seq)
+    {
+        var checkpointId = checkpoints[0];
+        var extra = checkpoints.Skip(1).ToList();
+        if (extra.Count > 0)
+        {
+            var now = Now;
+            await db.SyncOutbox.Where(r => extra.Contains(r.Id)).ExecuteUpdateAsync(s => s.SetProperty(r => r.SupersededAt, now));
+        }
+        var payload = JsonSerializer.Serialize(new CheckpointPayload(CheckpointVersion, await HomeBalances.ReadAsync(db, homeId)), Json);
+        await db.SyncOutbox.Where(r => r.Id == checkpointId).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.EpochId, epochId)
+            .SetProperty(r => r.Seq, seq)
+            .SetProperty(r => r.Payload, payload));
     }
 
     private async Task<UploadResult?> AnnounceAsync(SyncLink link, CancellationToken ct)

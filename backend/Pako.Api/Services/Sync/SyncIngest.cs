@@ -63,6 +63,7 @@ public sealed class SyncIngest(PakoDbContext db)
             {
                 SyncEventKind.StockPosted => Valid(e.Payload.Deserialize<StockPostedPayload>(Json)),
                 SyncEventKind.Rebase => Valid(e.Payload.Deserialize<RebasePayload>(Json)),
+                SyncEventKind.Checkpoint => Valid(e.Payload.Deserialize<CheckpointPayload>(Json)),
                 SyncEventKind.CouponIssued => Valid(e.Payload.Deserialize<CouponIssuedPayload>(Json)),
                 SyncEventKind.CouponStatus => Valid(e.Payload.Deserialize<CouponStatusPayload>(Json)),
                 _ => null,
@@ -93,6 +94,13 @@ public sealed class SyncIngest(PakoDbContext db)
         p is { Balances: not null } && (p.Reason is null || p.Reason.Length <= 200)
         && p.Balances.All(b => b is not null && b.ItemId != Guid.Empty && b.WarehouseId != Guid.Empty
             && (b.LotNumber is null || b.LotNumber.Length <= 64) && Quantity(b.Quantity))
+            ? p
+            : throw Invalid();
+
+    private static CheckpointPayload Valid(CheckpointPayload? p) =>
+        p is { Rows: not null }
+        && p.Rows.All(r => r is not null && r.ItemId != Guid.Empty && r.WarehouseId != Guid.Empty
+            && (r.LotNumber is null || r.LotNumber.Length <= 64) && Quantity(r.Quantity))
             ? p
             : throw Invalid();
 

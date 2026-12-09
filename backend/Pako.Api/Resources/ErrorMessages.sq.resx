@@ -2226,6 +2226,9 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="WarehouseHomedElsewhere" xml:space="preserve">
     <value>Kjo magazinë menaxhohet në një kompjuter tjetër. Kërkoni një transferim në vend të kësaj.</value>
   </data>
+  <data name="SyncNotPaired" xml:space="preserve">
+    <value>Ky kompjuter nuk është çiftuar me cloud-in. Çiftojeni së pari.</value>
+  </data>
   <data name="SyncNotEnabledHere" xml:space="preserve">
     <value>Sinkronizimi i stokut nuk është aktivizuar në këtë server.</value>
   </data>

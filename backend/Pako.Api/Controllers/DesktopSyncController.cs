@@ -1,12 +1,16 @@
+using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 using Pako.Api.Contracts;
 using Pako.Api.Services.Sync;
 using Pako.Api.Sync;
+using Pako.Domain.Companies;
 using Pako.Domain.Inventory;
 using Pako.Infrastructure;
+using Pako.Infrastructure.Sync;
 
 namespace Pako.Api.Controllers;
 
@@ -73,8 +77,50 @@ public class DesktopSyncController : ControllerBase
     }
 
     [HttpPost("checkpoint", Name = "DesktopSyncCheckpoint")]
-    public IActionResult CheckpointStub() => NoContent();
+    public async Task<IActionResult> Checkpoint(
+        [FromServices] PakoDbContext db, [FromServices] SyncOptions options, [FromServices] IStringLocalizer<ErrorMessages> localizer)
+    {
+        if (await RefuseUnlessAdminAsync(db, options, localizer) is { } refusal) return refusal;
+        if (await CheckpointJob.RequestAsync(db, null, HttpContext.RequestAborted))
+        {
+            HttpContext.RequestServices.GetService<ISyncCaptureSignal>()?.Notify();
+        }
+        return NoContent();
+    }
 
     [HttpPost("rebase", Name = "DesktopSyncRebase")]
-    public IActionResult RebaseStub() => NoContent();
+    public async Task<IActionResult> Rebase(
+        [FromServices] PakoDbContext db,
+        [FromServices] SyncOptions options,
+        [FromServices] IServiceScopeFactory scopes,
+        [FromServices] IStringLocalizer<ErrorMessages> localizer)
+    {
+        if (await RefuseUnlessAdminAsync(db, options, localizer) is { } refusal) return refusal;
+        using (var scope = scopes.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<HomeEpochs>().OpenAsync(HomeEpochs.Manual);
+        }
+        HttpContext.RequestServices.GetService<ISyncCaptureSignal>()?.Notify();
+        return NoContent();
+    }
+
+    private static readonly MembershipRole[] AdminRoles = [MembershipRole.FirmAdmin, MembershipRole.ClientAdmin];
+
+    private async Task<IActionResult?> RefuseUnlessAdminAsync(PakoDbContext db, SyncOptions options, IStringLocalizer<ErrorMessages> localizer)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)) return Unauthorized();
+        var link = options.Paired ? await db.SyncLinks.AsNoTracking().SingleOrDefaultAsync() : null;
+        if (link is null)
+        {
+            var problem = new ProblemDetails { Status = StatusCodes.Status409Conflict, Title = localizer["SyncNotPaired"].Value };
+            problem.Extensions["code"] = "SyncNotPaired";
+            return Conflict(problem);
+        }
+
+        var companyId = link.LocalCompanyId;
+        var firmId = await db.Companies.AsNoTracking().Where(c => c.Id == companyId).Select(c => c.FirmId).SingleOrDefaultAsync();
+        var admin = await db.Memberships.AsNoTracking().AnyAsync(m => m.UserId == userId && m.IsActive && AdminRoles.Contains(m.Role)
+            && (m.CompanyId == companyId || (firmId != null && m.FirmId == firmId)));
+        return admin ? null : Forbid();
+    }
 }
