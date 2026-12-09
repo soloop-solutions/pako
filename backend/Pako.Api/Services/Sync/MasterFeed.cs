@@ -119,9 +119,6 @@ public sealed class MasterFeed(PakoDbContext db)
                     || (t.DestinationHomeId == homeId && t.State == HomeTransferState.Shipped)))
             .OrderBy(t => t.RequestedAt).ThenBy(t => t.Id)
             .ToListAsync(ct);
-        return transfers.Select(t => new HomeTransferDto(t.Id, t.SourceWarehouseId, t.DestinationWarehouseId, t.SourceHomeId, t.DestinationHomeId,
-                t.State.ToString(), t.RequestedAt, t.Note,
-                t.Lines.Select(l => new HomeTransferLineDto(l.ItemId, l.LotNumber, l.Quantity)).ToList()))
-            .ToList();
+        return transfers.Select(HomeTransfers.Dto).ToList();
     }
 }

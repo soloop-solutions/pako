@@ -553,24 +553,21 @@ public sealed class SyncIngestTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Ingest_EmptyCheckpointApplied_TransferEventRecordedNotApplied_SequenceAdvances()
+    public async Task Ingest_EmptyCheckpointApplied_SequenceAdvances()
     {
         var epoch = await AnnounceAsync(_a);
         var item = Guid.NewGuid();
 
         var response = await PostAsync(_a, epoch,
             Raw(1, "Checkpoint", "{\"v\":1,\"rows\":[]}"),
-            Raw(2, "TransferEvent", "{\"v\":1,\"half\":\"out\"}"),
-            Posted(3, Line(_a.Warehouse, item, 2)));
+            Posted(2, Line(_a.Warehouse, item, 2)));
 
-        Assert.Equal(new SyncEventsResponse(3, "Applied", null, null), response);
+        Assert.Equal(new SyncEventsResponse(2, "Applied", null, null), response);
         Assert.Equal(2m, await BalanceAsync(_a.Id, _a.Warehouse, item));
         await using var db = Db();
         var received = await db.SyncReceivedEvents.Where(e => e.EpochId == epoch).OrderBy(e => e.Seq).ToListAsync();
-        Assert.Equal([SyncEventKind.Checkpoint, SyncEventKind.TransferEvent, SyncEventKind.StockPosted], received.Select(e => e.Kind));
-        Assert.NotNull(received[0].AppliedAt);
-        Assert.Null(received[1].AppliedAt);
-        Assert.NotNull(received[2].AppliedAt);
+        Assert.Equal([SyncEventKind.Checkpoint, SyncEventKind.StockPosted], received.Select(e => e.Kind));
+        Assert.All(received, e => Assert.NotNull(e.AppliedAt));
     }
 
     [Fact]

@@ -17,3 +17,11 @@ public sealed record RebasePayload(int V, Guid? PreviousEpochId, string Reason, 
 public sealed record CheckpointRow(Guid WarehouseId, Guid ItemId, string LotNumber, decimal Quantity);
 
 public sealed record CheckpointPayload(int V, IReadOnlyList<CheckpointRow> Rows);
+
+public sealed record TransferEventLine(Guid ItemId, string? LotNumber, decimal Quantity);
+
+public sealed record TransferEventPayload(int V, Guid TransferId, string Half, IReadOnlyList<TransferEventLine> Lines)
+{
+    public const string Out = "out";
+    public const string In = "in";
+}

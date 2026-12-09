@@ -79,18 +79,6 @@ public sealed class SyncContractTests
     }
 
     [Fact]
-    public async Task Stub_TransferApproveShipReceive_Home_ReturnTransfer()
-    {
-        var controller = new SyncController();
-        var id = Guid.NewGuid();
-        Assert.Equal("Approved", Ok(await controller.ApproveStub(id)).State);
-        Assert.Equal("Shipped", Ok(await controller.ShipStub(id)).State);
-        var received = Ok(await controller.ReceiveStub(id, new ReceiveHomeTransferRequest(new List<HomeTransferLineDto>())));
-        Assert.Equal("Received", received.State);
-        Assert.Equal(id, received.Id);
-    }
-
-    [Fact]
     public async Task Stub_GetNetworkStock_ReturnsFixture()
     {
         var result = await new SyncAdminController().NetworkStockStub(CompanyId);
@@ -104,31 +92,6 @@ public sealed class SyncContractTests
         var file = Assert.IsType<FileContentResult>(result);
         Assert.Equal(ExcelExportService.XlsxContentType, file.ContentType);
         Assert.NotEmpty(file.FileContents);
-    }
-
-    [Fact]
-    public async Task Stub_GetSyncTransfers_ReturnsFixture()
-    {
-        var result = await new SyncAdminController().TransfersStub(CompanyId);
-        Assert.Equal(Fixture<PaginatedResponse<HomeTransferResponse>>("sync-transfers.json"), Json(Ok(result)));
-    }
-
-    [Fact]
-    public async Task Stub_PostCreateTransfer_ReturnsFirstFixtureRow()
-    {
-        var first = FixtureValue<PaginatedResponse<HomeTransferResponse>>("sync-transfers.json").Items[0];
-        var request = new CreateHomeTransferRequest(first.SourceWarehouseId, first.DestinationWarehouseId, first.Note, new List<HomeTransferLineDto>());
-        var body = Ok(await new SyncAdminController().CreateTransferStub(CompanyId, request));
-        Assert.Equal(Json(first), Json(body));
-    }
-
-    [Fact]
-    public async Task Stub_PostApproveAndCancelTransfer_ReturnTransfer()
-    {
-        var controller = new SyncAdminController();
-        var first = FixtureValue<PaginatedResponse<HomeTransferResponse>>("sync-transfers.json").Items[0];
-        Assert.Equal("Approved", Ok(await controller.ApproveTransferStub(CompanyId, first.Id)).State);
-        Assert.Equal("Cancelled", Ok(await controller.CancelTransferStub(CompanyId, first.Id)).State);
     }
 
     private static WebApplicationFactory<Program> Host(string connection, bool desktop) =>

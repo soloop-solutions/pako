@@ -7,6 +7,7 @@ using Pako.Api.Auth;
 using Pako.Api.Contracts;
 using Pako.Api.Services.Sync;
 using Pako.Api.Sync;
+using Pako.Domain.Sync;
 
 namespace Pako.Api.Controllers;
 
@@ -16,8 +17,6 @@ namespace Pako.Api.Controllers;
 [HomeScope]
 public class SyncController : ControllerBase
 {
-    private static readonly Guid HomeId = Guid.Parse("5e7f0000-0000-4000-8000-000000000001");
-
     [AllowAnonymous]
     [EnableRateLimiting(AuthRateLimit.Policy)]
     [HttpPost("pair", Name = "SyncPair")]
@@ -89,23 +88,67 @@ public class SyncController : ControllerBase
             Guid.Parse(User.FindFirstValue(HomeTokenAuthenticationHandler.CompanyIdClaim)!), CurrentHomeId, cursor ?? 0, HttpContext.RequestAborted));
 
     [HttpPost("transfers/{id:guid}/approve", Name = "SyncApproveTransfer")]
-    public Task<ActionResult<HomeTransferDto>> ApproveStub(Guid id) => Task.FromResult<ActionResult<HomeTransferDto>>(Ok(Transfer(id, "Approved")));
+    public async Task<ActionResult<HomeTransferDto>> ApproveTransfer(
+        Guid id, [FromServices] HomeTransfers transfers, [FromServices] IStringLocalizer<ErrorMessages> localizer)
+    {
+        var outcome = await transfers.ApproveByHomeAsync(CurrentCompanyId, CurrentHomeId, id, HttpContext.RequestAborted);
+        return outcome.Transfer is { } t ? Ok(HomeTransfers.Dto(t)) : Failed(outcome, localizer);
+    }
 
     [HttpPost("transfers/{id:guid}/ship", Name = "SyncShipTransfer")]
-    public Task<ActionResult<HomeTransferDto>> ShipStub(Guid id) => Task.FromResult<ActionResult<HomeTransferDto>>(Ok(Transfer(id, "Shipped")));
+    public async Task<ActionResult<HomeTransferDto>> ShipTransfer(
+        Guid id, [FromServices] HomeTransfers transfers, [FromServices] IInterHomeStockPoster poster, [FromServices] IStringLocalizer<ErrorMessages> localizer)
+    {
+        var transfer = await transfers.FindAsync(CurrentCompanyId, id, HttpContext.RequestAborted);
+        if (transfer is null) return NotFound();
+        if (transfer.SourceHomeId != CurrentHomeId) return StatusCode(StatusCodes.Status403Forbidden, Refusal(StatusCodes.Status403Forbidden, HomeTransfers.NotYourHome, localizer));
+        if (transfer.State != HomeTransferState.Approved) return Conflict(Refusal(StatusCodes.Status409Conflict, HomeTransfers.StateInvalid, localizer));
+        try
+        {
+            await poster.PostOutAsync(CurrentCompanyId, transfer, HttpContext.RequestAborted);
+        }
+        catch (InterHomeTransferUnavailableException)
+        {
+            return Conflict(Refusal(StatusCodes.Status409Conflict, UnavailableInterHomeStockPoster.Code, localizer));
+        }
+        return Ok(HomeTransfers.Dto(transfer));
+    }
 
     [HttpPost("transfers/{id:guid}/receive", Name = "SyncReceiveTransfer")]
-    public Task<ActionResult<HomeTransferDto>> ReceiveStub(Guid id, ReceiveHomeTransferRequest request) =>
-        Task.FromResult<ActionResult<HomeTransferDto>>(Ok(Transfer(id, "Received")));
+    public async Task<ActionResult<HomeTransferDto>> ReceiveTransfer(
+        Guid id,
+        ReceiveHomeTransferRequest request,
+        [FromServices] HomeTransfers transfers,
+        [FromServices] IInterHomeStockPoster poster,
+        [FromServices] IStringLocalizer<ErrorMessages> localizer)
+    {
+        var transfer = await transfers.FindAsync(CurrentCompanyId, id, HttpContext.RequestAborted);
+        if (transfer is null) return NotFound();
+        if (transfer.DestinationHomeId != CurrentHomeId) return StatusCode(StatusCodes.Status403Forbidden, Refusal(StatusCodes.Status403Forbidden, HomeTransfers.NotYourHome, localizer));
+        if (transfer.State != HomeTransferState.Shipped) return Conflict(Refusal(StatusCodes.Status409Conflict, HomeTransfers.StateInvalid, localizer));
+        var lines = request.Lines ?? [];
+        if (lines.Count is 0 or > HomeTransfers.MaxLines
+            || lines.Any(l => l is null || l.ItemId == Guid.Empty || !HomeTransfers.ValidQuantity(l.Quantity, true) || HomeTransfers.Lot(l.LotNumber) is { Length: > 64 }))
+        {
+            return BadRequest(Refusal(StatusCodes.Status400BadRequest, HomeTransfers.LinesInvalid, localizer));
+        }
+        var received = lines.Select(l => new HomeTransferLine
+        {
+            Id = Guid.CreateVersion7(), TransferId = transfer.Id, ItemId = l.ItemId, LotNumber = HomeTransfers.Lot(l.LotNumber), Quantity = l.Quantity,
+        }).ToList();
+        try
+        {
+            await poster.PostInAsync(CurrentCompanyId, transfer, received, HttpContext.RequestAborted);
+        }
+        catch (InterHomeTransferUnavailableException)
+        {
+            return Conflict(Refusal(StatusCodes.Status409Conflict, UnavailableInterHomeStockPoster.Code, localizer));
+        }
+        return Ok(HomeTransfers.Dto(transfer));
+    }
 
-    private static HomeTransferDto Transfer(Guid id, string state) =>
-        new(id,
-            Guid.Parse("22220000-0000-4000-8000-000000000001"),
-            Guid.Parse("22220000-0000-4000-8000-000000000002"),
-            HomeId,
-            null,
-            state,
-            new DateTimeOffset(2026, 12, 9, 8, 0, 0, TimeSpan.Zero),
-            null,
-            new List<HomeTransferLineDto> { new(Guid.Parse("11110000-0000-4000-8000-000000000001"), null, 5m) });
+    private Guid CurrentCompanyId => Guid.Parse(User.FindFirstValue(HomeTokenAuthenticationHandler.CompanyIdClaim)!);
+
+    private ActionResult Failed(TransferOutcome outcome, IStringLocalizer<ErrorMessages> localizer) =>
+        outcome.Code is null ? StatusCode(outcome.Status) : StatusCode(outcome.Status, Refusal(outcome.Status, outcome.Code, localizer));
 }

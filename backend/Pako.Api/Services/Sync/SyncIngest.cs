@@ -66,6 +66,7 @@ public sealed class SyncIngest(PakoDbContext db)
                 SyncEventKind.Checkpoint => Valid(e.Payload.Deserialize<CheckpointPayload>(Json)),
                 SyncEventKind.CouponIssued => Valid(e.Payload.Deserialize<CouponIssuedPayload>(Json)),
                 SyncEventKind.CouponStatus => Valid(e.Payload.Deserialize<CouponStatusPayload>(Json)),
+                SyncEventKind.TransferEvent => Valid(e.Payload.Deserialize<TransferEventPayload>(Json)),
                 _ => null,
             };
         }
@@ -113,6 +114,14 @@ public sealed class SyncIngest(PakoDbContext db)
     private static CouponStatusPayload Valid(CouponStatusPayload? p) =>
         p is not null && p.RegisterId != Guid.Empty && p.AtkStatus is not null && AtkStatusNames.Contains(p.AtkStatus)
         && (p.AtkError is null || p.AtkError.Length <= 1000)
+            ? p
+            : throw Invalid();
+
+    private static TransferEventPayload Valid(TransferEventPayload? p) =>
+        p is { Lines: not null } && p.TransferId != Guid.Empty && p.Half is TransferEventPayload.Out or TransferEventPayload.In
+        && p.Lines.Count <= HomeTransfers.MaxLines
+        && p.Lines.All(l => l is not null && l.ItemId != Guid.Empty && (l.LotNumber is null || l.LotNumber.Length <= 64)
+            && l.Quantity >= 0 && Quantity(l.Quantity))
             ? p
             : throw Invalid();
 

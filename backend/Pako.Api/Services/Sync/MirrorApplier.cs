@@ -57,6 +57,7 @@ public sealed class MirrorApplier(PakoDbContext db, Guid companyId, Guid homeId,
             case SyncEventKind.Checkpoint:
                 return await CheckpointAsync(e.Seq, (CheckpointPayload)e.Payload!, ct);
             case SyncEventKind.TransferEvent:
+                return await new HomeTransfers(db).ApplyHalfAsync(companyId, homeId, epochId, e.Seq, (TransferEventPayload)e.Payload!, ct);
             default:
                 return MirrorResult.NotYetHandled;
         }

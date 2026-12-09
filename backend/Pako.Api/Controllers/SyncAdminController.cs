@@ -24,12 +24,7 @@ public class SyncAdminController : ControllerBase
     private static readonly Guid SourceWarehouseId = Guid.Parse("22220000-0000-4000-8000-000000000001");
     private static readonly Guid DestinationWarehouseId = Guid.Parse("22220000-0000-4000-8000-000000000002");
     private static readonly Guid ItemId = Guid.Parse("11110000-0000-4000-8000-000000000001");
-    private static readonly Guid TransferId = Guid.Parse("44440000-0000-4000-8000-000000000001");
     private static readonly DateTimeOffset Now = new(2026, 12, 9, 8, 0, 0, TimeSpan.Zero);
-
-    private static HomeTransferResponse Transfer(string state = "Requested") =>
-        new(TransferId, SourceWarehouseId, "Prizren store", DestinationWarehouseId, "Central warehouse", HomeId, null, state, 1, 0m, 0m,
-            Now.AddHours(-3), "Alice Berisha", null, null, null, null, "Restock");
 
     private static Task<ActionResult<T>> Wrap<T>(T value) => Task.FromResult<ActionResult<T>>(new OkObjectResult(value));
 
@@ -234,26 +229,52 @@ public class SyncAdminController : ControllerBase
     }
 
     [HttpGet("transfers", Name = "SyncTransfers")]
-    [RequireCompanyAccess]
-    public Task<ActionResult<PaginatedResponse<HomeTransferResponse>>> TransfersStub(
+    [RequireCompanyAccess(module: AccessModule.Inventory)]
+    public async Task<ActionResult<PaginatedResponse<HomeTransferResponse>>> Transfers(
         Guid companyId,
+        [FromServices] HomeTransfers transfers,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50,
         [FromQuery] string? state = null,
-        [FromQuery] Guid? homeId = null) =>
-        Wrap(new PaginatedResponse<HomeTransferResponse>(new List<HomeTransferResponse> { Transfer() }, 1, 1, 50));
+        [FromQuery] Guid? homeId = null)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 200);
+        HomeTransferState? parsed = null;
+        if (!string.IsNullOrEmpty(state))
+        {
+            if (!Enum.TryParse<HomeTransferState>(state, false, out var value) || !Enum.IsDefined(value)) return BadRequest();
+            parsed = value;
+        }
+        var (items, total) = await transfers.ListAsync(companyId, page, pageSize, parsed, homeId, HttpContext.RequestAborted);
+        return Ok(new PaginatedResponse<HomeTransferResponse>(items, total, page, pageSize));
+    }
 
     [HttpPost("transfers", Name = "SyncCreateTransfer")]
-    [RequireCompanyAccess(writeAccess: true)]
-    public Task<ActionResult<HomeTransferResponse>> CreateTransferStub(Guid companyId, CreateHomeTransferRequest request) => Wrap(Transfer());
+    [RequireCompanyAccess(writeAccess: true, module: AccessModule.Inventory)]
+    public async Task<ActionResult<HomeTransferResponse>> CreateTransfer(
+        Guid companyId, CreateHomeTransferRequest request, [FromServices] HomeTransfers transfers, [FromServices] IStringLocalizer<ErrorMessages> localizer) =>
+        await TransferResultAsync(await transfers.CreateAsync(companyId, CurrentUserId, request, HttpContext.RequestAborted), transfers, localizer);
 
     [HttpPost("transfers/{id:guid}/approve", Name = "SyncAdminApproveTransfer")]
-    [RequireCompanyAccess(approve: true)]
-    public Task<ActionResult<HomeTransferResponse>> ApproveTransferStub(Guid companyId, Guid id) =>
-        Wrap(Transfer("Approved") with { Id = id });
+    [RequireCompanyAccess(module: AccessModule.Inventory, approve: true)]
+    public async Task<ActionResult<HomeTransferResponse>> ApproveTransfer(
+        Guid companyId, Guid id, [FromServices] HomeTransfers transfers, [FromServices] IStringLocalizer<ErrorMessages> localizer) =>
+        await TransferResultAsync(await transfers.ApproveByUserAsync(companyId, CurrentUserId, id, HttpContext.RequestAborted), transfers, localizer);
 
     [HttpPost("transfers/{id:guid}/cancel", Name = "SyncCancelTransfer")]
-    [RequireCompanyAccess(writeAccess: true)]
-    public Task<ActionResult<HomeTransferResponse>> CancelTransferStub(Guid companyId, Guid id) =>
-        Wrap(Transfer("Cancelled") with { Id = id });
+    [RequireCompanyAccess(writeAccess: true, module: AccessModule.Inventory)]
+    public async Task<ActionResult<HomeTransferResponse>> CancelTransfer(
+        Guid companyId, Guid id, [FromServices] HomeTransfers transfers, [FromServices] IStringLocalizer<ErrorMessages> localizer) =>
+        await TransferResultAsync(await transfers.CancelAsync(companyId, CurrentUserId, id, HttpContext.RequestAborted), transfers, localizer);
+
+    private Guid? CurrentUserId => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ? userId : null;
+
+    private async Task<ActionResult<HomeTransferResponse>> TransferResultAsync(
+        TransferOutcome outcome, HomeTransfers transfers, IStringLocalizer<ErrorMessages> localizer)
+    {
+        if (outcome.Transfer is { } t) return Ok(await transfers.ResponseAsync(t, HttpContext.RequestAborted));
+        if (outcome.Code is null) return StatusCode(outcome.Status);
+        return Coded(localizer, outcome.Status, outcome.Code);
+    }
 }

@@ -2306,4 +2306,25 @@ Open the sync status: {appUrl}/sync/homes</value>
 
 Open the till on that PC and resolve them: {appUrl}/sync/homes</value>
   </data>
+  <data name="InterHomeTransferUnavailable" xml:space="preserve">
+    <value>Transfers between shops need an update of the stock module that is not installed yet.</value>
+  </data>
+  <data name="HomeTransferStateInvalid" xml:space="preserve">
+    <value>This transfer cannot do that in its current state.</value>
+  </data>
+  <data name="HomeTransferNotYourHome" xml:space="preserve">
+    <value>This transfer belongs to another PC.</value>
+  </data>
+  <data name="HomeTransferWarehouseInvalid" xml:space="preserve">
+    <value>Choose two different warehouses of this company.</value>
+  </data>
+  <data name="HomeTransferSameHome" xml:space="preserve">
+    <value>Both warehouses are kept on the same PC. Use a normal stock transfer instead.</value>
+  </data>
+  <data name="HomeTransferItemUnknown" xml:space="preserve">
+    <value>One of the items does not exist in this company.</value>
+  </data>
+  <data name="HomeTransferLinesInvalid" xml:space="preserve">
+    <value>Each line needs an item and a positive quantity, and each item and lot may appear only once.</value>
+  </data>
 </root>

@@ -47,6 +47,10 @@ public sealed class IdTranslator(PakoDbContext db)
                 {
                     Rows = c.Rows.Select(b => b with { ItemId = itemMap[b.ItemId], WarehouseId = warehouseMap[b.WarehouseId] }).ToList()
                 }, Json),
+                TransferEventPayload t => JsonSerializer.SerializeToElement(t with
+                {
+                    Lines = t.Lines.Select(l => l with { ItemId = itemMap[l.ItemId] }).ToList()
+                }, Json),
                 _ => JsonDocument.Parse(row.Payload).RootElement.Clone(),
             };
             events.Add(new SyncEventDto(row.EventId, row.Seq!.Value, row.Kind.ToString(), row.CreatedAt, payload));
@@ -69,6 +73,9 @@ public sealed class IdTranslator(PakoDbContext db)
             case SyncEventKind.Checkpoint:
                 var checkpoint = JsonSerializer.Deserialize<CheckpointPayload>(row.Payload, Json)!;
                 return new Parsed(checkpoint, checkpoint.Rows.Select(b => b.ItemId).ToList(), checkpoint.Rows.Select(b => b.WarehouseId).ToList());
+            case SyncEventKind.TransferEvent:
+                var transfer = JsonSerializer.Deserialize<TransferEventPayload>(row.Payload, Json)!;
+                return new Parsed(transfer, transfer.Lines.Select(l => l.ItemId).ToList(), []);
             default:
                 return new Parsed(null, [], []);
         }
