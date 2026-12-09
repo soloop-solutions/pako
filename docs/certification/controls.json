@@ -144,10 +144,14 @@
       "id": "pilot-migration-fiscal-safety",
       "title": "Pilot migration reads fiscal tables and never writes them or reads key columns",
       "article": "Neni 25(5)",
-      "status": "pending",
-      "pendingNote": "pending (Plan 6 Task 4)",
-      "code": [],
-      "tests": []
+      "code": ["backend/Pako.Api/Services/Sync/PilotMigration.cs", "backend/Pako.Api/Controllers/SyncPilotController.cs"],
+      "tests": [
+        "backend/Pako.Tests/PilotMigrationTests.cs::Plan_NeverReadsKeyColumns",
+        "backend/Pako.Tests/PilotMigrationTests.cs::Pilot_FiscalTablesUntouched",
+        "backend/Pako.Tests/PilotMigrationTests.cs::Plan_ReportsStockLeftUnmappedAndCoupons_WritesNothing",
+        "backend/Pako.Tests/PilotMigrationTests.cs::Pilot_NonAdmin_403",
+        "backend/Pako.Tests/PilotMigrationTests.cs::Pilot_HiddenOnDesktop_404"
+      ]
     }
   ]
 }

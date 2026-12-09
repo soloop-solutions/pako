@@ -666,8 +666,9 @@ Pass criteria are in each step. Report failures with the log `%APPDATA%\PAKO\log
   `restored-frozen`); a stable error code for `PosSefKeyUnreadable` (the web matches the localized text); adoption does
   not compare NUI or fiscalization number; hard-kill stop on Windows (Sef.Local has no graceful stop endpoint); scratch report in commit `c9c1521` needs a squash or rewrite before merge; the restore's lock window above.
 - Plan 6 status of these items: TODO(plan6-final) update after the release gate run (which parked items the chaos and
-  soak tests now pin). Pilot migration of an existing cloud company: pending (Plan 6 Task 4), TODO(plan6-task4) link
-  the `docs/STOCK_SYNC.md` pilot section once it exists.
+  soak tests now pin). Pilot migration of an existing cloud company: implemented (dry run, apply,
+  rollback; reads fiscal tables only), runbook `docs/STOCK_SYNC.md` section 11; not run on staging or production
+  (`docs/STOCK_SYNC.md` section 10, S9).
 
 ## 12. Release gate and dossier
 
@@ -692,7 +693,8 @@ Two commands, both Node scripts under `scripts/sef/`, both reading the same suit
   `path/to/File.cs::MethodName`. The dossier fails (exit 1) when a control has no test or no code path, when a mapped
   file or method is not in the source, or when a mapped test is missing from the results, skipped or failing. A skip
   allowlisted for the gate does not excuse a control test. Controls whose code is not built yet carry
-  `"status": "pending"` and are listed as such; the pilot migration control is `pending (Plan 6 Task 4)`.
+  `"status": "pending"` and are listed as such; none is pending now (the pilot migration control maps to
+  `PilotMigration.cs` and `PilotMigrationTests`).
 - **`docs/certification/atk-checklist.json`** holds the ATK application items (`done`, `pending-erion`, `pending-atk`)
   with the document that covers each; every non-done item is listed in the dossier.
 
