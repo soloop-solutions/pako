@@ -300,9 +300,14 @@ builder.Services.AddAuthorization(o => o.AddPolicy(Pako.Api.Auth.HomeTokenAuthen
     .AddAuthenticationSchemes(Pako.Api.Auth.HomeTokenAuthenticationHandler.SchemeName)
     .RequireClaim(Pako.Api.Auth.HomeTokenAuthenticationHandler.HomeIdClaim)));
 builder.Services.AddScoped<Pako.Api.Services.Sync.HomeRegistry>();
-builder.Services.AddSingleton<Pako.Infrastructure.Sync.ISyncSide>(!desktop.Enabled && builder.Configuration.GetValue<bool>("Sync:CloudEnabled")
-    ? Pako.Infrastructure.Sync.ISyncSide.Cloud
-    : Pako.Infrastructure.Sync.ISyncSide.Off);
+var syncOptions = Pako.Api.Sync.SyncOptions.From(builder.Configuration, desktop);
+builder.Services.AddSingleton(syncOptions);
+builder.Services.AddScoped<Pako.Api.Services.Sync.SyncLinkService>();
+builder.Services.AddSingleton<Pako.Infrastructure.Sync.ISyncSide>(syncOptions.Paired
+    ? Pako.Infrastructure.Sync.ISyncSide.Home(syncOptions.HomeId!.Value)
+    : !desktop.Enabled && builder.Configuration.GetValue<bool>("Sync:CloudEnabled")
+        ? Pako.Infrastructure.Sync.ISyncSide.Cloud
+        : Pako.Infrastructure.Sync.ISyncSide.Off);
 
 var app = builder.Build();
 
@@ -348,6 +353,7 @@ using (var scope = app.Services.CreateScope())
     }
     // The first administrator, once per database (docs/PLATFORM_ADMIN.md "First run").
     await scope.ServiceProvider.GetRequiredService<PlatformBootstrap>().RunAsync();
+    await scope.ServiceProvider.GetRequiredService<Pako.Api.Services.Sync.SyncLinkService>().EnsureAsync();
 }
 
 // Configure the HTTP request pipeline.
