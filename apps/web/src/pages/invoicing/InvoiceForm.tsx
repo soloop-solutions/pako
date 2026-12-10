@@ -38,6 +38,7 @@ import { FormDialog } from "@/components/shared/FormDialog";
 import { PartnerForm } from "@/pages/shared/PartnerForm";
 import { QuickItemForm } from "@/pages/shared/QuickItemForm";
 import { isConcurrencyConflict, toastConcurrencyConflict } from "@/lib/concurrency";
+import { partnerPath } from "@/lib/entityLinks";
 import { useHotkey } from "@/hooks/useHotkey";
 import { useMyAccess } from "@/hooks/useMyAccess";
 
@@ -1205,7 +1206,13 @@ export function InvoiceForm({
           role="customer"
           onCreated={(id) => {
             setNewPartnerOpen(false);
-            if (id) setPartnerId(id);
+            if (id) {
+              setPartnerId(id);
+              const href = partnerPath(id, "customer");
+              toast.success(intl.formatMessage({ id: "toast.customerCreated" }), href ? {
+                action: { label: intl.formatMessage({ id: "customers.editCustomer", defaultMessage: "Edit" }, { name: "" }).trim(), onClick: () => window.open(href, "_blank") },
+              } : undefined);
+            }
             onPartnerCreated?.(id);
           }}
         />

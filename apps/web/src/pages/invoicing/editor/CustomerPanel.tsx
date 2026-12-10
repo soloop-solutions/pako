@@ -1,4 +1,5 @@
 import { useIntl } from "react-intl";
+import { Pencil } from "lucide-react";
 import { formatMoney } from "@/lib/amount";
 import type { CreditExposureResponse, PartnerResponse } from "@pako/shared";
 
@@ -6,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { FormField } from "@/components/ui/form-field";
 import { SearchableSelect, type SelectFavoritesConfig } from "@/components/ui/searchable-select";
 import { partnerOptionLabel } from "@/lib/partners";
+import { partnerPath } from "@/lib/entityLinks";
 
 // Client request 2026-11-23: the invoice screen shows who is being invoiced — address, NUI, VAT
 // number, contact, payment terms and the credit position — not only a name in a dropdown.
@@ -47,7 +49,21 @@ export function CustomerPanel({
 
   return (
     <section className="flex flex-col gap-3 rounded-lg border bg-card p-4" aria-labelledby="invoice-customer-heading">
-      <h3 id="invoice-customer-heading" className="text-sm font-semibold">{t("invoiceEditor.customerSection")}</h3>
+      <div className="flex items-center justify-between">
+        <h3 id="invoice-customer-heading" className="text-sm font-semibold">{t("invoiceEditor.customerSection")}</h3>
+        {customer && (
+          <a
+            href={partnerPath(customer.id, "customer") ?? "#"}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            title={t("customers.editCustomer", { name: customer.name })}
+          >
+            <Pencil className="size-3" />
+            {t("common.edit")}
+          </a>
+        )}
+      </div>
       <FormField label={t("invoiceForm.customer")} htmlFor="invoice-customer" error={error} required>
         <SearchableSelect
           id="invoice-customer"
