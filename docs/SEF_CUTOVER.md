@@ -618,10 +618,18 @@ exe running, DPAPI, hard kill (`child.kill` is `TerminateProcess`, no graceful s
 a kill, NTFS and antivirus effects on the snapshot, `TickCount64` across sleep, power loss, signing, SmartScreen.
 
 Chaos and power-loss tests (Plan 6): verified by the release gate run of 2026-12-10 on commit ad022b0 (PASS):
-kill mid-upload, crash before the signal, 48 hours offline, clock jumps both ways and the Sef.Local WAL crash image
-(`SyncChaosTests`, `PowerLossTests`). The two Docker Postgres power-loss tests are skipped (allowlisted, they need
-`PAKO_CHAOS_DOCKER=1`) and are not claimed as verified. Re-run the gate on the release commit before relying on this.
-Power loss on Windows stays E4 below.
+kill mid-upload, crash before the signal, 48 hours offline and clock jumps both ways (`SyncChaosTests`). Sef.Local
+`PowerLossTests` copy `sef.db` and its WAL while a test connection holds `BEGIN IMMEDIATE`, during a 4-till issue
+loop: that is a consistent WAL snapshot (no write in flight, no torn frame), not a power-loss image. It proves that a
+copy taken between commits reopens with integrity ok, no numbering gap and the next number following on, and that a
+lost WAL falls back to the last checkpoint; it does not prove behaviour when power is cut mid-write. The test used to
+retry HTTP 500s; the 500 was not SQLite (the store waits up to 30 s on a held lock,
+`Issue_WhileAnotherConnectionHoldsTheWriteLock_WaitsAndSucceeds`) but an ASP.NET Core race building the validation
+metadata of record contracts on concurrent first requests ("No property found that maps to constructor parameter
+'ReferenceCouponId'"), so the first sales of several tills after a Sef.Local start could fail. Fixed by
+`ModelMetadataWarmup` (`Sef.Hosting`), which validates every bound record type once at startup. The two Docker
+Postgres power-loss tests are skipped (allowlisted, they need `PAKO_CHAOS_DOCKER=1`) and are not claimed as verified.
+Re-run the gate on the release commit before relying on this. Power loss on Windows stays E4 below.
 
 ### 11.7 Steps that need Erion (Windows and ATK)
 

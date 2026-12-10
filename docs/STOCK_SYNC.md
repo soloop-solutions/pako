@@ -449,6 +449,8 @@ The uploader stores its own failures as strings in `sync_link.LastError`, shown 
   nightly checkpoint of 20k items stays within budget with no discrepancy, and the race check query uses its index. Soak
   tests carry `[Trait("Category","SyncSoak")]`, skip unless `PAKO_SOAK=1` and scale with `PAKO_SOAK_BUDGET_FACTOR`;
   the Docker power-loss test needs `PAKO_CHAOS_DOCKER=1`. The gate sets `PAKO_SOAK=1`; see `docs/SEF_CUTOVER.md` section 12.
+  Sef.Local's `PowerLossTests` copy a consistent WAL snapshot taken under a write lock, not a true power-loss image
+  (`docs/SEF_CUTOVER.md` 11.6); real power loss is S7 below.
 - **Pilot migration** (moving an existing cloud company onto a desktop home): section 11 (dry run, accounting step
   for stock left behind, apply, seed, rebase, verify, rollback). Limits: opening documents carry cloud ids; items
   created before sync was on are not in the master feed until saved once on the cloud (`NotInMasterFeed`); a migrated

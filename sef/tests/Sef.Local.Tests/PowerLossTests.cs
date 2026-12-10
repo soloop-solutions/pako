@@ -48,16 +48,7 @@ public class PowerLossTests
         {
             for (var n = 0; n < PerClient; n++)
             {
-                var register = registers[client % registers.Length];
-                var key = $"power-{client}-{n}";
-                var status = System.Net.HttpStatusCode.InternalServerError;
-                for (var attempt = 0; attempt < 5 && status == System.Net.HttpStatusCode.InternalServerError; attempt++)
-                {
-                    using var response = await ClockGuardTests.Post(host, register, key);
-                    status = response.StatusCode;
-                    if (status == System.Net.HttpStatusCode.InternalServerError) await Task.Delay(50);
-                }
-                Assert.True(status is System.Net.HttpStatusCode.Created or System.Net.HttpStatusCode.OK, status.ToString());
+                await ClockGuardTests.Issued(host, registers[client % registers.Length], $"power-{client}-{n}");
                 if (Interlocked.Increment(ref issued) >= snapshotAfter && Interlocked.Exchange(ref taken, 1) == 0) snapshot();
             }
         })).ToList();
@@ -104,6 +95,30 @@ public class PowerLossTests
     }
 
     [Fact]
+    public async Task Issue_WhileAnotherConnectionHoldsTheWriteLock_WaitsAndSucceeds()
+    {
+        await using var host = await LocalHost.StartAsync();
+        var register = await host.OnboardedRegisterAsync(1, 1);
+        using var gate = new SqliteConnection($"Data Source={Path.Combine(host.Directory, "sef.db")};Pooling=False");
+        gate.Open();
+        using (var begin = gate.CreateCommand())
+        {
+            begin.CommandText = "BEGIN IMMEDIATE";
+            begin.ExecuteNonQuery();
+        }
+        var issue = ClockGuardTests.Post(host, register, "held-lock");
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        Assert.False(issue.IsCompleted);
+        using (var rollback = gate.CreateCommand())
+        {
+            rollback.CommandText = "ROLLBACK";
+            rollback.ExecuteNonQuery();
+        }
+        using var response = await issue;
+        Assert.Equal(System.Net.HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
     public async Task WalCrashImage_DuringIssueLoop_ReopensIntegrityOk_NoGap()
     {
         var image = LocalHost.NewDirectory();
@@ -128,8 +143,9 @@ public class PowerLossTests
 
             await using var reopened = await LocalHost.StartAsync(directory: image, tenantId: tenant);
             var next = await ClockGuardTests.Issued(reopened, registers[0], "after-power-loss");
-            var firstRegister = copy.Where(c => c.RegisterId == registers[0]).ToList();
-            if (firstRegister.Count > 0) Assert.Equal(firstRegister.Max(c => c.CouponId) + 1, next.CouponId);
+            var kept = copy.Where(c => c.RegisterId == registers[0]).ToList();
+            var expected = kept.Count > 0 ? kept.Max(c => c.CouponId) + 1 : live.Where(c => c.RegisterId == registers[0]).Min(c => c.CouponId);
+            Assert.Equal(expected, next.CouponId);
         }
         finally
         {
