@@ -435,9 +435,16 @@ The uploader stores its own failures as strings in `sync_link.LastError`, shown 
 - **Cloud ahead of the PC.** When the cloud reports a sequence beyond the PC's last one (an undetected
   restore), the PC opens a `cloud-ahead` epoch.
 
-- **Plan 6 chaos and soak coverage.** TODO(plan6-final) list what the chaos tests (kill mid-upload, crash before
-  signal, long offline, clock skew, power loss) and the soak tests pin and the measured budgets, from the final gate run;
-  soak tests carry `[Trait("Category","SyncSoak")]`, skip unless `PAKO_SOAK=1` and scale with `PAKO_SOAK_BUDGET_FACTOR`;
+- **Plan 6 chaos and soak coverage.** The gate run of 2026-12-10 (commit ad022b0) passed these. `SyncChaosTests`: a kill after the
+  cloud applied but before the ack resends the same seq and applies once; a lost response applies once; an ingest
+  connection killed mid batch applies nothing and the retry succeeds; a kill inside the sequencing transaction consumes no
+  seq; a crash between the outbox commit and the signal is picked up by the tick; a lot-tracked sale killed mid upload keeps
+  its lot keys; 48 hours offline drains 5000 events in seq order, loads one batch at a time and never exceeds the backoff
+  cap; an unsent old row raises after 1 hour and clears after the drain; the clock jumping back 2 hours does not stall
+  upload and jumping forward 6 hours is flagged without reordering. `SyncSoakTests`: 50k stock events upload and ingest
+  within budget with the mirror equal to the home, the network stock page reads 50k rows without a sequential scan, the
+  nightly checkpoint of 20k items stays within budget with no discrepancy, and the race check query uses its index. Soak
+  tests carry `[Trait("Category","SyncSoak")]`, skip unless `PAKO_SOAK=1` and scale with `PAKO_SOAK_BUDGET_FACTOR`;
   the Docker power-loss test needs `PAKO_CHAOS_DOCKER=1`. The gate sets `PAKO_SOAK=1`; see `docs/SEF_CUTOVER.md` section 12.
 - **Pilot migration** (moving an existing cloud company onto a desktop home): section 11 (dry run, accounting step
   for stock left behind, apply, seed, rebase, verify, rollback). Limits: opening documents carry cloud ids; items

@@ -617,9 +617,11 @@ exe) and the Process tests (4 tills, 100 sales; SIGKILL during a send). Not veri
 exe running, DPAPI, hard kill (`child.kill` is `TerminateProcess`, no graceful stop), WAL and lock release timing after
 a kill, NTFS and antivirus effects on the snapshot, `TickCount64` across sleep, power loss, signing, SmartScreen.
 
-Chaos and power-loss tests (Plan 6): TODO(plan6-final) list the verified-on tests here (kill mid-upload, crash before
-signal, long offline, clock skew, WAL crash image, Postgres power loss) from the final `pnpm sef:release-gate` summary.
-Until the gate has run on the release commit none of them is claimed as verified. Power loss on Windows stays E4 below.
+Chaos and power-loss tests (Plan 6): verified by the release gate run of 2026-12-10 on commit ad022b0 (PASS):
+kill mid-upload, crash before the signal, 48 hours offline, clock jumps both ways and the Sef.Local WAL crash image
+(`SyncChaosTests`, `PowerLossTests`). The two Docker Postgres power-loss tests are skipped (allowlisted, they need
+`PAKO_CHAOS_DOCKER=1`) and are not claimed as verified. Re-run the gate on the release commit before relying on this.
+Power loss on Windows stays E4 below.
 
 ### 11.7 Steps that need Erion (Windows and ATK)
 
@@ -665,8 +667,9 @@ Pass criteria are in each step. Report failures with the log `%APPDATA%\PAKO\log
 - Parked: Albanian text proofread (restore and snapshot messages, SEF status alerts, `restore-sef-*`,
   `restored-frozen`); a stable error code for `PosSefKeyUnreadable` (the web matches the localized text); adoption does
   not compare NUI or fiscalization number; hard-kill stop on Windows (Sef.Local has no graceful stop endpoint); scratch report in commit `c9c1521` needs a squash or rewrite before merge; the restore's lock window above.
-- Plan 6 status of these items: TODO(plan6-final) update after the release gate run (which parked items the chaos and
-  soak tests now pin). Pilot migration of an existing cloud company: implemented (dry run, apply,
+- Plan 6 status of these items: the 2026-12-10 gate run found and fixed two chaos defects (a backward clock jump
+  stalled upload, heartbeat and pull; the heartbeat race check scanned all of `stock_moves`); no parked item above was
+  closed by it. Pilot migration of an existing cloud company: implemented (dry run, apply,
   rollback; reads fiscal tables only), runbook `docs/STOCK_SYNC.md` section 11; not run on staging or production
   (`docs/STOCK_SYNC.md` section 10, S9).
 
@@ -699,5 +702,6 @@ Two commands, both Node scripts under `scripts/sef/`, both reading the same suit
   with the document that covers each; every non-done item is listed in the dossier.
 
 Verified: the scripts are tested with fake runners and fixtures (`node --test scripts/sef/*.test.mjs`), and every path
-and test name in `controls.json` was checked against the source. TODO(plan6-final) record the first real gate and
-dossier run (date, commit, verdict) here after Tasks 1 to 4 are merged.
+and test name in `controls.json` was checked against the source. First real run: 2026-12-10, gate PASS on
+commit ad022b0 with one known pre-existing failure (`PosTests.Order_NetTotal_…`, fails on the base branch) and the Docker
+power-loss and real-executable desktop tests skipped by allowlist; dossier built from those results.
