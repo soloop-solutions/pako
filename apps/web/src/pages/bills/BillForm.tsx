@@ -258,8 +258,8 @@ export function BillForm({
   const [newItemOpen, setNewItemOpen] = useState(false);
   const [newItemLineIndex, setNewItemLineIndex] = useState<number | null>(null);
   const lineGrid = isVatRegistered
-    ? "grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,2fr)_5.5rem_6rem_8.5rem_5rem_minmax(0,1.2fr)_5rem_5rem_5rem]"
-    : "grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,2fr)_5.5rem_6rem_8.5rem_5rem_minmax(0,1.2fr)_5rem]";
+    ? "grid-cols-[1.5rem_minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,2fr)_5.5rem_6rem_8.5rem_5rem_minmax(0,1.2fr)_5rem_5rem_5rem]"
+    : "grid-cols-[1.5rem_minmax(0,1.3fr)_minmax(0,1.3fr)_minmax(0,2fr)_5.5rem_6rem_8.5rem_5rem_minmax(0,1.2fr)_5rem]";
   const trackedItemIds = lines.map((l) => l.itemId).filter((id) => items.find((i) => i.id === id)?.trackInventory);
   const onHand = useStockOnHand(trackedItemIds, warehouseId || null);
 
@@ -648,6 +648,7 @@ export function BillForm({
         onPaste={lineKeys.onPaste}
       >
         <div className={`grid ${lineGrid} items-end gap-x-2 text-xs font-medium text-muted-foreground`}>
+          <span />
           <span>{intl.formatMessage({ id: "billForm.item" })}</span>
           <span>{intl.formatMessage({ id: "billForm.expenseAccount" })}</span>
           <span>{intl.formatMessage({ id: "billForm.description" })}</span>
@@ -672,6 +673,7 @@ export function BillForm({
           return (
           <div key={index} className="flex flex-col gap-1">
             <div className={`grid ${lineGrid} items-start gap-x-2`}>
+              <span className="pt-1.5 text-xs tabular-nums text-muted-foreground">{index + 1}</span>
               <SearchableSelect
                 value={line.itemId}
                 onChange={(val) => selectLineItem(index, val)}
