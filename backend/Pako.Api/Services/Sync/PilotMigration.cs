@@ -19,6 +19,7 @@ public sealed class PilotMigration(PakoDbContext db, TimeProvider clock)
     public const string OpenTransfers = "PilotOpenTransfers";
     public const string DraftDocuments = "PilotDraftStockDocuments";
     public const string HomeNotDrained = "PilotHomeNotDrained";
+    public const string HomeHeartbeatStale = "PilotHomeHeartbeatStale";
     public const string WarehouseUnknown = "PilotWarehouseUnknown";
     public const string HomeUnknown = "SyncHomeUnknown";
     public const string NotInMasterFeed = "NotInMasterFeed";
@@ -30,6 +31,8 @@ public sealed class PilotMigration(PakoDbContext db, TimeProvider clock)
     public const string RolledBackAction = "PilotMigrationRolledBack";
     public const string AuditEntity = "SyncHome";
     public const string OpeningNote = "Pilot migration";
+
+    public static readonly TimeSpan HeartbeatFreshness = TimeSpan.FromMinutes(10);
 
     private static readonly HomeTransferState[] OpenStates = [HomeTransferState.Requested, HomeTransferState.Approved, HomeTransferState.Shipped];
 
@@ -90,6 +93,10 @@ public sealed class PilotMigration(PakoDbContext db, TimeProvider clock)
         if (rows.Count > 0)
         {
             var home = await db.SyncHomes.AsNoTracking().SingleAsync(h => h.Id == request.HomeId, ct);
+            if (home.RevokedAt is null && !Fresh(home, clock.GetUtcNow()))
+            {
+                return new(null, StatusCodes.Status409Conflict, HomeHeartbeatStale);
+            }
             if (home.RevokedAt is null && !Drained(home))
             {
                 return new(null, StatusCodes.Status409Conflict, HomeNotDrained);
@@ -102,6 +109,9 @@ public sealed class PilotMigration(PakoDbContext db, TimeProvider clock)
         await transaction.CommitAsync(ct);
         return new(new PilotRollbackResponse(unhomed, notHere), StatusCodes.Status200OK, null);
     }
+
+    public static bool Fresh(SyncHome home, DateTimeOffset now) =>
+        home.LastSeenAt is { } seen && now - seen <= HeartbeatFreshness;
 
     public static bool Drained(SyncHome home) =>
         home.UnsentEvents == 0 && (home.LastAppliedAt is not { } applied || home.LastSeenAt is { } seen && seen >= applied);

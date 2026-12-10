@@ -335,6 +335,7 @@ Desktop IPC channels (renderer to main, via `window.pakoDesktop`): `pako:sync-pa
 | `InterHomeTransferUnavailable` | 409 | Home-facing `ship` or `receive` (section 3.9) |
 | `PilotWarehouseHomedElsewhere`, `PilotWarehouseHasCloudStock`, `PilotDraftStockDocuments`, `PilotOpenTransfers` | 409 | Pilot `apply` (section 11.2) |
 | `PilotHomeNotDrained` | 409 | Pilot `rollback` while the home has unsent events (section 11) |
+| `PilotHomeHeartbeatStale` | 409 | Pilot `rollback` when the home's last heartbeat is older than 10 minutes (section 11) |
 | `PilotWarehouseUnknown` | 400 | Pilot routes: empty list or a warehouse of another company |
 
 The uploader stores its own failures as strings in `sync_link.LastError`, shown on the desktop status:
@@ -566,7 +567,10 @@ move), the pilot accepts a warehouse with history as long as every balance is ze
    history: acknowledge it (section 8, the flag is then permanent).
 
 **Rollback** (`rollback`): refused with 409 `PilotHomeNotDrained` while the home has unsent events (last
-heartbeat `UnsentEvents > 0`, or an upload applied after the last heartbeat) unless the home is revoked;
+heartbeat `UnsentEvents > 0`, or an upload applied after the last heartbeat) unless the home is revoked, and
+with 409 `PilotHomeHeartbeatStale` when the last heartbeat is older than 10 minutes
+(`PilotMigration.HeartbeatFreshness`; the PC beats every minute), since an offline PC may hold sales its last
+heartbeat did not count, and the `homes-changed` epoch would supersede them; a revoked home is exempt;
 then removes the homes of the listed warehouses held by this home (others are returned in `NotHomedHere`)
 and stages one `PilotMigrationRolledBack` audit event. The PC pulls the change and opens a `homes-changed`
 epoch whose `Rebase` leaves the warehouse out, which zeroes its mirror rows (section 8, clearing a home).

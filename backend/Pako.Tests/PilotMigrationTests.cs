@@ -61,7 +61,7 @@ public sealed class PilotMigrationTests : IAsyncLifetime
     private async Task<Guid> HomeAsync(string name)
     {
         var id = Guid.NewGuid();
-        _db.SyncHomes.Add(new SyncHome { Id = id, CompanyId = _c.Id, Name = name, CreatedAt = DateTimeOffset.UtcNow });
+        _db.SyncHomes.Add(new SyncHome { Id = id, CompanyId = _c.Id, Name = name, CreatedAt = DateTimeOffset.UtcNow, LastSeenAt = DateTimeOffset.UtcNow });
         await _db.SaveChangesAsync();
         return id;
     }
@@ -373,6 +373,25 @@ public sealed class PilotMigrationTests : IAsyncLifetime
         var drained = await Pilot().RollbackAsync(_c.Id, new PilotRollbackRequest(_home, [_pilot]), null);
         Assert.Equal([_pilot], drained.Value!.Unhomed);
         Assert.Empty(await HomesAsync());
+    }
+
+    [Fact]
+    public async Task Rollback_DrainedButHeartbeatStale_Refused()
+    {
+        await Pilot().ApplyAsync(_c.Id, Request(_home, _pilot), null);
+        var twoDaysAgo = DateTimeOffset.UtcNow.AddDays(-2);
+        await _db.SyncHomes.Where(h => h.Id == _home).ExecuteUpdateAsync(s => s.SetProperty(h => h.UnsentEvents, 0)
+            .SetProperty(h => h.LastAppliedAt, twoDaysAgo).SetProperty(h => h.LastSeenAt, twoDaysAgo.AddSeconds(5)));
+
+        var stale = await Pilot().RollbackAsync(_c.Id, new PilotRollbackRequest(_home, [_pilot]), null);
+
+        Assert.Equal((StatusCodes.Status409Conflict, PilotMigration.HomeHeartbeatStale), (stale.Status, stale.Code));
+        Assert.Equal([(_pilot, _home)], await HomesAsync());
+        Assert.Equal(0, await AuditsAsync(PilotMigration.RolledBackAction));
+
+        await _db.SyncHomes.Where(h => h.Id == _home).ExecuteUpdateAsync(s => s.SetProperty(h => h.LastSeenAt, DateTimeOffset.UtcNow.Add(-PilotMigration.HeartbeatFreshness).AddMinutes(1)));
+        var fresh = await Pilot().RollbackAsync(_c.Id, new PilotRollbackRequest(_home, [_pilot]), null);
+        Assert.Equal([_pilot], fresh.Value!.Unhomed);
     }
 
     [Fact]

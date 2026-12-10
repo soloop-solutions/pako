@@ -2372,6 +2372,9 @@ Open the till on that PC and resolve them: {appUrl}/sync/homes</value>
   <data name="PilotHomeNotDrained" xml:space="preserve">
     <value>The PC has not finished uploading. Wait until it reports no unsent events, or revoke it, then roll back again.</value>
   </data>
+  <data name="PilotHomeHeartbeatStale" xml:space="preserve">
+    <value>The PC has not sent a heartbeat in the last 10 minutes, so its unsent events are unknown. Start PAKO on the PC and wait for it to connect, or revoke it, then roll back again.</value>
+  </data>
   <data name="PilotWarehouseUnknown" xml:space="preserve">
     <value>Choose at least one warehouse of this company.</value>
   </data>
