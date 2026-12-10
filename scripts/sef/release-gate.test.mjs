@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { main } from './release-gate.mjs'
-import { evaluate, parseTap, parseTrx, parseVitestJson } from './run-suites.mjs'
+import { evaluate, parseTap, parseTrx, parseVitestJson, trxCompleteness } from './run-suites.mjs'
 
 const allowlist = { allowed: [{ test: 'FiscalAtkLiveTests', reason: 'needs ATK' }] }
 
-function trx(tests) {
+function trx(tests, { outcome, total, executed, summary = true } = {}) {
   const rows = tests
     .map(([name, outcome, message]) =>
       message
@@ -16,7 +16,12 @@ function trx(tests) {
         : `<UnitTestResult testName="${name}" outcome="${outcome}" />`,
     )
     .join('')
-  return `<?xml version="1.0"?><TestRun><Results>${rows}</Results></TestRun>`
+  const ran = tests.filter(([, o]) => o !== 'NotExecuted').length
+  const failed = tests.some(([, o]) => o === 'Failed')
+  const footer = summary
+    ? `<ResultSummary outcome="${outcome ?? (failed ? 'Failed' : 'Completed')}"><Counters total="${total ?? tests.length}" executed="${executed ?? ran}" aborted="0" /></ResultSummary>`
+    : ''
+  return `<?xml version="1.0"?><TestRun><Results>${rows}</Results>${footer}</TestRun>`
 }
 
 function scratch() {
@@ -166,7 +171,38 @@ test('Evaluate_ReasonsAreSorted', () => {
 
 test('a failing test listed under knownFailures does not fail the verdict, an unlisted one does', () => {
   const known = { allowed: [], knownFailures: [{ test: 'PosTests.Old', reason: 'base' }] }
-  const mk = (name) => ({ name: 's', kind: 'test', exitCode: 1, hasResults: true, matched: 1, passed: 0, failed: 1, skipped: [], tests: [{ name, outcome: 'failed' }] })
+  const mk = (name) => ({ name: 's', kind: 'dotnet', exitCode: 1, hasResults: true, complete: true, matched: 1, passed: 0, failed: 1, skipped: [], tests: [{ name, outcome: 'failed' }] })
   assert.equal(evaluate([mk('Pako.Tests.PosTests.Old')], known).ok, true)
   assert.equal(evaluate([mk('Pako.Tests.PosTests.New')], known).ok, false)
+  assert.equal(evaluate([mk('Pako.Tests.FiscalPosTests.Old')], known).ok, false)
+})
+
+const knownList = { allowed: [], knownFailures: [{ test: 'PosTests.Old', reason: 'base' }] }
+
+async function gateWithKnown(plan) {
+  const lines = []
+  const code = await main(['--out', scratch()], { suites: [dotnetSuite('full')], allowlist: knownList, runner: fakeRunner(plan), env: {}, log: (l) => lines.push(l) })
+  return { code, lines }
+}
+
+test('Gate_CrashedRunWithKnownFailurePresent_Fails', async () => {
+  const crashed = trx([['N.PosTests.Old', 'Failed'], ['N.A.T1', 'Passed']], { outcome: 'Aborted' })
+  const aborted = await gateWithKnown({ full: { exitCode: 1, trx: crashed } })
+  assert.equal(aborted.code, 1)
+  assert.ok(aborted.lines.some((l) => l.includes('incomplete run')))
+  const noSummary = await gateWithKnown({ full: { exitCode: 1, trx: trx([['N.PosTests.Old', 'Failed']], { summary: false }) } })
+  assert.equal(noSummary.code, 1)
+  const shortCount = await gateWithKnown({ full: { exitCode: 1, trx: trx([['N.PosTests.Old', 'Failed']], { total: 500, executed: 500 }) } })
+  assert.equal(shortCount.code, 1)
+})
+
+test('Gate_CompleteRunWithOnlyKnownFailure_Passes', async () => {
+  const { code, lines } = await gateWithKnown({ full: { exitCode: 1, trx: trx([['N.PosTests.Old', 'Failed'], ['N.A.T1', 'Passed']]) } })
+  assert.equal(code, 0, lines.join('\n'))
+})
+
+test('TrxCompleteness_SkipsCountInTotalNotExecuted', () => {
+  assert.equal(trxCompleteness(trx([['A.B', 'Passed'], ['A.C', 'NotExecuted']])), null)
+  assert.match(trxCompleteness(trx([['A.B', 'Passed']], { executed: 2 })), /executed=2/)
+  assert.match(trxCompleteness(trx([['A.B', 'Passed']], { outcome: 'Error' })), /outcome is Error/)
 })

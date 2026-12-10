@@ -37,6 +37,28 @@ export function parseTrx(xml) {
   return tests
 }
 
+const INCOMPLETE_COUNTERS = ['aborted', 'passedButRunAborted', 'notRunnable', 'disconnected', 'inProgress', 'pending']
+
+export function trxCompleteness(xml) {
+  const tests = parseTrx(xml)
+  const summary = /<ResultSummary\b([^>]*)>/.exec(xml)
+  if (!summary) return 'TRX has no ResultSummary (run did not finish)'
+  const outcome = attribute(summary[1], 'outcome')
+  if (outcome !== 'Completed' && outcome !== 'Failed') return `TRX run outcome is ${outcome ?? 'missing'}`
+  const counters = /<Counters\b([^>]*?)\/?>/.exec(xml)
+  if (!counters) return 'TRX has no Counters'
+  const count = (name) => Number(attribute(counters[1], name) ?? 'NaN')
+  const total = count('total')
+  const executed = count('executed')
+  if (!Number.isFinite(total) || !Number.isFinite(executed)) return 'TRX Counters lack total/executed'
+  for (const name of INCOMPLETE_COUNTERS) if (count(name) > 0) return `TRX Counters report ${name}=${count(name)}`
+  if (total !== tests.length) return `TRX Counters total=${total} but ${tests.length} results recorded`
+  const ran = tests.filter((t) => t.outcome !== 'skipped').length
+  if (executed !== ran) return `TRX Counters executed=${executed} but ${ran} results ran`
+  if (/test run was aborted|test host process crashed/i.test(xml)) return 'TRX reports an aborted run'
+  return null
+}
+
 export function parseVitestJson(text) {
   const data = JSON.parse(text)
   const tests = []
@@ -96,20 +118,22 @@ export function describeSuites(suites, outDir) {
 
 function collectTests(suite, planned, stdout) {
   if (suite.kind === 'dotnet') {
-    if (!existsSync(planned.resultsDir)) return null
+    if (!existsSync(planned.resultsDir)) return { tests: null, incomplete: null }
     const files = readdirSync(planned.resultsDir).filter((f) => f.endsWith('.trx')).sort()
-    if (files.length === 0) return null
-    return files.flatMap((f) => parseTrx(readFileSync(path.join(planned.resultsDir, f), 'utf8')))
+    if (files.length === 0) return { tests: null, incomplete: null }
+    const xmls = files.map((f) => readFileSync(path.join(planned.resultsDir, f), 'utf8'))
+    const incomplete = xmls.map(trxCompleteness).find((r) => r !== null) ?? null
+    return { tests: xmls.flatMap(parseTrx), incomplete }
   }
   if (suite.kind === 'vitest') {
     const text = readTextOrNull(planned.outputFile)
-    return text === null ? null : parseVitestJson(text)
+    return { tests: text === null ? null : parseVitestJson(text), incomplete: null }
   }
   if (suite.kind === 'tap') {
     const tests = parseTap(stdout)
-    return tests.length === 0 ? null : tests
+    return { tests: tests.length === 0 ? null : tests, incomplete: null }
   }
-  return null
+  return { tests: null, incomplete: null }
 }
 
 export function defaultRunner(command, args, { env, cwd }) {
@@ -139,7 +163,7 @@ export async function runSuites(suites, { env = process.env, outDir, runner = de
     }
     const suiteEnv = { ...env, ...(suite.env ?? {}) }
     const { exitCode, stdout } = await runner(planned.command, planned.args, { env: suiteEnv, cwd })
-    const tests = collectTests(suite, planned, stdout ?? '')
+    const { tests, incomplete } = collectTests(suite, planned, stdout ?? '')
     const counted = suite.kind !== 'check'
     const list = tests ?? []
     results.push({
@@ -149,6 +173,8 @@ export async function runSuites(suites, { env = process.env, outDir, runner = de
       fiscal: suite.fiscal === true,
       exitCode,
       hasResults: tests !== null,
+      complete: suite.kind === 'dotnet' ? tests !== null && incomplete === null : null,
+      incomplete,
       matched: counted ? list.length : null,
       passed: list.filter((t) => t.outcome === 'passed').length,
       failed: list.filter((t) => t.outcome === 'failed').length,
@@ -175,17 +201,19 @@ export function allowlisted(allowlist, testName) {
 }
 
 export function knownFailure(allowlist, testName) {
-  return (allowlist.knownFailures ?? []).find((entry) => testName.includes(entry.test)) ?? null
+  return (allowlist.knownFailures ?? []).find((entry) => testName === entry.test || testName.endsWith(`.${entry.test}`)) ?? null
 }
 
 export function evaluate(results, allowlist) {
   const reasons = []
   for (const r of results) {
     const counted = r.kind !== 'check'
-    if (r.exitCode !== 0 && !r.hasResults) reasons.push(`${r.name}: exit code ${r.exitCode} and no test results`)
-    else if (r.exitCode !== 0 && r.failed === 0) reasons.push(`${r.name}: exit code ${r.exitCode} with no failing test reported`)
     const unexpected = (r.tests ?? []).filter((t) => t.outcome === 'failed' && !knownFailure(allowlist, t.name)).length
     const failing = r.tests ? unexpected : r.failed
+    if (r.incomplete) reasons.push(`${r.name}: incomplete run: ${r.incomplete}`)
+    if (r.exitCode !== 0 && !r.hasResults) reasons.push(`${r.name}: exit code ${r.exitCode} and no test results`)
+    else if (r.exitCode !== 0 && r.failed === 0) reasons.push(`${r.name}: exit code ${r.exitCode} with no failing test reported`)
+    else if (r.exitCode !== 0 && failing === 0 && r.complete !== true) reasons.push(`${r.name}: exit code ${r.exitCode} and the run is not proven complete`)
     if (failing > 0) reasons.push(`${r.name}: ${failing} failing test(s)`)
     if (counted && r.exitCode === 0 && r.matched === 0) reasons.push(`${r.name}: filter matched zero tests`)
     for (const s of r.skipped) {
