@@ -1203,6 +1203,7 @@ export function InvoiceForm({
         onOpenChange={(open) => { if (!open) setNewPartnerOpen(false); }}
         title={intl.formatMessage({ id: "invoicing.addCustomer" })}
         size="sm"
+        draggable
       >
         <PartnerForm
           key={newPartnerName}

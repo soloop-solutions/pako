@@ -4,6 +4,7 @@ import { useIntl } from "react-intl";
 import {
   Dialog,
   DialogContent,
+  DraggableDialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -28,6 +29,8 @@ interface FormDialogProps {
   size?: FormDialogSize;
   /** Whether the form has unsaved changes. When true, closing shows a confirmation. */
   dirty?: boolean;
+  /** Draggable by its header with a lighter overlay so the page behind is visible. */
+  draggable?: boolean;
   /**
    * Sticky footer content (typically action buttons).
    * When provided the dialog body scrolls independently and the footer
@@ -37,6 +40,40 @@ interface FormDialogProps {
   children: React.ReactNode;
 }
 
+function FormDialogContent({ draggable, size = "md", footer, title, description, children }: {
+  draggable: boolean; size?: FormDialogSize; footer?: React.ReactNode;
+  title: string; description?: string; children: React.ReactNode;
+}) {
+  const ContentSlot = draggable ? DraggableDialogContent : DialogContent;
+  const cls = `${footer ? "flex flex-col overflow-hidden" : "overflow-y-auto scrollbar-brand"} ${size === "full" ? "max-h-[calc(100vh-2rem)]" : "max-h-[90vh]"} ${sizeClasses[size]}`;
+  const preventPopoverClose = (e: { target: unknown; preventDefault: () => void }) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("[data-radix-popper-content-wrapper]") || target?.closest("[data-pako-overlay]")) {
+      e.preventDefault();
+    }
+  };
+  return (
+    <ContentSlot className={cls} onPointerDownOutside={preventPopoverClose}>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        {description && <DialogDescription>{description}</DialogDescription>}
+      </DialogHeader>
+      {footer ? (
+        <>
+          <div className="min-h-0 flex-1 overflow-y-auto scrollbar-brand -mx-6 px-6">
+            {children}
+          </div>
+          <div className="flex-shrink-0 border-t bg-background pt-4 -mx-6 px-6 -mb-6 pb-6">
+            {footer}
+          </div>
+        </>
+      ) : (
+        children
+      )}
+    </ContentSlot>
+  );
+}
+
 export function FormDialog({
   open,
   onOpenChange,
@@ -44,6 +81,7 @@ export function FormDialog({
   description,
   size = "md",
   dirty = false,
+  draggable = false,
   footer,
   children,
 }: FormDialogProps) {
@@ -77,34 +115,9 @@ export function FormDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent
-          className={`${footer ? "flex flex-col overflow-hidden" : "overflow-y-auto scrollbar-brand"} ${size === "full" ? "max-h-[calc(100vh-2rem)]" : "max-h-[90vh]"} ${sizeClasses[size]}`}
-          onPointerDownOutside={(e) => {
-            // Prevent closing when clicking inside portalled popovers (SearchableSelect,
-            // date pickers) or portalled overlays (InvoicePreviewDialog).
-            const target = e.target as HTMLElement | null;
-            if (target?.closest("[data-radix-popper-content-wrapper]") || target?.closest("[data-pako-overlay]")) {
-              e.preventDefault();
-            }
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            {description && <DialogDescription>{description}</DialogDescription>}
-          </DialogHeader>
-          {footer ? (
-            <>
-              <div className="min-h-0 flex-1 overflow-y-auto scrollbar-brand -mx-6 px-6">
-                {children}
-              </div>
-              <div className="flex-shrink-0 border-t bg-background pt-4 -mx-6 px-6 -mb-6 pb-6">
-                {footer}
-              </div>
-            </>
-          ) : (
-            children
-          )}
-        </DialogContent>
+        <FormDialogContent draggable={draggable} size={size} footer={footer} title={title} description={description}>
+          {children}
+        </FormDialogContent>
       </Dialog>
 
       {/* Unsaved changes confirmation */}
