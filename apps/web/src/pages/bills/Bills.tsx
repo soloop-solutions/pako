@@ -358,6 +358,7 @@ export function Bills() {
             rowCount={paged.total}
             isLoading={paged.query.isPending}
             getRowId={(row) => row.id}
+            getRowLink={(row) => `/bills/${row.id}`}
             getRowClassName={(row) => getDocumentRowClassName(row.state)}
             enableRowSelection
             rowActions={rowActions}

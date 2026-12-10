@@ -495,6 +495,7 @@ export function Invoicing({ scope = "invoice" }: { scope?: InvoiceRegisterScope 
             rowCount={paged.total}
             isLoading={paged.query.isPending}
             getRowId={(row) => row.id}
+            getRowLink={(row) => `/invoicing/${row.id}`}
             getRowClassName={(row) => getDocumentRowClassName(row.state)}
             enableRowSelection
             rowActions={rowActions}
