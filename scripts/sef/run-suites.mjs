@@ -226,7 +226,7 @@ export function evaluate(results, allowlist) {
   return { ok: reasons.length === 0, reasons }
 }
 
-export function writeSummary(results, verdict, allowlist, outDir, { writeFile }) {
+export function writeSummary(results, verdict, allowlist, outDir, { writeFile, build = { commit: null, dirty: null } }) {
   const suites = results.map((r) => ({
     name: r.name,
     exitCode: r.exitCode,
@@ -239,8 +239,9 @@ export function writeSummary(results, verdict, allowlist, outDir, { writeFile })
       allowlisted: allowlisted(allowlist, s.test)?.reason ?? null,
     })),
   }))
-  const json = `${JSON.stringify({ verdict: verdict.ok ? 'pass' : 'fail', reasons: verdict.reasons, suites }, null, 2)}\n`
-  const lines = ['# SEF release gate', '', `Verdict: ${verdict.ok ? 'PASS' : 'FAIL'}`, '']
+  const verdictText = verdict.ok ? 'pass' : 'fail'
+  const json = `${JSON.stringify({ commit: build.commit, dirty: build.dirty, verdict: verdictText, reasons: verdict.reasons, suites }, null, 2)}\n`
+  const lines = ['# SEF release gate', '', `Verdict: ${verdict.ok ? 'PASS' : 'FAIL'}`, '', `Commit: ${build.commit ?? 'unknown'}${build.dirty ? ' (dirty)' : ''}`, '']
   if (verdict.reasons.length > 0) {
     lines.push('## Reasons', '')
     for (const reason of verdict.reasons) lines.push(`- ${reason}`)
@@ -262,6 +263,6 @@ export function writeSummary(results, verdict, allowlist, outDir, { writeFile })
   writeFile(path.join(outDir, 'summary.json'), json)
   writeFile(path.join(outDir, 'summary.md'), lines.join('\n'))
   for (const r of results) {
-    writeFile(path.join(outDir, 'results', `${r.name}.json`), `${JSON.stringify({ name: r.name, fiscal: r.fiscal, tests: r.tests }, null, 2)}\n`)
+    writeFile(path.join(outDir, 'results', `${r.name}.json`), `${JSON.stringify({ name: r.name, commit: build.commit, dirty: build.dirty, verdict: verdictText, fiscal: r.fiscal, tests: r.tests }, null, 2)}\n`)
   }
 }

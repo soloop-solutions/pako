@@ -77,15 +77,35 @@ function testMatches(root, file, method, fqn) {
   })
 }
 
-function loadEvidence(resultsDir) {
-  const dir = path.join(resultsDir, 'results')
-  const base = existsSync(dir) ? dir : resultsDir
+function readJsonOrNull(file) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+export function loadEvidence(resultsDir, { sha, allowStaleCommit = false, allowDirty = false }) {
+  const nested = path.join(resultsDir, 'results')
+  const base = existsSync(nested) ? nested : resultsDir
+  const summary = readJsonOrNull(path.join(base === nested ? resultsDir : path.dirname(resultsDir), 'summary.json'))
+  const problems = []
+  if (!summary) problems.push(`results: no summary.json next to ${base}: run pnpm sef:release-gate first`)
+  else {
+    if (summary.verdict !== 'pass') problems.push(`results: release gate verdict is ${summary.verdict ?? 'missing'}, not pass`)
+    if (!summary.commit) problems.push('results: summary.json does not name the commit it ran on')
+    else if (summary.commit !== sha && !allowStaleCommit) problems.push(`results: gate ran on ${summary.commit}, HEAD is ${sha}: re-run the gate or pass --allow-stale-commit`)
+    if (summary.dirty && !allowDirty) problems.push('results: gate ran on a dirty working tree: pass --allow-dirty to accept')
+  }
   const evidence = {}
   for (const file of readdirSync(base).filter((f) => f.endsWith('.json') && f !== 'summary.json').sort()) {
     const data = JSON.parse(readFileSync(path.join(base, file), 'utf8'))
-    if (data.name && Array.isArray(data.tests)) evidence[data.name] = data.tests.map((t) => ({ name: t.name, outcome: t.outcome }))
+    if (!data.name || !Array.isArray(data.tests)) continue
+    if (summary && (data.commit !== summary.commit || data.verdict !== summary.verdict)) problems.push(`results: ${file} is from another gate run than summary.json`)
+    evidence[data.name] = data.tests.map((t) => ({ name: t.name, outcome: t.outcome }))
   }
-  return evidence
+  if (problems.length > 0) throw new DossierError(problems.sort())
+  return { evidence, commit: summary.commit }
 }
 
 export function validateControls(controls, evidence, root) {
@@ -175,6 +195,7 @@ export async function buildDossier({
   outRoot = path.join(root, 'artifacts', 'sef', 'dossier'),
   resultsDir = null,
   allowDirty = false,
+  allowStaleCommit = false,
   git = defaultGit,
   versions = defaultVersions,
   runner = defaultRunner,
@@ -192,7 +213,8 @@ export async function buildDossier({
   const items = JSON.parse(readFileSync(checklistFile, 'utf8')).items
 
   let evidence
-  if (resultsDir) evidence = loadEvidence(resultsDir)
+  let resultsCommit = sha
+  if (resultsDir) ({ evidence, commit: resultsCommit } = loadEvidence(resultsDir, { sha, allowStaleCommit, allowDirty }))
   else {
     const scratchDir = path.join(outRoot, '.run')
     const fiscal = suites.filter((s) => s.fiscal)
@@ -206,7 +228,7 @@ export async function buildDossier({
   if (problems.length > 0) throw new DossierError(problems)
 
   const files = {}
-  files['build.json'] = `${JSON.stringify({ commit: sha, commitDate, dirty, versions: versions() }, null, 2)}\n`
+  files['build.json'] = `${JSON.stringify({ commit: sha, commitDate, dirty, resultsCommit, staleResults: resultsCommit !== sha, versions: versions() }, null, 2)}\n`
   files['contract.json'] = `${JSON.stringify(contractHashes(root), null, 2)}\n`
   for (const name of Object.keys(evidence).sort()) {
     const tests = [...evidence[name]].sort((a, b) => a.name.localeCompare(b.name))
@@ -238,6 +260,7 @@ export async function main(argv, deps = {}) {
       ...deps,
       resultsDir: resultsIndex >= 0 ? path.resolve(argv[resultsIndex + 1]) : null,
       allowDirty: argv.includes('--allow-dirty'),
+      allowStaleCommit: argv.includes('--allow-stale-commit'),
     })
     log(`dossier: ${built.outDir}`)
     return 0

@@ -680,18 +680,27 @@ Two commands, both Node scripts under `scripts/sef/`, both reading the same suit
 - **`pnpm sef:release-gate`** runs every suite in order: backend scenario, chaos and soak categories, the fiscal and
   sync filter, the full backend suite, `sef/Sef.slnx`, web test/typecheck/lint, desktop test/typecheck and the script
   tests. It sets `PAKO_SOAK=1` and, unless already set, `PAKO_TEST_POSTGRES_CONNECTION` to the throwaway Postgres on
-  :5434 (create it as in `CLAUDE.md` hazard 5). It exits 1 on any failing test, any non-zero exit, any skipped test
-  that is not named in `scripts/sef/skip-allowlist.json` (each entry carries its reason), a filter that matches zero
-  tests, or a non-zero exit with no results file. Check suites (typecheck, lint) are judged by exit code only.
+  :5434 (create it as in `CLAUDE.md` hazard 5). It exits 1 on any failing test, any skipped test that is not named in
+  `scripts/sef/skip-allowlist.json` (each entry carries its reason), a filter that matches zero tests, a non-zero exit
+  with no results file, and an incomplete .NET run: every TRX must hold a `ResultSummary` with outcome `Completed` or
+  `Failed`, `Counters` total and executed equal to the results recorded, and no aborted, disconnected or pending
+  counter. A non-zero exit passes only when the run is complete and every failing test is under `knownFailures` in the
+  allowlist (matched by exact name or `.Class.Method` suffix); the list is empty now. HEAD moving during the run also
+  fails it. Check suites (typecheck, lint) are judged by exit code only.
   `--dry-run` prints the commands without running them; `--out <dir>` changes the output directory. Output:
   `artifacts/sef/release-gate/summary.md`, `summary.json` (deterministic: sorted, no durations) and `results/<suite>.json`.
+  `summary.json` and every `results/<suite>.json` carry the commit, the dirty flag and the verdict.
   Do not run it while another test run uses the same Postgres.
 - **`pnpm sef:dossier`** writes `artifacts/sef/dossier/<shortSha>/`: `build.json` (commit, commit date, dirty flag,
   tool versions), `contract.json` (SHA-256 of the generated API client and of `sef/src/Sef.Contracts`, line endings
   normalized to LF), `evidence/<suite>.json`, `controls.md`, `atk-checklist.md`, copies of the runbooks plus section 18
   of the ATK audit, and `MANIFEST.sha256`. Same commit and same results give an identical manifest. It refuses a dirty
   tree unless `--allow-dirty`, and `--results artifacts/sef/release-gate` reuses a gate run instead of running the
-  fiscal suites again.
+  fiscal suites again. It refuses results whose verdict is not pass, that carry no commit, that ran on a dirty tree
+  (unless `--allow-dirty`), or whose commit is not HEAD. Any commit after the gate run, docs-only included, means
+  re-running the gate, or passing `--allow-stale-commit`, which `build.json` records as `resultsCommit` and
+  `staleResults: true`. Without `--results` it runs the suites marked `fiscal`; the fiscal filter includes
+  `PosTests`, since the numbering, offline-window and retry-job control tests live in `PosTests` partial classes.
 - **`docs/certification/controls.json`** maps each control to code paths and to tests as
   `path/to/File.cs::MethodName`. The dossier fails (exit 1) when a control has no test or no code path, when a mapped
   file or method is not in the source, or when a mapped test is missing from the results, skipped or failing. A skip
@@ -704,4 +713,7 @@ Two commands, both Node scripts under `scripts/sef/`, both reading the same suit
 Verified: the scripts are tested with fake runners and fixtures (`node --test scripts/sef/*.test.mjs`), and every path
 and test name in `controls.json` was checked against the source. First real run: 2026-12-10, gate PASS on
 commit ad022b0 with one known pre-existing failure (`PosTests.Order_NetTotal_…`, fails on the base branch) and the Docker
-power-loss and real-executable desktop tests skipped by allowlist; dossier built from those results.
+power-loss and real-executable desktop tests skipped by allowlist; dossier built from those results. That run predates
+the completeness, commit and verdict checks and the `PosTests` fiscal filter; its results carry no commit, so the
+dossier now refuses them. The known failure was a test defect (it submitted orders at `DateTime.UtcNow` instead of the
+fixed till clock) and is fixed. Re-run the gate before building a dossier.

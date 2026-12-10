@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,6 +9,17 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 function writeFileEnsuring(file, content) {
   mkdirSync(path.dirname(file), { recursive: true })
   writeFileSync(file, content)
+}
+
+function defaultGit(args, cwd) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+}
+
+export function buildInfo(git, cwd) {
+  return {
+    commit: git(['rev-parse', 'HEAD'], cwd),
+    dirty: git(['status', '--porcelain', '--untracked-files=no'], cwd) !== '',
+  }
 }
 
 function readJson(file) {
@@ -26,9 +38,14 @@ export async function main(argv, deps = {}) {
     for (const line of describeSuites(suites, outDir)) log(line)
     return 0
   }
-  const results = await runSuites(suites, { env, outDir, runner: deps.runner ?? defaultRunner, cwd: deps.cwd ?? repoRoot })
+  const cwd = deps.cwd ?? repoRoot
+  const build = buildInfo(deps.git ?? defaultGit, cwd)
+  const results = await runSuites(suites, { env, outDir, runner: deps.runner ?? defaultRunner, cwd })
   const verdict = evaluate(results, allowlist)
-  writeSummary(results, verdict, allowlist, outDir, { writeFile: writeFileEnsuring })
+  const after = buildInfo(deps.git ?? defaultGit, cwd)
+  if (after.commit !== build.commit) verdict.ok = false
+  if (after.commit !== build.commit) verdict.reasons.push(`HEAD moved during the run: ${build.commit} -> ${after.commit}`)
+  writeSummary(results, verdict, allowlist, outDir, { writeFile: writeFileEnsuring, build })
   log(`release gate: ${verdict.ok ? 'PASS' : 'FAIL'}`)
   for (const reason of verdict.reasons) log(`  ${reason}`)
   log(`summary: ${path.join(outDir, 'summary.md')}`)

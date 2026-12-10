@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -14,7 +14,7 @@ function put(root, rel, content) {
   writeFileSync(file, content)
 }
 
-function fixtureRepo({ eol = '\n', controls, results } = {}) {
+function fixtureRepo({ eol = '\n', controls, results, summary = {} } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), 'sef-dossier-'))
   put(root, 'src/Thing.cs', 'class Thing {}')
   put(root, 'tests/ThingTests.cs', 'public class ThingTests { public void Works() {} public void Other() {} }')
@@ -31,7 +31,9 @@ function fixtureRepo({ eol = '\n', controls, results } = {}) {
     }),
   )
   const evidence = results ?? [{ name: 'Pako.Tests.ThingTests.Works', outcome: 'passed' }]
-  put(root, 'results/results/backend.json', JSON.stringify({ name: 'backend', tests: evidence }))
+  const run = { commit: 'abcdef0123456789', dirty: false, verdict: 'pass', ...summary }
+  put(root, 'results/summary.json', JSON.stringify({ ...run, suites: [] }))
+  put(root, 'results/results/backend.json', JSON.stringify({ name: 'backend', ...run, tests: evidence }))
   return root
 }
 
@@ -176,4 +178,35 @@ test('Dossier_PartialClassTest_MatchesOnlyItsOwnClass', async () => {
   const other = fixtureRepo({ controls, results: [{ name: 'Pako.Tests.OtherTests.Reserve', outcome: 'passed' }] })
   put(other, 'tests/NumberingTests.cs', 'public partial class PosTests { public void Reserve() {} }')
   await failsWith(build(other), 'missing from results')
+})
+
+test('Dossier_ResultsFromAnotherCommit_RefusedWithoutFlag', async () => {
+  const root = fixtureRepo({ summary: { commit: '0000000old' } })
+  await failsWith(build(root), 'allow-stale-commit')
+  const built = await build(root, { allowStaleCommit: true })
+  const info = JSON.parse(readFileSync(path.join(built.outDir, 'build.json'), 'utf8'))
+  assert.equal(info.resultsCommit, '0000000old')
+  assert.equal(info.staleResults, true)
+})
+
+test('Dossier_ResultsFromFailedGate_Refused', async () => {
+  await failsWith(build(fixtureRepo({ summary: { verdict: 'fail' } })), 'verdict is fail')
+  await failsWith(build(fixtureRepo({ summary: { verdict: 'fail' } }), { allowStaleCommit: true }), 'verdict is fail')
+})
+
+test('Dossier_ResultsWithoutSummary_Refused', async () => {
+  const root = fixtureRepo()
+  rmSync(path.join(root, 'results', 'summary.json'))
+  await failsWith(build(root), 'no summary.json')
+})
+
+test('Dossier_ResultsFromDirtyGateRun_RefusedWithoutFlag', async () => {
+  await failsWith(build(fixtureRepo({ summary: { dirty: true } })), 'dirty working tree')
+})
+
+test('Dossier_MainAcceptsAllowStaleCommitFlag', async () => {
+  const root = fixtureRepo({ summary: { commit: '0000000old' } })
+  const deps = { root, outRoot: mkdtempSync(path.join(tmpdir(), 'sef-dossier-out-')), git: fakeGit(), versions, suites: [], log() {} }
+  assert.equal(await main(['--results', path.join(root, 'results')], deps), 1)
+  assert.equal(await main(['--results', path.join(root, 'results'), '--allow-stale-commit'], deps), 0)
 })

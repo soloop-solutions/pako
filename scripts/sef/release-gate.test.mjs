@@ -24,6 +24,8 @@ function trx(tests, { outcome, total, executed, summary = true } = {}) {
   return `<?xml version="1.0"?><TestRun><Results>${rows}</Results>${footer}</TestRun>`
 }
 
+const fakeGit = (args) => (args[0] === 'rev-parse' ? 'abc123' : '')
+
 function scratch() {
   return mkdtempSync(path.join(tmpdir(), 'sef-gate-'))
 }
@@ -50,6 +52,7 @@ async function runGate(suites, plan, out = scratch(), env = {}) {
     allowlist,
     runner: fakeRunner(plan),
     env,
+    git: fakeGit,
     log: (line) => lines.push(line),
   })
   return { code, out, lines }
@@ -181,7 +184,7 @@ const knownList = { allowed: [], knownFailures: [{ test: 'PosTests.Old', reason:
 
 async function gateWithKnown(plan) {
   const lines = []
-  const code = await main(['--out', scratch()], { suites: [dotnetSuite('full')], allowlist: knownList, runner: fakeRunner(plan), env: {}, log: (l) => lines.push(l) })
+  const code = await main(['--out', scratch()], { suites: [dotnetSuite('full')], allowlist: knownList, runner: fakeRunner(plan), env: {}, git: fakeGit, log: (l) => lines.push(l) })
   return { code, lines }
 }
 
@@ -205,4 +208,26 @@ test('TrxCompleteness_SkipsCountInTotalNotExecuted', () => {
   assert.equal(trxCompleteness(trx([['A.B', 'Passed'], ['A.C', 'NotExecuted']])), null)
   assert.match(trxCompleteness(trx([['A.B', 'Passed']], { executed: 2 })), /executed=2/)
   assert.match(trxCompleteness(trx([['A.B', 'Passed']], { outcome: 'Error' })), /outcome is Error/)
+})
+
+test('Summary_CarriesCommitAndVerdict', async () => {
+  const pass = await runGate([dotnetSuite('a')], { a: { trx: trx([['N.A.T1', 'Passed']]) } })
+  const summary = JSON.parse(readFileSync(path.join(pass.out, 'summary.json'), 'utf8'))
+  assert.equal(summary.commit, 'abc123')
+  assert.equal(summary.dirty, false)
+  assert.equal(summary.verdict, 'pass')
+  const result = JSON.parse(readFileSync(path.join(pass.out, 'results', 'a.json'), 'utf8'))
+  assert.equal(result.commit, 'abc123')
+  assert.equal(result.verdict, 'pass')
+  const fail = await runGate([dotnetSuite('a')], { a: { exitCode: 1, trx: trx([['N.A.T1', 'Failed']]) } })
+  assert.equal(JSON.parse(readFileSync(path.join(fail.out, 'results', 'a.json'), 'utf8')).verdict, 'fail')
+})
+
+test('Gate_HeadMovesDuringRun_Fails', async () => {
+  let calls = 0
+  const moving = (args) => (args[0] === 'rev-parse' ? (calls++ === 0 ? 'abc123' : 'def456') : '')
+  const lines = []
+  const code = await main(['--out', scratch()], { suites: [dotnetSuite('a')], allowlist, runner: fakeRunner({ a: { trx: trx([['N.A.T1', 'Passed']]) } }), env: {}, git: moving, log: (l) => lines.push(l) })
+  assert.equal(code, 1)
+  assert.ok(lines.some((l) => l.includes('HEAD moved')))
 })
