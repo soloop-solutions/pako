@@ -167,3 +167,13 @@ test('RealControls_EveryMappedFileAndTestNameExistsInSource', () => {
   assert.deepEqual(validateControls(controls, evidence, realRoot), [])
   assert.ok(controls.filter((c) => c.status !== 'pending').length >= 9)
 })
+
+test('Dossier_PartialClassTest_MatchesOnlyItsOwnClass', async () => {
+  const controls = [{ id: 'c1', title: 'T', article: 'A', code: ['src/Thing.cs'], tests: ['tests/NumberingTests.cs::Reserve'] }]
+  const own = fixtureRepo({ controls, results: [{ name: 'Pako.Tests.PosTests.Reserve', outcome: 'passed' }] })
+  put(own, 'tests/NumberingTests.cs', 'public partial class PosTests { public void Reserve() {} }')
+  await build(own)
+  const other = fixtureRepo({ controls, results: [{ name: 'Pako.Tests.OtherTests.Reserve', outcome: 'passed' }] })
+  put(other, 'tests/NumberingTests.cs', 'public partial class PosTests { public void Reserve() {} }')
+  await failsWith(build(other), 'missing from results')
+})

@@ -61,21 +61,20 @@ function section(markdown, number) {
   return `${lines.slice(start, end < 0 ? lines.length : end).join('\n').trimEnd()}\n`
 }
 
-function isPartialClassMember(file, method) {
+function partialClassNames(file) {
   try {
-    const text = readFileSync(file, 'utf8')
-    return /\bpartial\s+class\b/.test(text) && text.includes(`${method}(`)
+    return [...readFileSync(file, 'utf8').matchAll(/\bpartial\s+class\s+(\w+)/g)].map((m) => m[1])
   } catch {
-    return false
+    return []
   }
 }
 
-function testMatches(file, method, fqn) {
-  const className = path.basename(file).replace(/\.cs$/, '')
-  const suffix = `.${className}.${method}`
-  if (fqn === `${className}.${method}` || fqn.endsWith(suffix) || fqn.includes(`${suffix}(`)) return true
-  const partial = new RegExp(`(^|\\.)${method}(\\(|$)`)
-  return isPartialClassMember(file, method) && partial.test(fqn)
+function testMatches(root, file, method, fqn) {
+  const classNames = [path.basename(file).replace(/\.cs$/, ''), ...partialClassNames(path.join(root, file))]
+  return classNames.some((className) => {
+    const suffix = `.${className}.${method}`
+    return fqn === `${className}.${method}` || fqn.endsWith(suffix) || fqn.includes(`${suffix}(`)
+  })
 }
 
 function loadEvidence(resultsDir) {
@@ -113,7 +112,7 @@ export function validateControls(controls, evidence, root) {
         problems.push(`control ${control.id}: test not found in ${file}: ${method}`)
         continue
       }
-      const found = all.filter((t) => testMatches(file, method, t.name))
+      const found = all.filter((t) => testMatches(root, file, method, t.name))
       if (found.length === 0) problems.push(`control ${control.id}: test missing from results: ${ref}`)
       else if (found.some((t) => t.outcome === 'skipped')) problems.push(`control ${control.id}: test skipped: ${ref}`)
       else if (found.some((t) => t.outcome !== 'passed')) problems.push(`control ${control.id}: test did not pass: ${ref}`)
@@ -133,7 +132,7 @@ function contractHashes(root) {
   }
 }
 
-function controlsMarkdown(controls, evidence) {
+function controlsMarkdown(controls, evidence, root) {
   const all = Object.values(evidence).flat()
   const lines = ['# Controls', '']
   for (const c of controls) {
@@ -145,7 +144,7 @@ function controlsMarkdown(controls, evidence) {
     lines.push('Code:', ...c.code.map((p) => `- ${p}`), '', 'Tests:')
     for (const ref of c.tests) {
       const [file, method] = ref.split('::')
-      const found = all.find((t) => testMatches(file, method, t.name))
+      const found = all.find((t) => testMatches(root, file, method, t.name))
       lines.push(`- ${ref}: ${found ? found.outcome : 'missing'}`)
     }
     lines.push('')
@@ -213,7 +212,7 @@ export async function buildDossier({
     const tests = [...evidence[name]].sort((a, b) => a.name.localeCompare(b.name))
     files[`evidence/${name}.json`] = `${JSON.stringify({ suite: name, tests }, null, 2)}\n`
   }
-  files['controls.md'] = controlsMarkdown(controls, evidence)
+  files['controls.md'] = controlsMarkdown(controls, evidence, root)
   files['atk-checklist.md'] = checklist.text
   for (const doc of RUNBOOKS) files[`runbooks/${path.basename(doc)}`] = readNormalized(path.join(root, doc))
   const audit = section(readFileSync(path.join(root, AUDIT_FILE), 'utf8'), 18)

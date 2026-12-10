@@ -2,7 +2,7 @@
   { "name": "backend-sync-scenario", "kind": "dotnet", "project": "backend/Pako.Tests/Pako.Tests.csproj", "filter": "Category=SyncScenario", "fiscal": true },
   { "name": "backend-sync-chaos", "kind": "dotnet", "project": "backend/Pako.Tests/Pako.Tests.csproj", "filter": "Category=SyncChaos", "fiscal": true },
   { "name": "backend-sync-soak", "kind": "dotnet", "project": "backend/Pako.Tests/Pako.Tests.csproj", "filter": "Category=SyncSoak", "soak": true },
-  { "name": "backend-fiscal", "kind": "dotnet", "project": "backend/Pako.Tests/Pako.Tests.csproj", "filter": "FullyQualifiedName~Fiscal|FullyQualifiedName~Sef|FullyQualifiedName~Atk|FullyQualifiedName~Sync|FullyQualifiedName~Pilot|FullyQualifiedName~Audit", "fiscal": true },
+  { "name": "backend-fiscal", "kind": "dotnet", "project": "backend/Pako.Tests/Pako.Tests.csproj", "filter": "FullyQualifiedName~Fiscal|FullyQualifiedName~PosTests|FullyQualifiedName~Sef|FullyQualifiedName~Atk|FullyQualifiedName~Sync|FullyQualifiedName~Pilot|FullyQualifiedName~Audit", "fiscal": true },
   { "name": "backend-full", "kind": "dotnet", "project": "backend/Pako.Tests/Pako.Tests.csproj" },
   { "name": "sef-solution", "kind": "dotnet", "project": "sef/Sef.slnx", "fiscal": true },
   { "name": "web-test", "kind": "vitest", "args": ["--filter", "web", "test"] },
