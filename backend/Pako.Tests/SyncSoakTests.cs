@@ -193,7 +193,7 @@ public sealed class SyncSoakTests(ITestOutputHelper output) : SyncScenarioHarnes
     }
 
     [SoakFact]
-    public async Task Soak_NetworkStock_50kRows_PageWithinBudget_NoSeqScan()
+    public async Task Soak_NetworkStock_50kRows_PageWithinBudget_ReadsBalancesNotMoves()
     {
         var warehouses = Enumerable.Range(0, NetworkWarehouses).Select(_ => Guid.NewGuid()).ToArray();
         await using (var cloud = CloudDb())
@@ -229,13 +229,18 @@ public sealed class SyncSoakTests(ITestOutputHelper output) : SyncScenarioHarnes
         output.WriteLine(SoakBudget.Within("network-stock-page-50k", TimeSpan.FromSeconds(NetworkStockPage50kBaselineSeconds), watch.Elapsed));
         Assert.Equal(100, page.Count);
         Assert.True(total >= NetworkItems * NetworkWarehouses, total.ToString());
-        Assert.NotEmpty(recorder.Commands);
+        Assert.InRange(recorder.Commands.Count, 1, 5);
+        string[] moveTables = ["stock_moves", "mirror_stock_moves", "sync_outbox", "sync_received_events"];
+        var read = new HashSet<string>();
         foreach (var command in recorder.Commands)
         {
             var plan = await QueryPlan.ExplainAsync(db, command);
             output.WriteLine(QueryPlan.Describe(plan));
-            QueryPlan.AssertNoSeqScan(plan, "mirror_stock_moves", "sync_outbox");
+            read.UnionWith(plan.Where(n => n.Relation is not null).Select(n => n.Relation!));
         }
+        Assert.Contains("mirror_stock_balances", read);
+        Assert.Contains("stock_balances", read);
+        Assert.Empty(read.Intersect(moveTables));
     }
 
     [SoakFact]

@@ -442,7 +442,9 @@ The uploader stores its own failures as strings in `sync_link.LastError`, shown 
   its lot keys; 48 hours offline drains 5000 events in seq order, loads one batch at a time and never exceeds the backoff
   cap; an unsent old row raises after 1 hour and clears after the drain; the clock jumping back 2 hours does not stall
   upload and jumping forward 6 hours is flagged without reordering. `SyncSoakTests`: 50k stock events upload and ingest
-  within budget with the mirror equal to the home, the network stock page reads 50k rows without a sequential scan, the
+  within budget with the mirror equal to the home, the network stock page over 50k mirror rows stays within budget in at most 5 queries that read the balance
+  tables and no movement table (it loads every balance row of the company and pages in memory, so
+  `mirror_stock_balances` is read by a sequential scan; no index claim is made), the
   nightly checkpoint of 20k items stays within budget with no discrepancy, and the race check query uses its index. Soak
   tests carry `[Trait("Category","SyncSoak")]`, skip unless `PAKO_SOAK=1` and scale with `PAKO_SOAK_BUDGET_FACTOR`;
   the Docker power-loss test needs `PAKO_CHAOS_DOCKER=1`. The gate sets `PAKO_SOAK=1`; see `docs/SEF_CUTOVER.md` section 12.
