@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -58,6 +59,7 @@ public static class SefHosting
                 .Select(e => $"{e.Key}: {e.Value!.Errors[0].ErrorMessage}").FirstOrDefault();
             return new BadRequestObjectResult(new ProblemResponse(ProblemCodes.Validation, first ?? "The request is invalid."));
         });
+        s.AddTransient<IStartupFilter, ModelMetadataWarmup>();
         s.AddHttpContextAccessor();
         s.AddScoped<HttpTenantAccessor>();
         s.AddScoped<ITenantAccessor>(sp => sp.GetRequiredService<HttpTenantAccessor>());

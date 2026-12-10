@@ -517,6 +517,20 @@ public class LocalHostTests
     }
 
     [Fact]
+    public async Task RecordContracts_ValidationMetadataBuiltAtStartup_BeforeConcurrentFirstRequests()
+    {
+        await using var host = await LocalHost.StartAsync(bind: false);
+        var provider = host.Services.GetRequiredService<Microsoft.AspNetCore.Mvc.ModelBinding.IModelMetadataProvider>();
+        var calculated = typeof(Microsoft.AspNetCore.Mvc.ModelBinding.ModelMetadata)
+            .GetField("_recordTypeConstructorDetailsCalculated", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+
+        foreach (var type in new[] { typeof(IssueCouponRequest), typeof(IssueLine), typeof(IssuePayment) })
+        {
+            Assert.True((bool)calculated.GetValue(provider.GetMetadataForType(type))!, type.Name);
+        }
+    }
+
+    [Fact]
     public async Task SefClient_BindLocalTenant()
     {
         await using var host = await LocalHost.StartAsync(bind: false);

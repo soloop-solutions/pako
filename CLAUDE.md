@@ -135,7 +135,10 @@ pnpm --filter web build
   triggers only hold with `PRAGMA recursive_triggers=ON` (set on every connection by `SqlitePragmas`; without it
   `INSERT OR REPLACE` bypasses them); `VACUUM INTO` output must be switched to WAL or `SchemaGuard` and the host exit 78;
   Sef.Local refuses Kestrel and `HTTP_PORTS` config, so the desktop's `SefLocalProcess` spawns with a clean allowlisted env
-  and does not inherit `process.env`; `Pako.Tests` builds Sef.Local.
+  and does not inherit `process.env`; `Pako.Tests` builds Sef.Local. ASP.NET Core builds the validation metadata of
+  record contracts lazily and not thread-safely (concurrent first requests got 500 "No property found that maps to
+  constructor parameter"); `ModelMetadataWarmup` (`Sef.Hosting`) validates every bound record type at startup, so keep
+  new request contracts reachable from a controller action parameter.
 - Dev fiscal key: Development may use it without the flag; Testing needs `Pako:AllowDevFiscalKey`; every other
   environment refuses that flag at startup, and it must never be set in production. Dev databases from
   before Plan 3 must be recreated (migrations `AddSefRemoteSupport` and SEF `InitialSefSchema` were regenerated).
