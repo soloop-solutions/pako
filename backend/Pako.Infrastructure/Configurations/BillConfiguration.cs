@@ -21,6 +21,9 @@ public class BillConfiguration : IEntityTypeConfiguration<Bill>
             .HasForeignKey(l => l.BillId)
             .OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(b => new { b.CompanyId, b.State });
+        builder.HasIndex(b => new { b.CompanyId, b.PartnerId, b.VendorReference })
+            .HasFilter("\"VendorReference\" IS NOT NULL AND \"State\" != 'Cancelled'")
+            .IsUnique();
         builder.HasOne<Bill>().WithMany().HasForeignKey(b => b.OriginalBillId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Pako.Domain.Inventory.Warehouse>().WithMany().HasForeignKey(b => b.WarehouseId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Pako.Domain.Ledger.Project>().WithMany().HasForeignKey(b => b.ProjectId).OnDelete(DeleteBehavior.Restrict);

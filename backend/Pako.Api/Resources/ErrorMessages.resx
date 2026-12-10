@@ -2090,6 +2090,7 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   <data name="ValueOutOfRange" xml:space="preserve"><value>A number or date in the request is outside the allowed range.</value></data>
   <data name="ConstraintViolation" xml:space="preserve"><value>The data breaks a rule of the system and was not saved.</value></data>
   <data name="DuplicateValue" xml:space="preserve"><value>A record with the same value already exists.</value></data>
+  <data name="DuplicateVendorReference" xml:space="preserve"><value>A bill with vendor invoice number '{0}' already exists for this vendor.</value></data>
   <data name="RecordInUse" xml:space="preserve"><value>The record is referenced by other records.</value></data>
   <data name="DueDateBeforeIssueDate" xml:space="preserve"><value>The due date cannot be earlier than the issue date.</value></data>
   <data name="DateNotValid" xml:space="preserve"><value>The date is missing or outside the allowed range.</value></data>

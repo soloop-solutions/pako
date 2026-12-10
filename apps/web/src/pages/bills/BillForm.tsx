@@ -7,6 +7,7 @@ import type { AccountResponse, BillResponse, ItemResponse, PartnerResponse, Paym
 import { toast } from "sonner";
 
 import { apiClient, getApiErrorMessage } from "@/api/client";
+import { ApiException } from "@pako/shared";
 import { isConcurrencyConflict, toastConcurrencyConflict } from "@/lib/concurrency";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -500,9 +501,14 @@ export function BillForm({
       }
     } catch (err) {
       const msg = getApiErrorMessage(err, intl.formatMessage({ id: editingBill ? "billForm.saveError" : "billForm.createError" }));
-      setApiError(msg);
-      if (isConcurrencyConflict(err)) toastConcurrencyConflict(msg, intl.formatMessage({ id: "errors.reload" }), () => onReload?.());
-      else toast.error(msg);
+      if (err instanceof ApiException && err.status === 409 && !isConcurrencyConflict(err)) {
+        setFieldErrors(prev => ({ ...prev, vendorReference: msg }));
+        toast.error(msg);
+      } else {
+        setApiError(msg);
+        if (isConcurrencyConflict(err)) toastConcurrencyConflict(msg, intl.formatMessage({ id: "errors.reload" }), () => onReload?.());
+        else toast.error(msg);
+      }
     } finally {
       keepOpenRef.current = false;
       setSubmitting(false);
@@ -563,11 +569,12 @@ export function BillForm({
             />
           </FormField>
         )}
-        <FormField label={intl.formatMessage({ id: "billForm.vendorInvoiceNumber" })} htmlFor="bill-vendor-reference">
+        <FormField label={intl.formatMessage({ id: "billForm.vendorInvoiceNumber" })} htmlFor="bill-vendor-reference" error={fieldErrors.vendorReference}>
           <Input
             id="bill-vendor-reference"
             value={vendorReference}
-            onChange={(event) => setVendorReference(event.target.value)}
+            onChange={(event) => { setVendorReference(event.target.value); clearFieldError("vendorReference"); }}
+            aria-invalid={!!fieldErrors.vendorReference}
           />
         </FormField>
         <FormField label={intl.formatMessage({ id: "billForm.issueDate" })} htmlFor="bill-issue-date">

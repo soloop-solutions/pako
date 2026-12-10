@@ -2090,6 +2090,7 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   <data name="ValueOutOfRange" xml:space="preserve"><value>Një numër ose datë në kërkesë është jashtë kufirit të lejuar.</value></data>
   <data name="ConstraintViolation" xml:space="preserve"><value>Të dhënat shkelin një rregull të sistemit dhe nuk u ruajtën.</value></data>
   <data name="DuplicateValue" xml:space="preserve"><value>Ekziston tashmë një regjistrim me të njëjtën vlerë.</value></data>
+  <data name="DuplicateVendorReference" xml:space="preserve"><value>Një faturë blerje me numrin '{0}' ekziston tashmë për këtë furnitor.</value></data>
   <data name="RecordInUse" xml:space="preserve"><value>Regjistrimi përdoret nga regjistrime të tjera.</value></data>
   <data name="DueDateBeforeIssueDate" xml:space="preserve"><value>Data e maturimit nuk mund të jetë para datës së lëshimit.</value></data>
   <data name="DateNotValid" xml:space="preserve"><value>Data mungon ose është jashtë kufirit të lejuar.</value></data>

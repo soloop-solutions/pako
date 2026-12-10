@@ -556,6 +556,10 @@ namespace Pako.Infrastructure.Migrations
 
                     b.HasIndex("CompanyId", "State");
 
+                    b.HasIndex("CompanyId", "PartnerId", "VendorReference")
+                        .IsUnique()
+                        .HasFilter("\"VendorReference\" IS NOT NULL AND \"State\" != 'Cancelled'");
+
                     b.ToTable("bills", (string)null);
                 });
 
@@ -5844,6 +5848,9 @@ namespace Pako.Infrastructure.Migrations
                     b.Property<DateTime>("IssuedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("NextRetryAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");
 
@@ -5895,6 +5902,55 @@ namespace Pako.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("fiscal_documents", (string)null);
+                });
+
+            modelBuilder.Entity("Pako.Domain.Pos.FiscalTransmissionLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AtkMessage")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("AttemptNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("CouponId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("CouponTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("DurationMs")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("HttpStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RegisterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime>("Timestamp")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "Timestamp");
+
+                    b.HasIndex("CompanyId", "RegisterId", "Timestamp");
+
+                    b.ToTable("fiscal_transmission_logs", (string)null);
                 });
 
             modelBuilder.Entity("Pako.Domain.Pos.FleetCard", b =>

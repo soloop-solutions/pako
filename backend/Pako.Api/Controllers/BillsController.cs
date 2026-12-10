@@ -331,9 +331,8 @@ public class BillsController : ControllerBase
 
     // A4 (v2 release): mirror of InvoicesController.Discard — no DELETE route exists on this
     // controller either; a genuinely blank Draft (never posted, no journal entry) may be
-    // discarded via this dedicated POST action instead. Bill has no numbering field to check
-    // (VendorReference is free vendor-supplied text, not PAKO-minted), so the guard is just
-    // State/JournalEntryId, unlike Invoice's three-field check.
+    // discarded via this dedicated POST action instead. VendorReference uniqueness is enforced
+    // at create/update time, so the guard here is just State/JournalEntryId.
     [HttpPost("{id:guid}/discard")]
     [RequireCompanyAccess(module: AccessModule.Purchases, approve: true)]
     public async Task<IActionResult> Discard(Guid companyId, Guid id)
@@ -560,6 +559,26 @@ public class BillsController : ControllerBase
         return dueDate is { } due && due < issueDate ? BadRequest(_localizer["DueDateBeforeIssueDate"].Value) : null;
     }
 
+    private async Task<ActionResult?> ValidateDuplicateVendorReferenceAsync(
+        Guid companyId, Guid partnerId, string? vendorReference, Guid? excludeBillId = null)
+    {
+        if (string.IsNullOrWhiteSpace(vendorReference)) return null;
+
+        var query = _db.Bills.Where(b =>
+            b.CompanyId == companyId &&
+            b.PartnerId == partnerId &&
+            b.VendorReference == vendorReference &&
+            b.State != BillState.Cancelled);
+
+        if (excludeBillId is { } excludeId)
+            query = query.Where(b => b.Id != excludeId);
+
+        if (await query.AnyAsync())
+            return Conflict(string.Format(_localizer["DuplicateVendorReference"].Value, vendorReference));
+
+        return null;
+    }
+
     [HttpPost]
     [RequireCompanyAccess(writeAccess: true, module: AccessModule.Purchases)]
     [ProducesResponseType(typeof(BillResponse), StatusCodes.Status201Created)]
@@ -586,6 +605,11 @@ public class BillsController : ControllerBase
         if (partner is null || !partner.IsVendor)
         {
             return BadRequest(_localizer["InvalidVendorPartner"].Value);
+        }
+
+        if (await ValidateDuplicateVendorReferenceAsync(companyId, request.PartnerId, request.VendorReference) is { } dupError)
+        {
+            return dupError;
         }
 
         var (lines, _, linesError) = await BuildAndValidateLinesAsync(companyId, request.Lines, company.IsVatRegistered, request.PartnerId);
@@ -750,6 +774,11 @@ public class BillsController : ControllerBase
         if (partner is null || !partner.IsVendor)
         {
             return BadRequest(_localizer["InvalidVendorPartner"].Value);
+        }
+
+        if (await ValidateDuplicateVendorReferenceAsync(companyId, request.PartnerId, request.VendorReference, bill.Id) is { } dupError)
+        {
+            return dupError;
         }
 
         var (lines, _, linesError) = await BuildAndValidateLinesAsync(companyId, request.Lines, company.IsVatRegistered, request.PartnerId);
@@ -1161,8 +1190,8 @@ public class BillsController : ControllerBase
     [EnableRateLimiting(AuthRateLimit.DocumentPostingPolicy)]
     public async Task<ActionResult<BillResponse>> Post(Guid companyId, Guid id)
     {
-        // Track A (v2 release): Bill never had a numbering counter to protect (VendorReference is
-        // free text), so this method had no transaction before now. A PurchaseReturn needs one to
+        // Track A (v2 release): VendorReference uniqueness is now enforced at create/update time;
+        // this method had no transaction before now. A PurchaseReturn needs one to
         // serialize the exceeds-check below against concurrent partial returns on the same
         // original bill — row-locks the original bill's row, not the company row, since there's
         // nothing company-wide to protect on the Bill side (mirrors InvoicesController.Post's
