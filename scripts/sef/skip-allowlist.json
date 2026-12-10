@@ -17,10 +17,5 @@
       "reason": "Needs a published Sef.Local executable (PAKO_SEF_LOCAL_EXE); exercised on the Windows runs E1-E6"
     }
   ],
-  "knownFailures": [
-    {
-      "test": "PosTests.Order_NetTotal_EqualsTheTaxTableAndTheCouponsTotalNoTax_ForSaleReturnAndCancel",
-      "reason": "fails on the base branch too; POS tax-table test, not SEF"
-    }
-  ]
+  "knownFailures": []
 }

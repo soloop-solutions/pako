@@ -366,22 +366,22 @@ public partial class PosTests : IAsyncLifetime
         }
 
         var sale = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale,
-            DateTime.UtcNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 3m, 236m, null, DiscountAmount: 10m), new(null, "Shërbim", 1m, 33.33m, s08) },
+            TillNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 3m, 236m, null, DiscountAmount: 10m), new(null, "Shërbim", 1m, 33.33m, s08) },
             new List<PosPaymentRequest> { new(c.Cash, 731.33m) }))!).Value!;
         Assert.True(sale.Taxes.Count >= 2);
         Assert.Equal(591.53m + 30.86m, sale.NetTotal);
         await AssertAgrees(sale);
 
         var ret = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return,
-            DateTime.UtcNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 1m, 0m, null, OriginalLineId: sale.Lines[0].Id) },
+            TillNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 1m, 0m, null, OriginalLineId: sale.Lines[0].Id) },
             new List<PosPaymentRequest> { new(c.Cash, 232.67m) }, OriginalOrderId: sale.Id, Reason: "Defekt"))!).Value!;
         await AssertAgrees(ret);
 
         var second = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale,
-            DateTime.UtcNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 2m, 236m, null), new(null, "Shërbim", 1m, 33.33m, s08) },
+            TillNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 2m, 236m, null), new(null, "Shërbim", 1m, 33.33m, s08) },
             new List<PosPaymentRequest> { new(c.Cash, 505.33m) }))!).Value!;
         var cancel = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Cancel,
-            DateTime.UtcNow, new List<PosOrderLineRequest>(), new List<PosPaymentRequest> { new(c.Cash, 505.33m) }, OriginalOrderId: second.Id, Reason: "Gabim"))!).Value!;
+            TillNow, new List<PosOrderLineRequest>(), new List<PosPaymentRequest> { new(c.Cash, 505.33m) }, OriginalOrderId: second.Id, Reason: "Gabim"))!).Value!;
         await AssertAgrees(cancel);
     }
 
