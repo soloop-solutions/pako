@@ -163,3 +163,10 @@ test('Evaluate_ReasonsAreSorted', () => {
   const verdict = evaluate([result('b'), result('a')], allowlist)
   assert.deepEqual(verdict.reasons, ['a: filter matched zero tests', 'b: filter matched zero tests'])
 })
+
+test('a failing test listed under knownFailures does not fail the verdict, an unlisted one does', () => {
+  const known = { allowed: [], knownFailures: [{ test: 'PosTests.Old', reason: 'base' }] }
+  const mk = (name) => ({ name: 's', kind: 'test', exitCode: 1, hasResults: true, matched: 1, passed: 0, failed: 1, skipped: [], tests: [{ name, outcome: 'failed' }] })
+  assert.equal(evaluate([mk('Pako.Tests.PosTests.Old')], known).ok, true)
+  assert.equal(evaluate([mk('Pako.Tests.PosTests.New')], known).ok, false)
+})

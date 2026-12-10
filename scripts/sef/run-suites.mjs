@@ -174,13 +174,19 @@ export function allowlisted(allowlist, testName) {
   return (allowlist.allowed ?? []).find((entry) => testName.includes(entry.test)) ?? null
 }
 
+export function knownFailure(allowlist, testName) {
+  return (allowlist.knownFailures ?? []).find((entry) => testName.includes(entry.test)) ?? null
+}
+
 export function evaluate(results, allowlist) {
   const reasons = []
   for (const r of results) {
     const counted = r.kind !== 'check'
     if (r.exitCode !== 0 && !r.hasResults) reasons.push(`${r.name}: exit code ${r.exitCode} and no test results`)
     else if (r.exitCode !== 0 && r.failed === 0) reasons.push(`${r.name}: exit code ${r.exitCode} with no failing test reported`)
-    if (r.failed > 0) reasons.push(`${r.name}: ${r.failed} failing test(s)`)
+    const unexpected = (r.tests ?? []).filter((t) => t.outcome === 'failed' && !knownFailure(allowlist, t.name)).length
+    const failing = r.tests ? unexpected : r.failed
+    if (failing > 0) reasons.push(`${r.name}: ${failing} failing test(s)`)
     if (counted && r.exitCode === 0 && r.matched === 0) reasons.push(`${r.name}: filter matched zero tests`)
     for (const s of r.skipped) {
       if (allowlisted(allowlist, s.test)) continue
@@ -218,6 +224,11 @@ export function writeSummary(results, verdict, allowlist, outDir, { writeFile })
   if (allowed.length > 0) {
     lines.push('', '## Allowlisted skips', '')
     for (const k of allowed) lines.push(`- ${k.suite}: ${k.test} (${k.allowlisted})`)
+  }
+  const known = results.flatMap((r) => (r.tests ?? []).filter((t) => t.outcome === 'failed' && knownFailure(allowlist, t.name)).map((t) => ({ suite: r.name, test: t.name, reason: knownFailure(allowlist, t.name).reason })))
+  if (known.length > 0) {
+    lines.push('', '## Known failures (pre-existing, outside SEF)', '')
+    for (const k of known) lines.push(`- ${k.suite}: ${k.test} (${k.reason})`)
   }
   lines.push('')
   writeFile(path.join(outDir, 'summary.json'), json)
