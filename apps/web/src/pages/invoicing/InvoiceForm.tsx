@@ -35,7 +35,7 @@ import { baseQuantity } from "@/lib/item-units";
 import { useStockOnHand } from "@/hooks/useStock";
 import { BillProjectField } from "@/pages/construction/BillProjectFields";
 import { FormDialog } from "@/components/shared/FormDialog";
-import { PartnerForm } from "@/pages/shared/PartnerForm";
+import { InlinePartnerCreate } from "@/pages/shared/InlinePartnerCreate";
 import { QuickItemForm } from "@/pages/shared/QuickItemForm";
 import { isConcurrencyConflict, toastConcurrencyConflict } from "@/lib/concurrency";
 import { partnerPath } from "@/lib/entityLinks";
@@ -1197,19 +1197,19 @@ export function InvoiceForm({
         </DialogContent>
       </Dialog>
 
-      {/* Inline partner creation dialog */}
+      {/* Inline partner creation dialog — full registration form */}
       <FormDialog
         open={newPartnerOpen}
         onOpenChange={(open) => { if (!open) setNewPartnerOpen(false); }}
         title={intl.formatMessage({ id: "invoicing.addCustomer" })}
-        size="sm"
+        size="md"
         draggable
       >
-        <PartnerForm
+        <InlinePartnerCreate
           key={newPartnerName}
-          initialName={newPartnerName}
           companyId={companyId}
           role="customer"
+          initialName={newPartnerName}
           onCreated={(id) => {
             setNewPartnerOpen(false);
             if (id) {

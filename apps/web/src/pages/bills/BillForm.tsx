@@ -33,7 +33,7 @@ import { useStockOnHand } from "@/hooks/useStock";
 import { useProjectCostCodes } from "@/hooks/useVerticals";
 import { BillProjectField, CostCodeSelect } from "@/pages/construction/BillProjectFields";
 import { FormDialog } from "@/components/shared/FormDialog";
-import { PartnerForm } from "@/pages/shared/PartnerForm";
+import { InlinePartnerCreate } from "@/pages/shared/InlinePartnerCreate";
 import { QuickItemForm } from "@/pages/shared/QuickItemForm";
 import { useHotkey } from "@/hooks/useHotkey";
 
@@ -879,18 +879,19 @@ export function BillForm({
         )}
       </div>
 
-      {/* Inline vendor creation dialog */}
+      {/* Inline vendor creation dialog — full registration form */}
       <FormDialog
         open={newPartnerOpen}
         onOpenChange={(open) => { if (!open) setNewPartnerOpen(false); }}
         title={intl.formatMessage({ id: "bills.addVendor" })}
-        size="sm"
+        size="md"
+        draggable
       >
-        <PartnerForm
+        <InlinePartnerCreate
           key={newPartnerName}
-          initialName={newPartnerName}
           companyId={companyId}
           role="vendor"
+          initialName={newPartnerName}
           onCreated={(id) => {
             setNewPartnerOpen(false);
             if (id) setPartnerId(id);
