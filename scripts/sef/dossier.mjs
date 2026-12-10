@@ -61,10 +61,21 @@ function section(markdown, number) {
   return `${lines.slice(start, end < 0 ? lines.length : end).join('\n').trimEnd()}\n`
 }
 
+function isPartialClassMember(file, method) {
+  try {
+    const text = readFileSync(file, 'utf8')
+    return /\bpartial\s+class\b/.test(text) && text.includes(`${method}(`)
+  } catch {
+    return false
+  }
+}
+
 function testMatches(file, method, fqn) {
   const className = path.basename(file).replace(/\.cs$/, '')
   const suffix = `.${className}.${method}`
-  return fqn === `${className}.${method}` || fqn.endsWith(suffix) || fqn.includes(`${suffix}(`)
+  if (fqn === `${className}.${method}` || fqn.endsWith(suffix) || fqn.includes(`${suffix}(`)) return true
+  const partial = new RegExp(`(^|\\.)${method}(\\(|$)`)
+  return isPartialClassMember(file, method) && partial.test(fqn)
 }
 
 function loadEvidence(resultsDir) {
