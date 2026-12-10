@@ -24,7 +24,7 @@ public sealed class NewerSchemaGuardTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        await _db.DisposeAsync();
+        await PostgresTestDatabase.ReturnAsync(_db);
         Directory.Delete(_dataDir, recursive: true);
     }
 

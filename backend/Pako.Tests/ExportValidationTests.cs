@@ -33,7 +33,7 @@ public class ExportValidationTests : IAsyncLifetime
         _companyId = company.Id;
     }
 
-    public async Task DisposeAsync() => await _db.DisposeAsync();
+    public async Task DisposeAsync() => await PostgresTestDatabase.ReturnAsync(_db);
 
     private static ExportLabels Labels() => new(new NullStringLocalizer<ErrorMessages>());
     private static NullStringLocalizer<ErrorMessages> Loc() => new();

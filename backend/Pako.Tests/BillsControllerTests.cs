@@ -26,7 +26,7 @@ public class BillsControllerTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        foreach (var db in _dbContexts) await db.DisposeAsync();
+        foreach (var db in _dbContexts) await PostgresTestDatabase.ReturnAsync(db);
     }
 
     private static BillsController NewController(PakoDbContext db)
@@ -670,5 +670,97 @@ public class BillsControllerTests : IAsyncLifetime
         var badRequest = Assert.IsType<BadRequestObjectResult>(result.Result);
         Assert.Contains("bank statement", badRequest.Value!.ToString(), StringComparison.OrdinalIgnoreCase);
         Assert.Empty(db.Bills);
+    }
+
+    // ── Duplicate vendor reference validation ───────────────────────────────
+
+    [Fact]
+    public async Task Create_RejectsDuplicateVendorReference()
+    {
+        var (db, companyId, partnerId, _) = await SeedAsync();
+        var controller = NewController(db);
+
+        var first = await controller.Create(companyId, RequestWithLine(partnerId, 1m, 100m));
+        Assert.IsType<ObjectResult>(first.Result);
+
+        var second = await controller.Create(companyId, RequestWithLine(partnerId, 1m, 200m));
+
+        var conflict = Assert.IsType<ConflictObjectResult>(second.Result);
+        Assert.Contains("VEND-001", conflict.Value!.ToString());
+    }
+
+    [Fact]
+    public async Task Create_AllowsSameVendorReferenceDifferentVendor()
+    {
+        var (db, companyId, partnerId, _) = await SeedAsync();
+        var otherVendor = new Partner { Id = Guid.NewGuid(), CompanyId = companyId, Name = "Other Vendor", IsVendor = true };
+        db.Partners.Add(otherVendor);
+        await db.SaveChangesAsync();
+        var controller = NewController(db);
+
+        var first = await controller.Create(companyId, RequestWithLine(partnerId, 1m, 100m));
+        Assert.IsType<ObjectResult>(first.Result);
+
+        var second = await controller.Create(companyId, RequestWithLine(otherVendor.Id, 1m, 100m));
+        Assert.IsType<ObjectResult>(second.Result);
+        Assert.Equal(2, await db.Bills.CountAsync());
+    }
+
+    [Fact]
+    public async Task Create_AllowsNullVendorReference()
+    {
+        var (db, companyId, partnerId, _) = await SeedAsync();
+        var controller = NewController(db);
+
+        var reqNoRef = new CreateBillRequest(partnerId, null, new DateOnly(2026, 8, 26), new DateOnly(2026, 9, 25),
+            new List<CreateBillLineRequest> { new("Supplies", 1m, 100m, null, null) });
+
+        var first = await controller.Create(companyId, reqNoRef);
+        Assert.IsType<ObjectResult>(first.Result);
+
+        var second = await controller.Create(companyId, reqNoRef);
+        Assert.IsType<ObjectResult>(second.Result);
+        Assert.Equal(2, await db.Bills.CountAsync());
+    }
+
+    [Fact]
+    public async Task Create_AllowsSameVendorReferenceWhenFirstIsCancelled()
+    {
+        var (db, companyId, partnerId, _) = await SeedAsync();
+        var controller = NewController(db);
+
+        var first = await controller.Create(companyId, RequestWithLine(partnerId, 1m, 100m));
+        var bill = Assert.IsType<BillResponse>(Assert.IsType<ObjectResult>(first.Result).Value);
+
+        // Cancel the first bill by discarding it
+        await controller.Discard(companyId, bill.Id);
+
+        var second = await controller.Create(companyId, RequestWithLine(partnerId, 1m, 200m));
+        Assert.IsType<ObjectResult>(second.Result);
+    }
+
+    [Fact]
+    public async Task Update_RejectsDuplicateVendorReference()
+    {
+        var (db, companyId, partnerId, _) = await SeedAsync();
+        var controller = NewController(db);
+
+        var first = await controller.Create(companyId, RequestWithLine(partnerId, 1m, 100m));
+        Assert.IsType<ObjectResult>(first.Result);
+
+        var secondReq = new CreateBillRequest(partnerId, "VEND-002", new DateOnly(2026, 8, 26), new DateOnly(2026, 9, 25),
+            new List<CreateBillLineRequest> { new("Other supplies", 1m, 50m, null, null) });
+        var second = await controller.Create(companyId, secondReq);
+        var secondBill = Assert.IsType<BillResponse>(Assert.IsType<ObjectResult>(second.Result).Value);
+
+        // Try to update the second bill's VendorReference to match the first
+        var updateReq = new UpdateBillRequest(partnerId, "VEND-001", new DateOnly(2026, 8, 26), new DateOnly(2026, 9, 25),
+            new List<CreateBillLineRequest> { new("Other supplies", 1m, 50m, null, null) },
+            DocumentType.Bill, null, null);
+
+        var result = await controller.Update(companyId, secondBill.Id, updateReq);
+
+        var conflict = Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Contains("VEND-001", conflict.Value!.ToString());
     }
 }

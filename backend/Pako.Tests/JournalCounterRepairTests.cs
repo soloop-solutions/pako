@@ -24,7 +24,7 @@ public class JournalCounterRepairTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        foreach (var db in _dbContexts) await db.DisposeAsync();
+        foreach (var db in _dbContexts) await PostgresTestDatabase.ReturnAsync(db);
     }
 
     private static Journal NewJournal(Guid companyId, JournalType type, string code, int next = 1) =>

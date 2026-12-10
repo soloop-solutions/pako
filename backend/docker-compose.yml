@@ -9,7 +9,11 @@ services:
       POSTGRES_PASSWORD: postgres
     ports:
       - "5433:5432"
-    shm_size: 256mb
+    shm_size: 512mb
+    command: >
+      postgres
+      -c max_connections=300
+      -c shared_buffers=128MB
     volumes:
       - pako_postgres_data:/var/lib/postgresql/data
       # docs/DEMO_ACCOUNTS.md: a NEW (empty) volume starts with the demo data set. An existing volume

@@ -77,7 +77,7 @@ public sealed class LicenseEnforcementTests : IAsyncLifetime
     {
         _client.Dispose();
         _factory.Dispose();
-        await _db.DisposeAsync();
+        await PostgresTestDatabase.ReturnAsync(_db);
     }
 
     private static string MachineCodeValue => MachineCode.Compute(MachineGuid);

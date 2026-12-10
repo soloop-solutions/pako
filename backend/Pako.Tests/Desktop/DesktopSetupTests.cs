@@ -48,7 +48,7 @@ public sealed class DesktopSetupTests : IAsyncLifetime
     {
         _client.Dispose();
         _factory.Dispose();
-        await _db.DisposeAsync();
+        await PostgresTestDatabase.ReturnAsync(_db);
     }
 
     private sealed class FailRecoveryRecordSave : SaveChangesInterceptor

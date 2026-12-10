@@ -19,7 +19,7 @@ public class WithholdingTaxTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        foreach (var db in _dbContexts) await db.DisposeAsync();
+        foreach (var db in _dbContexts) await PostgresTestDatabase.ReturnAsync(db);
     }
 
     private async Task<(PakoDbContext Db, Guid CompanyId)> SeedCompanyAsync()

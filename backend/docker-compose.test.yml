@@ -1,0 +1,23 @@
+name: pako-test
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: pako_dev
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+    shm_size: 512mb
+    # Aggressive settings for tests: no durability needed, maximum speed.
+    command: >
+      postgres
+      -c max_connections=300
+      -c shared_buffers=256MB
+      -c fsync=off
+      -c synchronous_commit=off
+      -c full_page_writes=off
+      -c max_locks_per_transaction=256
+    tmpfs:
+      - /var/lib/postgresql/data

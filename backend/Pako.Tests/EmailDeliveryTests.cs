@@ -37,7 +37,7 @@ public class EmailDeliveryTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        foreach (var db in _contexts) await db.DisposeAsync();
+        foreach (var db in _contexts) await PostgresTestDatabase.ReturnAsync(db);
     }
 
     // ---- The API sender ----

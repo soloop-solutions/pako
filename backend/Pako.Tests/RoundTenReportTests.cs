@@ -24,7 +24,7 @@ public class RoundTenReportTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        foreach (var db in _dbContexts) await db.DisposeAsync();
+        foreach (var db in _dbContexts) await PostgresTestDatabase.ReturnAsync(db);
     }
 
     private record Seed(PakoDbContext Db, Company Company, Journal General, Journal Bank, Account Cash, Account Revenue, Account CostOfRevenue, Account Rent);

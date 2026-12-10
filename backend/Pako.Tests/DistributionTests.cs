@@ -28,7 +28,7 @@ public class DistributionTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        foreach (var db in _contexts) await db.DisposeAsync();
+        foreach (var db in _contexts) await PostgresTestDatabase.ReturnAsync(db);
     }
 
     private sealed class Co

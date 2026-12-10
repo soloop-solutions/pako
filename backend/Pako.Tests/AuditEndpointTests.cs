@@ -59,7 +59,7 @@ public class AuditEndpointTests : IAsyncLifetime
         await _db.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync() => await _db.DisposeAsync();
+    public async Task DisposeAsync() => await PostgresTestDatabase.ReturnAsync(_db);
 
     private AuditController Controller() =>
         new(_db, new NullStringLocalizer<ErrorMessages>(), new ExportLabels(new NullStringLocalizer<ErrorMessages>()), new ReportSourceResolver(_db));

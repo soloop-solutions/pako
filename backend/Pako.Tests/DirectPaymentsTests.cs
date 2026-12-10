@@ -29,7 +29,7 @@ public class DirectPaymentsTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        foreach (var db in _dbs) await db.DisposeAsync();
+        foreach (var db in _dbs) await PostgresTestDatabase.ReturnAsync(db);
     }
 
     private sealed record Seed(PakoDbContext Db, Guid CompanyId, Guid CustomerId, Guid OtherCustomerId, Guid VendorId,

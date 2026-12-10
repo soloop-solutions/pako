@@ -25,7 +25,8 @@ pnpm install
 docker compose -f backend/docker-compose.yml up -d   # Postgres on :5433
 
 dotnet build backend/Pako.Api/Pako.Api.csproj
-dotnet test  backend/Pako.Tests/Pako.Tests.csproj
+dotnet test  backend/Pako.Tests.Unit/Pako.Tests.Unit.csproj   # pure unit tests (~1s, no DB)
+dotnet test  backend/Pako.Tests/Pako.Tests.csproj              # integration tests (~10m, needs Postgres)
 
 pnpm generate:api-client        # after any API contract change; commit the result
 pnpm --filter web typecheck

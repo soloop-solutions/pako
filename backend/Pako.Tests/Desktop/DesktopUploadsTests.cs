@@ -41,7 +41,7 @@ public sealed class DesktopUploadsTests : IAsyncLifetime
     {
         _desktop.Dispose();
         _hosted.Dispose();
-        await _db.DisposeAsync();
+        await PostgresTestDatabase.ReturnAsync(_db);
         try { Directory.Delete(_dataDir, true); } catch (IOException) { }
     }
 

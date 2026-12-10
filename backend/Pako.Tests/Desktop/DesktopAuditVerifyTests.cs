@@ -27,7 +27,7 @@ public sealed class DesktopAuditVerifyTests : IAsyncLifetime
 
     public async Task InitializeAsync() => _db = await PostgresTestDatabase.CreateAsync(new Ambient());
 
-    public async Task DisposeAsync() => await _db.DisposeAsync();
+    public async Task DisposeAsync() => await PostgresTestDatabase.ReturnAsync(_db);
 
     private WebApplicationFactory<Program> Build(bool enabled) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b =>

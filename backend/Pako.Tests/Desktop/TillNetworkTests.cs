@@ -56,7 +56,7 @@ public sealed class TillNetworkTests : IAsyncLifetime
     {
         _tills.Dispose();
         _off.Dispose();
-        await _db.DisposeAsync();
+        await PostgresTestDatabase.ReturnAsync(_db);
         try { Directory.Delete(_webRoot, true); } catch (IOException) { }
     }
 

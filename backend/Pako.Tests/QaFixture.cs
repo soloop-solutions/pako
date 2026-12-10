@@ -31,7 +31,7 @@ public abstract class QaFixture : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        foreach (var db in _dbs) await db.DisposeAsync();
+        foreach (var db in _dbs) await PostgresTestDatabase.ReturnAsync(db);
     }
 
     protected static T WithUser<T>(T controller) where T : ControllerBase

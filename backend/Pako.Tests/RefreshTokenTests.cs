@@ -21,7 +21,7 @@ public class RefreshTokenTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        foreach (var db in _contexts) await db.DisposeAsync();
+        foreach (var db in _contexts) await PostgresTestDatabase.ReturnAsync(db);
     }
 
     private static readonly JwtOptions Options = new()
