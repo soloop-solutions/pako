@@ -78,3 +78,22 @@ export function documentNominalTotal(lines: DiscountedTaxedLine[]): number {
   }
   return total;
 }
+
+// "Remember last tax rate" — stored per company and document context so a batch of invoices
+// all with the same rate doesn't require re-selecting it on every new document.
+// The value sits between the company exempt default and the partner/item override in the
+// fallback chain: company default → **last-used** → partner default → item default.
+function lastTaxKey(context: "invoice" | "bill", companyId: string): string {
+  return `pako.lastTax.${context}.${companyId}`;
+}
+
+export function getLastUsedTaxId(context: "invoice" | "bill", companyId: string): string | null {
+  try { return localStorage.getItem(lastTaxKey(context, companyId)); } catch { return null; }
+}
+
+export function setLastUsedTaxId(context: "invoice" | "bill", companyId: string, taxId: string | undefined): void {
+  try {
+    if (taxId) localStorage.setItem(lastTaxKey(context, companyId), taxId);
+    else localStorage.removeItem(lastTaxKey(context, companyId));
+  } catch { /* localStorage quota or private browsing — silently ignore */ }
+}

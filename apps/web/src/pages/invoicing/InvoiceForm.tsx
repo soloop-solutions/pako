@@ -24,7 +24,7 @@ import { INVOICE_DOCUMENT_TYPE_OPTION_KEYS, InvoiceDocumentType, invoiceDocument
 import { useEntityFavorites } from "@/hooks/useEntityFavorites";
 import { applyItemDefaultsToLine, overriddenItemLineFields, reapplyPartnerDefaults, type ItemDefaultsSource } from "@/lib/item-line-defaults";
 import { isIncomeAccountType } from "@/lib/ledger-enums";
-import { findTaxByCode, PriceMode, taxRatePercentLabel } from "@/lib/tax-enums";
+import { findTaxByCode, getLastUsedTaxId, setLastUsedTaxId, PriceMode, taxRatePercentLabel } from "@/lib/tax-enums";
 import { CustomerPanel } from "@/pages/invoicing/editor/CustomerPanel";
 import { InvoiceTotalsPanel } from "@/pages/invoicing/editor/InvoiceTotalsPanel";
 import { useInvoiceQuote } from "@/pages/invoicing/editor/useInvoiceQuote";
@@ -208,7 +208,11 @@ export function InvoiceForm({
   const revenueAccounts = accounts.filter((a) => isIncomeAccountType(a.accountType));
   // C2: a VAT-registered company can never leave a line without a real tax code — default new
   // lines to the exempt sales code (SEX) instead of the old silent empty "no tax" option.
-  const defaultTaxId = isVatRegistered ? (findTaxByCode(taxes, "SEX")?.id ?? "") : "";
+  // "Remember last tax": if the user saved a previous invoice with a specific rate, use that
+  // as a better baseline than the exempt code. Partner/item overrides still take precedence.
+  const companyDefaultTaxId = isVatRegistered ? (findTaxByCode(taxes, "SEX")?.id ?? "") : "";
+  const lastUsedTaxId = getLastUsedTaxId("invoice", companyId);
+  const defaultTaxId = (lastUsedTaxId && taxes.some((t) => t.id === lastUsedTaxId) ? lastUsedTaxId : null) ?? companyDefaultTaxId;
 
   const [partnerId, setPartnerId] = useState(editingInvoice?.partnerId ?? prefill?.partnerId ?? "");
   // F6 — a partner's own VAT-registered status decides the default tax on a NEW line: a
@@ -688,6 +692,7 @@ export function InvoiceForm({
             : undefined,
         });
         recordFavorites();
+        setLastUsedTaxId("invoice", companyId, lines[0]?.taxDefinitionId || undefined);
         setPartnerId("");
         setDocumentType(fixedDocumentType ?? InvoiceDocumentType.Invoice);
         setOriginalInvoiceId("");

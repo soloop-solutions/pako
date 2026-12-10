@@ -23,7 +23,7 @@ import { applyItemDefaultsToLine, overriddenItemLineFields, reapplyPartnerDefaul
 import { isExpenseAccountType } from "@/lib/ledger-enums";
 import { partnerOptionLabel } from "@/lib/partners";
 import { PaymentMethodKind } from "@/lib/payment-method-enums";
-import { computeLine, findTaxByCode, PriceMode, taxRatePercentLabel } from "@/lib/tax-enums";
+import { computeLine, findTaxByCode, getLastUsedTaxId, setLastUsedTaxId, PriceMode, taxRatePercentLabel } from "@/lib/tax-enums";
 import { PaymentMethodSelect } from "@/pages/shared/PaymentMethodSelect";
 import { FreeUnitInput } from "@/components/shared/FreeUnitInput";
 import { LineUnitSelect, OnHandHint, WarehouseField } from "@/pages/inventory/StockFields";
@@ -176,7 +176,10 @@ export function BillForm({
   const accountFavs = useEntityFavorites("Account");
   const itemFavs = useEntityFavorites("Item");
   // C2: same rule as InvoiceForm — default new lines to the exempt purchase code (BEX).
-  const defaultTaxId = isVatRegistered ? (findTaxByCode(taxes, "BEX")?.id ?? "") : "";
+  // "Remember last tax": localStorage fallback between company default and partner/item override.
+  const companyDefaultTaxId = isVatRegistered ? (findTaxByCode(taxes, "BEX")?.id ?? "") : "";
+  const lastUsedTaxId = getLastUsedTaxId("bill", companyId);
+  const defaultTaxId = (lastUsedTaxId && taxes.some((t) => t.id === lastUsedTaxId) ? lastUsedTaxId : null) ?? companyDefaultTaxId;
   // B13: AccountType widened to Odoo's real 19 values — Expense is now a family of types
   // (Expense/OtherExpense/Depreciation/CostOfRevenue), not one bucket.
   const expenseAccounts = accounts.filter((a) => isExpenseAccountType(a.accountType));
@@ -486,6 +489,7 @@ export function BillForm({
             : undefined,
         });
         recordFavorites();
+        setLastUsedTaxId("bill", companyId, lines[0]?.taxDefinitionId || undefined);
         setPartnerId("");
         setDocumentType(fixedDocumentType ?? BillDocumentType.Bill);
         setOriginalBillId("");
