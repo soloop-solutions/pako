@@ -28,6 +28,12 @@ export const GOOD_TRX = {
   'b_net10.0.trx': releaseTrx('sef.local.tests.dll', [['Sef.Local.Tests.ClockGuardTests.Clock_Refused', 'Passed']]),
 }
 
+const sha256 = (buf) => createHash('sha256').update(buf).digest('hex')
+
+const ZIP_BYTES = Buffer.from('sef-local-binary')
+
+export const PIN = { version: VERSION, localZipSha256: sha256(ZIP_BYTES) }
+
 async function zipOf(entries) {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'sef-fixture-zip-')), 'z.zip')
   const zip = new yazl.ZipFile()
@@ -36,8 +42,6 @@ async function zipOf(entries) {
   await pipeline(zip.outputStream, createWriteStream(file))
   return readFileSync(file)
 }
-
-const sha256 = (buf) => createHash('sha256').update(buf).digest('hex')
 
 export async function sefReleaseFixture({
   version = VERSION,
@@ -51,7 +55,7 @@ export async function sefReleaseFixture({
   files = {},
 } = {}) {
   const zipName = `Sef.Local-win-x64-${version}.zip`
-  const zipBytes = Buffer.from('sef-local-binary')
+  const zipBytes = ZIP_BYTES
   const assets = {
     [zipName]: zipBytes,
     [`${zipName}.sha256`]: shaAsset ?? `${sha256(zipBytes)}  ${zipName}\n`,

@@ -6,11 +6,11 @@
       "article": "Neni 25(5)",
       "code": ["backend/Pako.Api/Services/Fiscal/FiscalKeyProtector.cs", "backend/Pako.Api/Services/Fiscal/AtkOptions.cs"],
       "tests": [
-        "backend/Pako.Tests/FiscalKeyProtectorTests.cs::Protect_RoundTrips_AndTheBlobHoldsNoPlaintext_Neni25_5",
-        "backend/Pako.Tests/FiscalKeyProtectorTests.cs::Unprotect_RefusesABlobMovedToAnotherRegister_Neni25_5",
-        "backend/Pako.Tests/FiscalKeyProtectorTests.cs::Unprotect_RefusesATamperedBlob_Neni25_5",
-        "backend/Pako.Tests/FiscalKeyProtectorTests.cs::Rotation_OldBlobsStayReadable_AndNewOnesUseTheActiveKey",
-        "backend/Pako.Tests/FiscalKeyProtectorTests.cs::NoKey_InProduction_HasNoKey_AndRefusesToProtect"
+        "backend/Pako.Tests.Unit/FiscalKeyProtectorTests.cs::Protect_RoundTrips_AndTheBlobHoldsNoPlaintext_Neni25_5",
+        "backend/Pako.Tests.Unit/FiscalKeyProtectorTests.cs::Unprotect_RefusesABlobMovedToAnotherRegister_Neni25_5",
+        "backend/Pako.Tests.Unit/FiscalKeyProtectorTests.cs::Unprotect_RefusesATamperedBlob_Neni25_5",
+        "backend/Pako.Tests.Unit/FiscalKeyProtectorTests.cs::Rotation_OldBlobsStayReadable_AndNewOnesUseTheActiveKey",
+        "backend/Pako.Tests.Unit/FiscalKeyProtectorTests.cs::NoKey_InProduction_HasNoKey_AndRefusesToProtect"
       ]
     },
     {
@@ -34,33 +34,33 @@
       "code": ["backend/Pako.Api/Services/Fiscal/AtkClockDrift.cs", "backend/Pako.Api/Services/PosService.cs"],
       "tests": [
         "backend/Pako.Tests/PosFiscalHardeningTests.cs::ServerSignedCoupon_UsesTheServerClock_NotTheTills_Neni26_5",
-        "backend/Pako.Tests/AtkClockDriftTests.cs::Handler_RecordsOffsetFromAtkDateHeader_Neni26_5",
-        "backend/Pako.Tests/AtkClockDriftTests.cs::Handler_FlagsDriftBeyondTolerance_Neni26_5"
+        "backend/Pako.Tests.Unit/AtkClockDriftTests.cs::Handler_RecordsOffsetFromAtkDateHeader_Neni26_5",
+        "backend/Pako.Tests.Unit/AtkClockDriftTests.cs::Handler_FlagsDriftBeyondTolerance_Neni26_5"
       ]
     },
     {
       "id": "clock-guard-sef-local",
       "title": "Sef.Local refuses to issue when the clock is behind the last coupon, jumps, or drifts over five minutes from ATK",
       "article": "Neni 26(5)",
-      "code": ["sef/src/Sef.Local/LocalClockFloor.cs", "sef/src/Sef.Local/AtkDateObserver.cs", "sef/src/Sef.Local/ClockAuditMiddleware.cs"],
+      "code": ["sef:src/Sef.Local/LocalClockFloor.cs@v0.1.0", "sef:src/Sef.Local/AtkDateObserver.cs@v0.1.0", "sef:src/Sef.Local/ClockAuditMiddleware.cs@v0.1.0"],
       "tests": [
-        "sef/tests/Sef.Local.Tests/ClockGuardTests.cs::Clock_BehindLastCoupon_Refused_ClockRejected",
-        "sef/tests/Sef.Local.Tests/ClockGuardTests.cs::Clock_JumpBeyondTolerance_Refused_UntilCorrected",
-        "sef/tests/Sef.Local.Tests/ClockGuardTests.cs::Clock_AtkDriftOverFiveMinutes_Refused",
-        "sef/tests/Sef.Local.Tests/ClockGuardTests.cs::Clock_RefusalAudited_OncePerTransition",
-        "sef/tests/Sef.Local.Tests/ClockGuardTests.cs::Clock_BehindLastCoupon_NeverHealsBySteadiness_FloorKept"
+        "sef:tests/Sef.Local.Tests/ClockGuardTests.cs@v0.1.0::Clock_BehindLastCoupon_Refused_ClockRejected",
+        "sef:tests/Sef.Local.Tests/ClockGuardTests.cs@v0.1.0::Clock_JumpBeyondTolerance_Refused_UntilCorrected",
+        "sef:tests/Sef.Local.Tests/ClockGuardTests.cs@v0.1.0::Clock_AtkDriftOverFiveMinutes_Refused",
+        "sef:tests/Sef.Local.Tests/ClockGuardTests.cs@v0.1.0::Clock_RefusalAudited_OncePerTransition",
+        "sef:tests/Sef.Local.Tests/ClockGuardTests.cs@v0.1.0::Clock_BehindLastCoupon_NeverHealsBySteadiness_FloorKept"
       ]
     },
     {
       "id": "restore-rules",
       "title": "A restored Sef.Local database refuses issuing until the register is re-created, and keeps sending already issued coupons",
       "article": "Neni 26(8)",
-      "code": ["sef/src/Sef.Local/LocalSigningGuard.cs", "sef/src/Sef.Local/LocalCli.cs"],
+      "code": ["sef:src/Sef.Local/LocalSigningGuard.cs@v0.1.0", "sef:src/Sef.Local/LocalCli.cs@v0.1.0"],
       "tests": [
-        "sef/tests/Sef.Local.Tests/RestoreTests.cs::Restored_IssueRefused_RegisterRestored_SendingContinues",
-        "sef/tests/Sef.Local.Tests/RestoreTests.cs::Restored_RegisterCreatedAfterRestore_Issues",
-        "sef/tests/Sef.Local.Tests/RestoreTests.cs::Restored_OnboardFrozenRegister_Refused_RegisterRestored_NoAtkCall",
-        "sef/tests/Sef.Local.Tests/KeyLossTests.cs::IssuedCoupon_StillSent_AfterSigningKeyBecomesUnreadable"
+        "sef:tests/Sef.Local.Tests/RestoreTests.cs@v0.1.0::Restored_IssueRefused_RegisterRestored_SendingContinues",
+        "sef:tests/Sef.Local.Tests/RestoreTests.cs@v0.1.0::Restored_RegisterCreatedAfterRestore_Issues",
+        "sef:tests/Sef.Local.Tests/RestoreTests.cs@v0.1.0::Restored_OnboardFrozenRegister_Refused_RegisterRestored_NoAtkCall",
+        "sef:tests/Sef.Local.Tests/KeyLossTests.cs@v0.1.0::IssuedCoupon_StillSent_AfterSigningKeyBecomesUnreadable"
       ]
     },
     {
@@ -78,14 +78,14 @@
       "id": "offline-queue",
       "title": "Offline coupons queue, are sent once each, survive a crash, and overdue ones are surfaced",
       "article": "Neni 32(3), Neni 44",
-      "code": ["backend/Pako.Api/Services/AtkCouponRetryJob.cs", "sef/src/Sef.Local/LocalStartup.cs"],
+      "code": ["backend/Pako.Api/Services/AtkCouponRetryJob.cs", "sef:src/Sef.Local/LocalStartup.cs@v0.1.0"],
       "tests": [
         "backend/Pako.Tests/PosFiscalHardeningTests.cs::RetryJob_TwoOverlappingRuns_SendEachPendingCouponOnce_Neni44",
         "backend/Pako.Tests/PosFiscalHardeningTests.cs::RetryJob_SkipsACouponInsideTheGraceWindow_Neni44",
         "backend/Pako.Tests/PosFiscalHardeningTests.cs::RetryJob_ClaimLeaseIsCommittedBeforeTheSend_Neni44",
         "backend/Pako.Tests/PosFiscalHardeningTests.cs::FiscalResponse_PendingPastSendBy_IsOverdue_Neni44_5",
-        "sef/tests/Sef.Local.Tests/ProcessTests.cs::Crash_KillAfterIssueResponse_CouponSurvivesRestart",
-        "sef/tests/Sef.Local.Tests/ProcessTests.cs::Crash_KillDuringSend_SentAfterRestart_AcceptedOnce"
+        "sef:tests/Sef.Local.Tests/ProcessTests.cs@v0.1.0::Crash_KillAfterIssueResponse_CouponSurvivesRestart",
+        "sef:tests/Sef.Local.Tests/ProcessTests.cs@v0.1.0::Crash_KillDuringSend_SentAfterRestart_AcceptedOnce"
       ]
     },
     {
@@ -105,13 +105,13 @@
       "id": "numbering",
       "title": "Coupon ids and daily numbers are gapless and never shared, on PAKO and on Sef, with a floor for cutover",
       "article": "Neni 26(8)",
-      "code": ["backend/Pako.Api/Services/Fiscal/EfFiscalNumbering.cs", "sef/src/Sef.Core/Issuing/SefNumbering.cs"],
+      "code": ["backend/Pako.Api/Services/Fiscal/EfFiscalNumbering.cs", "sef:src/Sef.Core/Issuing/SefNumbering.cs@v0.1.0"],
       "tests": [
         "backend/Pako.Tests/FiscalNumberingTests.cs::ReserveNext_TwoConcurrentTransactionsOnOneRegister_NeverShareAnIdOrDailyNumber_Neni26_8",
         "backend/Pako.Tests/FiscalNumberingTests.cs::ReserveNext_TwoRegistersSharingABranchAndPos_NeverShareACouponId_Neni26_8",
         "backend/Pako.Tests/FiscalNumberingTests.cs::ReserveNext_PastTheLastSequence_IsRefused_Neni26_8",
-        "sef/tests/Sef.Tests/SefNumberingTests.cs::ReserveNext_Concurrent_NeverIssuesTheSameId",
-        "sef/tests/Sef.Tests/NumberingFloorTests.cs::Reserve_StartsAboveFloor"
+        "sef:tests/Sef.Tests/SefNumberingTests.cs@v0.1.0::ReserveNext_Concurrent_NeverIssuesTheSameId",
+        "sef:tests/Sef.Tests/NumberingFloorTests.cs@v0.1.0::Reserve_StartsAboveFloor"
       ]
     },
     {

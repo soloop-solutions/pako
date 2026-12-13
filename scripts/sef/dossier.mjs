@@ -4,13 +4,16 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defaultRunner, gateEnv, repoRoot as defaultRoot, runSuites } from './run-suites.mjs'
+import { SEF_REPO } from './fetch-sef-local.mjs'
+import { checkSefRelease, defaultGh, sefSourceAt, sefTag, tagCommit, treeShaAt } from './sef-release.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
 const RUNBOOKS = ['docs/SEF_CUTOVER.md', 'docs/STOCK_SYNC.md', 'docs/AUDIT_TRAIL.md']
 const AUDIT_FILE = 'docs/ATK_CERTIFICATION_AUDIT.md'
 const CLIENT_FILE = 'packages/shared/src/generated/api-client.ts'
-const CONTRACTS_DIR = 'sef/src/Sef.Contracts'
+const SEF_CONTRACTS_DIR = 'src/Sef.Contracts'
+const SEF_EVIDENCE = 'sef-release'
 
 export class DossierError extends Error {
   constructor(problems) {
@@ -46,13 +49,6 @@ function defaultVersions() {
   return { node: process.version, dotnet: tool('dotnet', ['--version']), pnpm: tool('pnpm', ['--version']) }
 }
 
-function listFiles(dir) {
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.name !== 'bin' && e.name !== 'obj')
-    .flatMap((e) => (e.isDirectory() ? listFiles(path.join(dir, e.name)) : [path.join(dir, e.name)]))
-    .sort()
-}
-
 function section(markdown, number) {
   const lines = normalized(markdown).split('\n')
   const start = lines.findIndex((l) => new RegExp(`^## ${number}\\.`).test(l))
@@ -61,16 +57,12 @@ function section(markdown, number) {
   return `${lines.slice(start, end < 0 ? lines.length : end).join('\n').trimEnd()}\n`
 }
 
-function partialClassNames(file) {
-  try {
-    return [...readFileSync(file, 'utf8').matchAll(/\bpartial\s+class\s+(\w+)/g)].map((m) => m[1])
-  } catch {
-    return []
-  }
+function partialClassNames(text) {
+  return [...text.matchAll(/\bpartial\s+class\s+(\w+)/g)].map((m) => m[1])
 }
 
-function testMatches(root, file, method, fqn) {
-  const classNames = [path.basename(file).replace(/\.cs$/, ''), ...partialClassNames(path.join(root, file))]
+function testMatches(file, text, method, fqn) {
+  const classNames = [path.posix.basename(file).replace(/\.cs$/, ''), ...partialClassNames(text)]
   return classNames.some((className) => {
     const suffix = `.${className}.${method}`
     return fqn === `${className}.${method}` || fqn.endsWith(suffix) || fqn.includes(`${suffix}(`)
@@ -85,7 +77,7 @@ function readJsonOrNull(file) {
   }
 }
 
-export function loadEvidence(resultsDir, { sha, allowStaleCommit = false, allowDirty = false }) {
+export function loadEvidence(resultsDir, { sha, allowStaleCommit = false, allowDirty = false, sefPin = null }) {
   const nested = path.join(resultsDir, 'results')
   const base = existsSync(nested) ? nested : resultsDir
   const summary = readJsonOrNull(path.join(base === nested ? resultsDir : path.dirname(resultsDir), 'summary.json'))
@@ -96,6 +88,11 @@ export function loadEvidence(resultsDir, { sha, allowStaleCommit = false, allowD
     if (!summary.commit) problems.push('results: summary.json does not name the commit it ran on')
     else if (summary.commit !== sha && !allowStaleCommit) problems.push(`results: gate ran on ${summary.commit}, HEAD is ${sha}: re-run the gate or pass --allow-stale-commit`)
     if (summary.dirty && !allowDirty) problems.push('results: gate ran on a dirty working tree: pass --allow-dirty to accept')
+    if (summary.partial) problems.push(`results: summary.json is a partial gate run (--only ${(summary.only ?? []).join(',')}): run the full gate`)
+    if (!summary.sef) problems.push('results: summary.json does not record the SEF version: re-run the gate')
+    else if (sefPin && (summary.sef.version !== sefPin.version || summary.sef.localZipSha256 !== sefPin.localZipSha256)) {
+      problems.push(`results: gate verified SEF ${summary.sef.version} (${summary.sef.localZipSha256}), sef.version.json pins ${sefPin.version} (${sefPin.localZipSha256})`)
+    }
   }
   const evidence = {}
   for (const file of readdirSync(base).filter((f) => f.endsWith('.json') && f !== 'summary.json').sort()) {
@@ -108,9 +105,26 @@ export function loadEvidence(resultsDir, { sha, allowStaleCommit = false, allowD
   return { evidence, commit: summary.commit }
 }
 
-export function validateControls(controls, evidence, root) {
+function parseSefRef(ref) {
+  const match = /^sef:([^@]+)@v([^@]+)$/.exec(ref)
+  return match ? { file: match[1], version: match[2] } : null
+}
+
+function checkControls(controls, evidence, root, { sef = null, localEvidence = true } = {}) {
   const problems = []
-  const all = Object.values(evidence).flat()
+  const outcomes = new Map()
+  const localTests = Object.entries(evidence)
+    .filter(([name]) => name !== SEF_EVIDENCE)
+    .flatMap(([, tests]) => tests)
+  const sefTests = evidence[SEF_EVIDENCE] ?? []
+  const sefFile = (control, ref) => {
+    const parsed = parseSefRef(ref)
+    if (!parsed) problems.push(`control ${control.id}: malformed sef reference (expected sef:<path>@v<version>): ${ref}`)
+    else if (!sef) problems.push(`control ${control.id}: no SEF release source to check ${ref}`)
+    else if (parsed.version !== sef.version) problems.push(`control ${control.id}: ${ref} names v${parsed.version}, sef.version.json pins ${sef.version}`)
+    else return parsed.file
+    return null
+  }
   for (const control of controls) {
     if (control.status === 'pending') continue
     if (!control.tests || control.tests.length === 0) {
@@ -119,41 +133,53 @@ export function validateControls(controls, evidence, root) {
     }
     if (!control.code || control.code.length === 0) problems.push(`control ${control.id}: no code path mapped`)
     for (const codePath of control.code ?? []) {
-      if (!existsSync(path.join(root, codePath))) problems.push(`control ${control.id}: code path missing: ${codePath}`)
+      if (codePath.startsWith('sef:')) {
+        const file = sefFile(control, codePath)
+        if (file !== null && !sef.exists(file)) problems.push(`control ${control.id}: code path missing at ${sefTag(sef.version)}: ${codePath}`)
+      } else if (!existsSync(path.join(root, codePath))) problems.push(`control ${control.id}: code path missing: ${codePath}`)
     }
     for (const ref of control.tests) {
-      const [file, method] = ref.split('::')
-      const full = path.join(root, file ?? '')
-      if (!method || !existsSync(full)) {
-        problems.push(`control ${control.id}: test file missing: ${file}`)
+      const [location, method] = ref.split('::')
+      const fromSef = (location ?? '').startsWith('sef:')
+      let file = location
+      let text = null
+      if (fromSef) {
+        file = sefFile(control, location)
+        if (file === null) continue
+        text = sef.text(file)
+      } else if (existsSync(path.join(root, location ?? ''))) text = readFileSync(path.join(root, location), 'utf8')
+      if (!method || text === null) {
+        problems.push(`control ${control.id}: test file missing${fromSef ? ` at ${sefTag(sef.version)}` : ''}: ${location}`)
         continue
       }
-      if (!readFileSync(full, 'utf8').includes(`${method}(`)) {
-        problems.push(`control ${control.id}: test not found in ${file}: ${method}`)
+      if (!text.includes(`${method}(`)) {
+        problems.push(`control ${control.id}: test not found in ${location}: ${method}`)
         continue
       }
-      const found = all.filter((t) => testMatches(root, file, method, t.name))
-      if (found.length === 0) problems.push(`control ${control.id}: test missing from results: ${ref}`)
+      if (!fromSef && !localEvidence) continue
+      const found = (fromSef ? sefTests : localTests).filter((t) => testMatches(file, text, method, t.name))
+      outcomes.set(ref, found.length === 0 ? 'missing' : (found.find((t) => t.outcome !== 'passed')?.outcome ?? 'passed'))
+      if (found.length === 0) problems.push(`control ${control.id}: test missing from ${fromSef ? 'the release test report' : 'results'}: ${ref}`)
       else if (found.some((t) => t.outcome === 'skipped')) problems.push(`control ${control.id}: test skipped: ${ref}`)
       else if (found.some((t) => t.outcome !== 'passed')) problems.push(`control ${control.id}: test did not pass: ${ref}`)
     }
   }
-  return problems.sort()
+  return { problems: problems.sort(), outcomes }
 }
 
-function contractHashes(root) {
+export function validateControls(controls, evidence, root, options = {}) {
+  return checkControls(controls, evidence, root, options).problems
+}
+
+function contractHashes(root, sefContracts) {
   const client = path.join(root, CLIENT_FILE)
-  const dir = path.join(root, CONTRACTS_DIR)
-  const sefFiles = existsSync(dir) ? listFiles(dir).filter((f) => !/\.(dll|pdb)$/.test(f)) : []
-  const sef = sefFiles.map((f) => ({ file: path.relative(root, f).split(path.sep).join('/'), sha256: sha256(readNormalized(f)) }))
   return {
     apiClient: { file: CLIENT_FILE, sha256: existsSync(client) ? sha256(readNormalized(client)) : null },
-    sefContracts: { files: sef, sha256: sha256(sef.map((e) => `${e.sha256}  ${e.file}`).join('\n')) },
+    sefContracts,
   }
 }
 
-function controlsMarkdown(controls, evidence, root) {
-  const all = Object.values(evidence).flat()
+function controlsMarkdown(controls, outcomes) {
   const lines = ['# Controls', '']
   for (const c of controls) {
     lines.push(`## ${c.id}`, '', c.title, '', `Article: ${c.article}`, '')
@@ -162,11 +188,7 @@ function controlsMarkdown(controls, evidence, root) {
       continue
     }
     lines.push('Code:', ...c.code.map((p) => `- ${p}`), '', 'Tests:')
-    for (const ref of c.tests) {
-      const [file, method] = ref.split('::')
-      const found = all.find((t) => testMatches(root, file, method, t.name))
-      lines.push(`- ${ref}: ${found ? found.outcome : 'missing'}`)
-    }
+    for (const ref of c.tests) lines.push(`- ${ref}: ${outcomes.get(ref) ?? 'missing'}`)
     lines.push('')
   }
   return lines.join('\n')
@@ -197,6 +219,8 @@ export async function buildDossier({
   allowDirty = false,
   allowStaleCommit = false,
   git = defaultGit,
+  gh = defaultGh,
+  sefPin = null,
   versions = defaultVersions,
   runner = defaultRunner,
   suites = JSON.parse(readFileSync(path.join(here, 'suites.json'), 'utf8')),
@@ -211,10 +235,11 @@ export async function buildDossier({
 
   const controls = JSON.parse(readFileSync(controlsFile, 'utf8')).controls
   const items = JSON.parse(readFileSync(checklistFile, 'utf8')).items
+  const pin = sefPin ?? readSefPin(root)
 
   let evidence
   let resultsCommit = sha
-  if (resultsDir) ({ evidence, commit: resultsCommit } = loadEvidence(resultsDir, { sha, allowStaleCommit, allowDirty }))
+  if (resultsDir) ({ evidence, commit: resultsCommit } = loadEvidence(resultsDir, { sha, allowStaleCommit, allowDirty, sefPin: pin }))
   else {
     const scratchDir = path.join(outRoot, '.run')
     const fiscal = suites.filter((s) => s.fiscal)
@@ -223,18 +248,23 @@ export async function buildDossier({
     rmSync(scratchDir, { recursive: true, force: true })
   }
 
+  const release = await sefRelease(pin, gh)
+  evidence[SEF_EVIDENCE] = release.tests
   const checklist = checklistMarkdown(items, root)
-  const problems = [...validateControls(controls, evidence, root), ...checklist.missing]
+  const checked = guardSef(() => checkControls(controls, evidence, root, { sef: release.source }))
+  const problems = [...checked.problems, ...checklist.missing]
   if (problems.length > 0) throw new DossierError(problems)
 
   const files = {}
-  files['build.json'] = `${JSON.stringify({ commit: sha, commitDate, dirty, resultsCommit, staleResults: resultsCommit !== sha, versions: versions() }, null, 2)}\n`
-  files['contract.json'] = `${JSON.stringify(contractHashes(root), null, 2)}\n`
+  const sefInfo = guardSef(() => ({ version: pin.version, localZipSha256: pin.localZipSha256, commit: tagCommit({ version: pin.version, gh }) }))
+  const sefContracts = guardSef(() => ({ repo: SEF_REPO, tag: sefTag(pin.version), path: SEF_CONTRACTS_DIR, treeSha: treeShaAt({ version: pin.version, dir: SEF_CONTRACTS_DIR, gh }) }))
+  files['build.json'] = `${JSON.stringify({ commit: sha, commitDate, dirty, resultsCommit, staleResults: resultsCommit !== sha, sef: sefInfo, versions: versions() }, null, 2)}\n`
+  files['contract.json'] = `${JSON.stringify(contractHashes(root, sefContracts), null, 2)}\n`
   for (const name of Object.keys(evidence).sort()) {
     const tests = [...evidence[name]].sort((a, b) => a.name.localeCompare(b.name))
     files[`evidence/${name}.json`] = `${JSON.stringify({ suite: name, tests }, null, 2)}\n`
   }
-  files['controls.md'] = controlsMarkdown(controls, evidence, root)
+  files['controls.md'] = controlsMarkdown(controls, checked.outcomes)
   files['atk-checklist.md'] = checklist.text
   for (const doc of RUNBOOKS) files[`runbooks/${path.basename(doc)}`] = readNormalized(path.join(root, doc))
   const audit = section(readFileSync(path.join(root, AUDIT_FILE), 'utf8'), 18)
@@ -252,10 +282,58 @@ export async function buildDossier({
   return { outDir, short, dirty }
 }
 
+function readSefPin(root) {
+  const pin = JSON.parse(readFileSync(path.join(root, 'sef.version.json'), 'utf8'))
+  return { version: pin.version, localZipSha256: pin.localZipSha256 }
+}
+
+function guardSef(fn) {
+  try {
+    return fn()
+  } catch (error) {
+    if (error instanceof DossierError) throw error
+    throw new DossierError([`sef: ${error.message}`])
+  }
+}
+
+async function sefRelease(pin, gh) {
+  let release
+  try {
+    release = await checkSefRelease({ ...pin, gh })
+  } catch (error) {
+    throw new DossierError([`sef-release: ${error.message}`])
+  }
+  if (release.problems.length > 0) throw new DossierError(release.problems.map((p) => `sef-release: ${p}`))
+  return { tests: release.tests, source: sefSourceAt({ version: pin.version, gh }) }
+}
+
+export async function checkRealControls({
+  root = defaultRoot,
+  gh = defaultGh,
+  sefPin = null,
+  controlsFile = path.join(root, 'docs', 'certification', 'controls.json'),
+  log = (line) => console.log(line),
+} = {}) {
+  const pin = sefPin ?? readSefPin(root)
+  const controls = JSON.parse(readFileSync(controlsFile, 'utf8')).controls
+  const release = await sefRelease(pin, gh)
+  const problems = guardSef(() => validateControls(controls, { [SEF_EVIDENCE]: release.tests }, root, { sef: release.source, localEvidence: false }))
+  const mapped = controls.filter((c) => c.status !== 'pending')
+  const refs = mapped.flatMap((c) => [...c.code, ...c.tests])
+  const sefRefs = refs.filter((r) => r.startsWith('sef:')).length
+  log(`controls: ${mapped.length} mapped controls, ${refs.length} references (${sefRefs} sef: at ${sefTag(pin.version)}, ${refs.length - sefRefs} local)`)
+  log(`controls: sef: code exists at the tag, sef: tests exist in the file at the tag and passed in the release test report (${release.tests.length} results)`)
+  log('controls: local code and test methods checked against the source tree only; test outcomes need gate results')
+  for (const problem of problems) log(`controls: ${problem}`)
+  log(`controls: ${problems.length === 0 ? 'OK' : `${problems.length} problem(s)`}`)
+  return problems.length === 0 ? 0 : 1
+}
+
 export async function main(argv, deps = {}) {
   const log = deps.log ?? ((line) => console.log(line))
   const resultsIndex = argv.indexOf('--results')
   try {
+    if (argv.includes('--check-controls')) return await checkRealControls({ ...deps, log })
     const built = await buildDossier({
       ...deps,
       resultsDir: resultsIndex >= 0 ? path.resolve(argv[resultsIndex + 1]) : null,
