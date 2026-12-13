@@ -406,23 +406,20 @@ held across the SEF HTTP call until the order commits. During a SEF outage every
 that company (back office included) can wait about 10 s per sale attempt (the SEF client timeout), up to about 20 s
 when the by-key adoption lookup after a duplicate key also waits.
 
-## 9. The lifted SEF repository
+## 9. The SEF repository
 
-`~/dev/sef` is a local lifted copy of `sef/` with its history preserved (`git subtree split -P sef`,
-branch `sef-lift` at `e975473`, lifted from worktree commit `d16dda0`; the new repository's own
-commit on top is `59dbf94`). It has no remote. The in-repo `sef/` stays the source of truth until
-the PAKO side switches to consuming SEF as a package or a submodule
-`[ERION TO CONFIRM: package or submodule, and when]`. Until then any change must be mirrored in both.
-Already diverged in the lifted copy only: neutral wording of the PAKO mentions in `Sef.Fiscal.Xk`
-comments and two key-store tests, and the test connection variable `SEF_TEST_POSTGRES_CONNECTION`
-(the in-repo tests read `PAKO_TEST_POSTGRES_CONNECTION`).
+Decided (Plan 7, 2026-12-13): SEF lives only in the private repository `soloop-solutions/sef`, and PAKO consumes it as
+versioned releases: six NuGet packages from GitHub Packages and a released `Sef.Local` win-x64 zip (section 13,
+`docs/SEF_RELEASING_FOR_PAKO.md`). It is not a submodule. `pako` no longer carries `sef/`; a SEF change is made and
+tested in the `sef` repo, released with a new `vX.Y.Z` tag (that repo's `docs/RELEASING.md`), and PAKO bumps its pin.
+The first release is `v0.1.0` (tag commit `f17dc1e`).
 
-Status as of 2026-12-09: `~/dev/sef` (HEAD `e03b5d3`) is in sync with the in-repo `sef/` as of worktree commit
-`1fa857b`; the six `sef/` commits since `22edc49` (clock heal, `reset-clock-floor`, restored-register refusal, CLI
-migration, clock floor) were applied with `git am -3`, plus `e03b5d3` (readme wording). `dotnet test Sef.slnx` there
-passes 360 of 360 (`Sef.Tests`) and 176 of 176 (`Sef.Local.Tests`), equal to the worktree. The only differences left
-are the divergences above, the lifted README, `.github/` and `docs/` of the lifted repository.
-Not mirrored: `docs/SEF_CUTOVER.md` section 11 (the README of the mirror points at it).
+History. The `sef` repository was seeded from `git subtree split -P sef`, so it keeps the history of the former
+in-repo `sef/` directory. Before Plan 7 a local lifted copy at `~/dev/sef` (no remote, last at `e03b5d3` on
+2026-12-09) was kept in sync by hand with the in-repo `sef/`, which was then the source of truth. It differed in the
+neutral wording of PAKO mentions in `Sef.Fiscal.Xk` comments and two key-store tests, and in the test connection
+variable `SEF_TEST_POSTGRES_CONNECTION` (the in-repo tests read `PAKO_TEST_POSTGRES_CONNECTION`). `~/dev/sef` is now
+only a stale local copy; work from a clone of `soloop-solutions/sef`.
 
 ## 10. Acceptance before `Sef:AllowRemote`
 
@@ -455,7 +452,8 @@ id; the SEF tenant id is the same value. All of this is read-only except the las
 - [ ] Rejected queue empty: `GET /v1/coupons/rejected` (company credential) returns `total` 0 (check `total`, not the
   row count: the list is capped at 200). Any rejected coupon must be resolved with the accountant, which also clears
   the `SefManaged` check above.
-- [ ] Audit chain intact: `dotnet run --project sef/src/Sef.Cloud -- verify-audit --tenant <PAKO company id>` prints
+- [ ] Audit chain intact: in a clone of `soloop-solutions/sef` checked out at the deployed tag,
+  `dotnet run --project src/Sef.Cloud -- verify-audit --tenant <PAKO company id>` prints
   `OK` (exit code 1 and `Broken at sequence N.` otherwise).
 - [ ] ATK duplicate-send answer (blocker (ix)) confirmed in writing. `[ERION TO CONFIRM: not verified.]`
 - [ ] SEF `IssuedAt` confirmed as the legal order time (blocker (iii)). `[ERION TO CONFIRM]`
@@ -469,7 +467,8 @@ procedures are at the end. Nothing here was run against ATK production.
 ### 11.1 Process model
 
 - Start order: Postgres, then Sef.Local, then the PAKO API with `Sef__Mode=Local`. Stop order is the reverse. Sef.Local
-  is `resources/sef/Sef.Local.exe` (self-contained win-x64, published by `scripts/build-desktop.mjs`), single tenant,
+  is `resources/sef/Sef.Local.exe` (self-contained win-x64, from the released `Sef.Local-win-x64-<version>.zip` that `scripts/build-desktop.mjs`
+  downloads and checks against `sef.version.json` through `scripts/sef/fetch-sef-local.mjs`), single tenant,
   one `Kestrel` listener on `http://127.0.0.1:<free port>` only.
 - Data directory `<appData>/sef` (`SEF_LOCAL_DATA`): `sef.db` (SQLite, WAL, `synchronous=FULL`, `recursive_triggers=ON`),
   `sef.lock` (instance lock, held for the process lifetime). Log: `<appData>/logs/Sef.Local.log` (not `sef.log`).
@@ -686,8 +685,13 @@ Pass criteria are in each step. Report failures with the log `%APPDATA%\PAKO\log
 Two commands, both Node scripts under `scripts/sef/`, both reading the same suite list (`scripts/sef/suites.json`).
 
 - **`pnpm sef:release-gate`** runs every suite in order: backend scenario, chaos and soak categories, the fiscal and
-  sync filter, the full backend suite, `sef/Sef.slnx`, web test/typecheck/lint, desktop test/typecheck and the script
-  tests. It sets `PAKO_SOAK=1` and, unless already set, `PAKO_TEST_POSTGRES_CONNECTION` to the throwaway Postgres on
+  sync filter, the full backend suite, the backend unit suite, the `sef-release` check, web test/typecheck/lint, desktop
+  test/typecheck and the script tests. `sef-release` builds and tests nothing: SEF's own suites run in the `sef` repo's
+  CI and release workflow. Through `gh` it checks that release `v<version>` (from `sef.version.json`) exists in
+  `soloop-solutions/sef` and is not a draft; that it has `Sef.Local-win-x64-<version>.zip`, its `.sha256` and
+  `test-report-<version>.trx.zip`; that the zip hashes to `localZipSha256` and to the published `.sha256`; and that the
+  report holds complete TRX files for `Sef.Tests.dll` and `Sef.Local.Tests.dll` with no failed test. `gh` must be
+  logged in with read access to the private repo. It sets `PAKO_SOAK=1` and, unless already set, `PAKO_TEST_POSTGRES_CONNECTION` to the throwaway Postgres on
   :5434 (create it as in `CLAUDE.md` hazard 5). It exits 1 on any failing test, any skipped test that is not named in
   `scripts/sef/skip-allowlist.json` (each entry carries its reason), a filter that matches zero tests, a non-zero exit
   with no results file, and an incomplete .NET run: every TRX must hold a `ResultSummary` with outcome `Completed` or
@@ -700,8 +704,8 @@ Two commands, both Node scripts under `scripts/sef/`, both reading the same suit
   `summary.json` and every `results/<suite>.json` carry the commit, the dirty flag and the verdict.
   Do not run it while another test run uses the same Postgres.
 - **`pnpm sef:dossier`** writes `artifacts/sef/dossier/<shortSha>/`: `build.json` (commit, commit date, dirty flag,
-  tool versions), `contract.json` (SHA-256 of the generated API client and of `sef/src/Sef.Contracts`, line endings
-  normalized to LF), `evidence/<suite>.json`, `controls.md`, `atk-checklist.md`, copies of the runbooks plus section 18
+  tool versions, and `sef: { version, localZipSha256, commit }` with the SEF tag commit), `contract.json` (SHA-256 of the generated API client, line endings normalized to LF, and the git tree SHA of
+  `src/Sef.Contracts` at the SEF tag), `evidence/<suite>.json`, `controls.md`, `atk-checklist.md`, copies of the runbooks plus section 18
   of the ATK audit, and `MANIFEST.sha256`. Same commit and same results give an identical manifest. It refuses a dirty
   tree unless `--allow-dirty`, and `--results artifacts/sef/release-gate` reuses a gate run instead of running the
   fiscal suites again. It refuses results whose verdict is not pass, that carry no commit, that ran on a dirty tree
@@ -710,7 +714,9 @@ Two commands, both Node scripts under `scripts/sef/`, both reading the same suit
   `staleResults: true`. Without `--results` it runs the suites marked `fiscal`; the fiscal filter includes
   `PosTests`, since the numbering, offline-window and retry-job control tests live in `PosTests` partial classes.
 - **`docs/certification/controls.json`** maps each control to code paths and to tests as
-  `path/to/File.cs::MethodName`. The dossier fails (exit 1) when a control has no test or no code path, when a mapped
+  `path/to/File.cs::MethodName`; paths in the SEF code are written `sef:<path>@v<version>` (for example
+  `sef:src/Sef.Local/LocalClockFloor.cs@v0.1.0`) and are checked at that tag of `soloop-solutions/sef` through
+  `gh api`, their tests against the release's test report. The dossier fails (exit 1) when a control has no test or no code path, when a mapped
   file or method is not in the source, or when a mapped test is missing from the results, skipped or failing. A skip
   allowlisted for the gate does not excuse a control test. Controls whose code is not built yet carry
   `"status": "pending"` and are listed as such; none is pending now (the pilot migration control maps to
@@ -733,7 +739,8 @@ released from `soloop-solutions/sef` (release steps in that repo's `docs/RELEASI
 `sef.version.json` (`version`, plus `localZipSha256` of `Sef.Local-win-x64-<version>.zip`) and `<SefVersion>` in
 `backend/Directory.Build.props`; every `Sef.*` `PackageReference` uses `$(SefVersion)`.
 `SefVersionPinTests.AllReferencesUseThePinnedVersion` fails when the two disagree, when a `Sef.*` reference carries
-another version, or when a `ProjectReference` points into `sef/`. To move to a new release, change both and run that test.
+another version, or when a `ProjectReference` points into `sef/`. To move to a new release follow `docs/SEF_RELEASING_FOR_PAKO.md` (pin files,
+`controls.json` references, gate).
 
 **Token.** The repo `nuget.config` holds only the feed URL under the source name `github-soloop` and maps `Sef.*` to it
 (everything else to nuget.org). It never holds credentials. Each developer adds them once to the user-level config, with
