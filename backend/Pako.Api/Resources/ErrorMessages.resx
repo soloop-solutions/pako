@@ -2379,4 +2379,7 @@ Open the till on that PC and resolve them: {appUrl}/sync/homes</value>
   <data name="PilotWarehouseUnknown" xml:space="preserve">
     <value>Choose at least one warehouse of this company.</value>
   </data>
+  <data name="FiscalHostedSigningDisabled" xml:space="preserve">
+    <value>Fiscal coupons are issued on the PAKO desktop app only. Hosted fiscal onboarding and signing are disabled.</value>
+  </data>
 </root>

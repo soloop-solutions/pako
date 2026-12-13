@@ -2379,4 +2379,7 @@ Hapni arkën në atë kompjuter dhe zgjidhini: {appUrl}/sync/homes</value>
   <data name="PilotWarehouseUnknown" xml:space="preserve">
     <value>Zgjidhni të paktën një magazinë të kësaj kompanie.</value>
   </data>
+  <data name="FiscalHostedSigningDisabled" xml:space="preserve">
+    <value>Kuponët fiskalë lëshohen vetëm në aplikacionin PAKO për desktop. Regjistrimi dhe nënshkrimi fiskal në ueb janë çaktivizuar.</value>
+  </data>
 </root>

@@ -57,9 +57,18 @@ public sealed class FiscalKeyStartupTests : IAsyncLifetime
     [Fact]
     public void HostedProduction_WithoutAFiscalKey_FailsToStart_Neni25_5()
     {
-        using var factory = Build("Production", desktop: false);
+        using var factory = Build("Production", desktop: false, ("Fiscal:HostedSigning", "true"));
         var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
         Assert.Contains("ATK", ex.ToString());
+    }
+
+    [Fact]
+    public void HostedProduction_WithoutHostedSigning_Boots_AndDisablesHostedFiscal()
+    {
+        using var factory = Build("Production", desktop: false);
+        var protector = Protector(factory);
+        Assert.False(((FiscalKeyProtector)protector).HasKey);
+        Assert.True(factory.Services.GetRequiredService<FiscalHostedPolicy>().SigningDisabled);
     }
 
     [Fact]
@@ -101,7 +110,7 @@ public sealed class FiscalKeyStartupTests : IAsyncLifetime
     [Fact]
     public void Production_NoKey_StillRefuses()
     {
-        using var factory = Build("Production", desktop: false, ("ATK_APPLICATION_ID", "77"), ("ATK_BASE_URL", "https://fiscal.example/"));
+        using var factory = Build("Production", desktop: false, ("Fiscal:HostedSigning", "true"), ("ATK_APPLICATION_ID", "77"), ("ATK_BASE_URL", "https://fiscal.example/"));
         var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
         Assert.Contains("PAKO_FISCAL_KEY is required in Production", ex.ToString());
     }

@@ -42,11 +42,13 @@ public class PosService
     private readonly IFiscalKeyProtector _keys;
     private readonly ISefGateway _gateway;
     private readonly TimeProvider _clock;
+    private readonly FiscalHostedPolicy? _hostedPolicy;
 
     public PosService(PakoDbContext db, StockService stock, IStringLocalizer<ErrorMessages> localizer, AtkFiscalClient atk, ILogger<PosService> logger, AtkOptions atkOptions,
-        IFiscalKeyProtector keys, ISefGateway gateway, TimeProvider? clock = null)
+        IFiscalKeyProtector keys, ISefGateway gateway, TimeProvider? clock = null, FiscalHostedPolicy? hostedPolicy = null)
     {
         _gateway = gateway;
+        _hostedPolicy = hostedPolicy;
         _db = db;
         _stock = stock;
         _localizer = localizer;
@@ -1230,6 +1232,7 @@ public class PosService
         }
 
         if (register.FiscalMode != FiscalMode.Sef) throw Fail("PosFiscalModeUnsupported");
+        if (_hostedPolicy?.SigningDisabled == true) throw Fail("FiscalHostedSigningDisabled");
         if (register.CertificatePem is null) throw Fail("PosRegisterNotOnboarded");
 
         // Server-side signing: the web till doesn't sign locally — the server signs using the

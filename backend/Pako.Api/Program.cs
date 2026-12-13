@@ -160,7 +160,7 @@ builder.Services.AddScoped<Pako.Api.Services.PosService>();
 builder.Services.AddScoped<Pako.Api.Services.InvoiceDocumentService>();
 // ATK SEF fiscalization client (AI 01/2026). Production (hosted) refuses to start without a real
 // ATK endpoint, application id and fiscal key; docs/ATK_CERTIFICATION_AUDIT.md "Security".
-var strictFiscalConfig = builder.Environment.IsProduction() && !desktop.Enabled;
+var strictFiscalConfig = Pako.Api.Services.Fiscal.FiscalHostedPolicy.StrictRequired(builder.Configuration, builder.Environment.IsProduction(), desktop.Enabled);
 var atkOptions = Pako.Api.Services.Fiscal.AtkOptions.From(builder.Configuration, strictFiscalConfig);
 var allowDevFiscalKey = builder.Configuration.GetValue("Pako:AllowDevFiscalKey", false);
 if (allowDevFiscalKey && !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
@@ -180,6 +180,8 @@ builder.Services.AddScoped<Sef.Fiscal.Xk.Issuing.IFiscalNumbering, Pako.Api.Serv
 builder.Services.AddScoped(sp => new Sef.Fiscal.Xk.Issuing.CouponIssuer(sp.GetRequiredService<Sef.Fiscal.Xk.Issuing.IFiscalNumbering>(), atkOptions.SignatureEncoding));
 var sefMode = Pako.Api.Services.Sef.SefModeOptions.From(builder.Configuration, builder.Environment.IsDevelopment(), desktop.Enabled);
 builder.Services.AddSingleton(sefMode);
+var fiscalHostedPolicy = Pako.Api.Services.Fiscal.FiscalHostedPolicy.From(builder.Configuration, builder.Environment.IsProduction(), desktop.Enabled, sefMode);
+builder.Services.AddSingleton(fiscalHostedPolicy);
 builder.Services.AddScoped<Pako.Api.Services.Sef.InProcessSefGateway>();
 builder.Services.AddScoped<Pako.Api.Services.Sef.SefCredentialStore>();
 if (sefMode.Mode != Pako.Api.Services.Sef.SefMode.InProcess)
@@ -374,7 +376,11 @@ using (var scope = app.Services.CreateScope())
         using var migrator = new PakoDbContext(migrationOptions);
         migrator.Database.Migrate();
     }
-    if (!fiscalKeyProtector.HasKey)
+    if (fiscalHostedPolicy.SigningDisabled)
+    {
+        app.Logger.LogWarning("Fiscal:HostedSigning is false: hosted fiscal onboarding and coupon signing are refused. Coupons are issued on the desktop only.");
+    }
+    else if (!fiscalKeyProtector.HasKey)
     {
         app.Logger.LogWarning("PAKO_FISCAL_KEY is not set: fiscal onboarding and server-side coupon signing are unavailable until it is configured.");
     }

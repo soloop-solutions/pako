@@ -201,8 +201,9 @@ public class PosController : ControllerBase
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<RegisterResponse>> SaveCertificate(Guid companyId, Guid registerId, SaveRegisterCertificateRequest request,
         [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector,
-        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClientFactory? sefClients = null)
+        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClientFactory? sefClients = null, [FromServices] FiscalHostedPolicy? hostedPolicy = null)
     {
+        if (hostedPolicy?.SigningDisabled == true) return BadRequest(_localizer["FiscalHostedSigningDisabled"].Value);
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
         if (request.CertificatePem.Contains("PRIVATE KEY", StringComparison.OrdinalIgnoreCase)) return BadRequest(_localizer["PosPrivateKeyRefused"].Value);
@@ -299,8 +300,9 @@ public class PosController : ControllerBase
     [HttpPost("registers/{registerId:guid}/atk-verify", Name = "AtkVerifyRegister")]
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<Contracts.AtkVerifyResponse>> AtkVerify(Guid companyId, Guid registerId, [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions,
-        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClientFactory? sefClients = null)
+        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClientFactory? sefClients = null, [FromServices] FiscalHostedPolicy? hostedPolicy = null)
     {
+        if (hostedPolicy?.SigningDisabled == true) return BadRequest(_localizer["FiscalHostedSigningDisabled"].Value);
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
         var store = await _db.PosStores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == register.StoreId);
@@ -350,8 +352,9 @@ public class PosController : ControllerBase
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<AtkOnboardResponse>> AtkOnboard(Guid companyId, Guid registerId, [FromBody] AtkOnboardRequest request,
         [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector,
-        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClientFactory? sefClients = null)
+        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClientFactory? sefClients = null, [FromServices] FiscalHostedPolicy? hostedPolicy = null)
     {
+        if (hostedPolicy?.SigningDisabled == true) return BadRequest(_localizer["FiscalHostedSigningDisabled"].Value);
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
         var store = await _db.PosStores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == register.StoreId);
@@ -436,8 +439,9 @@ public class PosController : ControllerBase
     // Manual retry: re-send a rejected or pending coupon to ATK.
     [HttpPost("orders/{orderId:guid}/atk-retry", Name = "AtkRetryCoupon")]
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
-    public async Task<ActionResult<AtkRetryResponse>> AtkRetry(Guid companyId, Guid orderId)
+    public async Task<ActionResult<AtkRetryResponse>> AtkRetry(Guid companyId, Guid orderId, [FromServices] FiscalHostedPolicy? hostedPolicy = null)
     {
+        if (hostedPolicy?.SigningDisabled == true) return BadRequest(_localizer["FiscalHostedSigningDisabled"].Value);
         var docId = await _db.FiscalDocuments.Where(d => d.OrderId == orderId && d.CompanyId == companyId).Select(d => (Guid?)d.Id).FirstOrDefaultAsync();
         if (docId is null) return NotFound();
         if (!await _pos.TryBeginSendAsync(docId.Value)) return Conflict(_localizer["PosCouponBeingSent"].Value);
