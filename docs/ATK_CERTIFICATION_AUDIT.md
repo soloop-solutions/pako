@@ -398,6 +398,8 @@ implementation's own and needs checking against the regulation before it goes in
 
 Fail-fast configuration (hosted Production only):
 
+- `Fiscal:HostedSigning` (env `Fiscal__HostedSigning`, default false): the checks below apply to hosted Production only when it is true. With it false, hosted Production boots without ATK or fiscal secrets, logs one startup warning, and refuses hosted fiscal onboarding, certificate upload, ATK verify and retry, and server-side coupon signing with `FiscalHostedSigningDisabled` (400); coupons are issued on the desktop only. It is not applied when the SEF signs (`Sef:Mode` Remote or Local), in Development, Testing, or on the desktop.
+
 - `PAKO_FISCAL_KEY`: base64, 32 bytes (`openssl rand -base64 32`). Rotation: `PAKO_FISCAL_KEY_V1`, `PAKO_FISCAL_KEY_V2`, ... (id 1-16 letters/digits) plus `PAKO_FISCAL_KEY_ACTIVE=v2`; old blobs stay readable while their key is configured. Names that do not match are ignored. The `dev` key is used only in Development and Testing.
 - `ATK_APPLICATION_ID` (positive number), `ATK_BASE_URL` (https, not the test host).
 - `ATK_CA_ROOT_PEM` (optional): PEM text or a file path holding ATK's CA root (and intermediates). The ATK CA root is not available to us yet; fetch it from ATK. Until then manual upload in Production only works for registers whose key the server holds.
