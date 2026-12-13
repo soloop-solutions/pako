@@ -113,6 +113,7 @@ public sealed class SyncStatusTests : IAsyncLifetime
         var client = host.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _token);
         var homeClock = DateTimeOffset.UtcNow.AddDays(-3);
+        homeClock = homeClock.AddTicks(-(homeClock.Ticks % 10));
 
         var before = DateTimeOffset.UtcNow;
         var request = Beat(homeClock, 4, homeClock.AddMinutes(-30), new SefOutboxBands(2, 1, 0, 0, 0));

@@ -128,16 +128,23 @@ public partial class PosTests
     public async Task Shadow_RecordFails_SaleStillSucceeds()
     {
         var (c, _, session) = await SignedRegisterAsync();
-        await c.Db.Database.ExecuteSqlRawAsync("DROP TABLE sef_shadow_results");
-        var logger = new ListLogger<ShadowSefGateway>();
-        var gateway = Shadow(c, new FakeSef(), logger);
+        await c.Db.Database.ExecuteSqlRawAsync("ALTER TABLE sef_shadow_results RENAME TO sef_shadow_results_hidden");
+        try
+        {
+            var logger = new ListLogger<ShadowSefGateway>();
+            var gateway = Shadow(c, new FakeSef(), logger);
 
-        var result = await PosWith(c, gateway, Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id));
-        await gateway.LastShadow;
+            var result = await PosWith(c, gateway, Keys).SubmitOrder(c.Id, OneLaptop(c, session.Id));
+            await gateway.LastShadow;
 
-        Assert.Equal(201, Assert.IsAssignableFrom<ObjectResult>(result.Result).StatusCode);
-        Assert.Single(await c.Db.PosOrders.AsNoTracking().ToListAsync());
-        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("SefShadowNotRecorded"));
+            Assert.Equal(201, Assert.IsAssignableFrom<ObjectResult>(result.Result).StatusCode);
+            Assert.Single(await c.Db.PosOrders.AsNoTracking().ToListAsync());
+            Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("SefShadowNotRecorded"));
+        }
+        finally
+        {
+            await c.Db.Database.ExecuteSqlRawAsync("ALTER TABLE sef_shadow_results_hidden RENAME TO sef_shadow_results");
+        }
     }
 
     private static void AddShadowResult(Co c, Guid companyId, string outcome, DateTime at) =>
