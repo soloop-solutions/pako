@@ -127,6 +127,12 @@ export function electronBuilderArgs() {
   return ['exec', 'electron-builder', '--win', 'nsis', '--x64', '--publish', 'never', '--config', 'electron-builder.yml']
 }
 
+// electron-builder treats GH_TOKEN/GITHUB_TOKEN as a request to publish to GitHub; it needs neither.
+export function electronBuilderEnv(env) {
+  const { GH_TOKEN: _gh, GITHUB_TOKEN: _github, ...rest } = env
+  return rest
+}
+
 export function cscLinkIsPath(value) {
   if (/^https?:/i.test(value)) return false
   return /\.(pfx|p12)$/i.test(value) || /^([A-Za-z]:[\\/]|[\\/]|\.{1,2}[\\/]|~)/.test(value)
@@ -227,7 +233,7 @@ export function planSteps({
       run: async () => {
         if (signing.warning) log(signing.warning)
         else if (cscLinkIsPath(signing.env.WIN_CSC_LINK)) await files.requireFile(signing.env.WIN_CSC_LINK)
-        await runPnpm(electronBuilderArgs(), { cwd: paths.desktopDir, env: signing.env })
+        await runPnpm(electronBuilderArgs(), { cwd: paths.desktopDir, env: electronBuilderEnv(signing.env) })
       },
     },
   ]

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { ATK_TEST_HOST, DEV_LICENSE_PUBLIC_KEY, SEF_PUBLISHED_FILES, atkConfigGuard, isAtkTestHost, VC_RUNTIME_DLLS, buildPaths, cscLinkIsPath, dotnetPublishArgs, licenseKeyGuard, parseLicensePublicKey, planSteps, pnpmCommand, runSteps, signingEnv, vcRuntimeDir, webBuildEnv } from './build-desktop.mjs'
+import { ATK_TEST_HOST, DEV_LICENSE_PUBLIC_KEY, SEF_PUBLISHED_FILES, atkConfigGuard, isAtkTestHost, VC_RUNTIME_DLLS, buildPaths, cscLinkIsPath, dotnetPublishArgs, electronBuilderEnv, licenseKeyGuard, parseLicensePublicKey, planSteps, pnpmCommand, runSteps, signingEnv, vcRuntimeDir, webBuildEnv } from './build-desktop.mjs'
 
 const root = path.join(path.sep, 'repo with space')
 const paths = buildPaths(root)
@@ -308,4 +308,9 @@ test('Build_SefConfig_BundlesTheFolderAndStaysUncommitted', () => {
   assert.match(ignore, /^apps\/desktop\/resources\/$/m)
   const nsis = readFileSync(new URL('../apps/desktop/build/installer.nsh', import.meta.url), 'utf8')
   assert.match(nsis, /fiscal coupons not yet sent to ATK and this PC's fiscal signing keys/)
+})
+
+test('electron-builder gets no GitHub token, so it never tries to publish', () => {
+  const env = electronBuilderEnv({ PATH: '/bin', GH_TOKEN: 'ghp_x', GITHUB_TOKEN: 'ghs_y', CSC_IDENTITY_AUTO_DISCOVERY: 'false' })
+  assert.deepEqual(env, { PATH: '/bin', CSC_IDENTITY_AUTO_DISCOVERY: 'false' })
 })

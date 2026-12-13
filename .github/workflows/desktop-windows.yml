@@ -34,6 +34,12 @@ jobs:
           PAKO_ALLOW_DEV_LICENSE_KEY: "1"
           NuGetPackageSourceCredentials_github-soloop: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.SEF_RELEASE_TOKEN }}
+          # ATK settings baked into resources/sef/atk.json (repository variables; unset = fiscal signing off).
+          # The ATK test host also needs PAKO_DESKTOP_SEF_ALLOW_TEST_ATK=1; never set that for a shop build.
+          PAKO_DESKTOP_SEF_ATK_APPLICATION_ID: ${{ vars.PAKO_DESKTOP_SEF_ATK_APPLICATION_ID }}
+          PAKO_DESKTOP_SEF_ATK_BASE_URL: ${{ vars.PAKO_DESKTOP_SEF_ATK_BASE_URL }}
+          PAKO_DESKTOP_SEF_ATK_CA_ROOT_PEM: ${{ vars.PAKO_DESKTOP_SEF_ATK_CA_ROOT_PEM }}
+          PAKO_DESKTOP_SEF_ALLOW_TEST_ATK: ${{ vars.PAKO_DESKTOP_SEF_ALLOW_TEST_ATK }}
       - uses: actions/upload-artifact@v4
         with:
           name: PAKO-Setup-dev-unsigned

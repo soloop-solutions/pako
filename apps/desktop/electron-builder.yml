@@ -21,6 +21,9 @@ extraResources:
     to: pg
 asar: true
 npmRebuild: false
+# No auto-update: never resolve a publish target. GH_TOKEN (set to fetch Sef.Local) made electron-builder
+# assume GitHub publishing, fail to detect the repo and crash with "reading 'channel'" of null.
+publish: null
 forceCodeSigning: false
 win:
   target:
