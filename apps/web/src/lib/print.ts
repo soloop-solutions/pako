@@ -62,11 +62,13 @@ const LANDSCAPE_PRINT_CSS = `
  */
 export function printElement(element: HTMLElement, options?: PrintOptions): void {
   const iframe = document.createElement("iframe");
+  // Off screen but with a real size: the desktop app (Electron) printed a 0×0 frame as a blank page.
+  iframe.setAttribute("aria-hidden", "true");
   iframe.style.position = "fixed";
-  iframe.style.right = "0";
-  iframe.style.bottom = "0";
-  iframe.style.width = "0";
-  iframe.style.height = "0";
+  iframe.style.left = "-10000px";
+  iframe.style.top = "0";
+  iframe.style.width = "210mm";
+  iframe.style.height = "297mm";
   iframe.style.border = "none";
   document.body.appendChild(iframe);
 
@@ -99,14 +101,40 @@ export function printElement(element: HTMLElement, options?: PrintOptions): void
   }
 
   iframe.contentWindow?.addEventListener("afterprint", cleanup);
-  setTimeout(() => {
+  // Print only once the copied stylesheets, images (logo, QR) and fonts are in: printing after a
+  // fixed delay could send an unstyled or empty page to the printer.
+  void whenReady(iframeDoc).then(() => {
     iframe.contentWindow?.focus();
     iframe.contentWindow?.print();
     // Fallback cleanup after 5s if afterprint doesn't fire
     setTimeout(() => {
       if (iframe.parentNode) cleanup();
     }, 5000);
-  }, 300);
+  });
+}
+
+const READY_TIMEOUT_MS = 3000;
+
+function loaded(el: HTMLLinkElement | HTMLImageElement): Promise<void> {
+  const done = el instanceof HTMLImageElement ? el.complete : el.sheet !== null;
+  if (done) return Promise.resolve();
+  return new Promise((resolve) => {
+    el.addEventListener("load", () => resolve(), { once: true });
+    el.addEventListener("error", () => resolve(), { once: true });
+  });
+}
+
+/** Resolves when the frame's stylesheets, images and fonts have loaded, or after 3 s at most. */
+export function whenReady(doc: Document): Promise<void> {
+  const pending = [
+    ...Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')),
+    ...Array.from(doc.images),
+  ].map(loaded);
+  const fonts = doc.fonts?.ready.then(() => undefined) ?? Promise.resolve();
+  const ready = Promise.all([...pending, fonts]).then(() => undefined);
+  const timeout = new Promise<void>((resolve) => setTimeout(resolve, READY_TIMEOUT_MS));
+  // One frame more so layout has run before the print snapshot.
+  return Promise.race([ready, timeout]).then(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
 }
 
 /** Shorthand for landscape reports (trial balance, ledger, etc.) */
