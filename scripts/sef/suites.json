@@ -1,11 +1,11 @@
 [
+  { "name": "sef-release", "kind": "check", "builtin": "sef-release" },
   { "name": "backend-sync-scenario", "kind": "dotnet", "project": "backend/Pako.Tests/Pako.Tests.csproj", "filter": "Category=SyncScenario", "fiscal": true },
   { "name": "backend-sync-chaos", "kind": "dotnet", "project": "backend/Pako.Tests/Pako.Tests.csproj", "filter": "Category=SyncChaos", "fiscal": true },
   { "name": "backend-sync-soak", "kind": "dotnet", "project": "backend/Pako.Tests/Pako.Tests.csproj", "filter": "Category=SyncSoak", "soak": true },
   { "name": "backend-fiscal", "kind": "dotnet", "project": "backend/Pako.Tests/Pako.Tests.csproj", "filter": "FullyQualifiedName~Fiscal|FullyQualifiedName~PosTests|FullyQualifiedName~Sef|FullyQualifiedName~Atk|FullyQualifiedName~Sync|FullyQualifiedName~Pilot|FullyQualifiedName~Audit", "fiscal": true },
   { "name": "backend-full", "kind": "dotnet", "project": "backend/Pako.Tests/Pako.Tests.csproj" },
   { "name": "backend-unit", "kind": "dotnet", "project": "backend/Pako.Tests.Unit/Pako.Tests.Unit.csproj", "fiscal": true },
-  { "name": "sef-release", "kind": "check", "builtin": "sef-release" },
   { "name": "web-test", "kind": "vitest", "args": ["--filter", "web", "test"] },
   { "name": "web-typecheck", "kind": "check", "command": "pnpm", "args": ["--filter", "web", "typecheck"] },
   { "name": "web-lint", "kind": "check", "command": "pnpm", "args": ["--filter", "web", "lint"] },

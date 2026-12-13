@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defaultRunner, describeSuites, evaluate, gateEnv, repoRoot, runSuites, writeSummary } from './run-suites.mjs'
-import { checkSefRelease, defaultGh } from './sef-release.mjs'
+import { checkControlsPin, checkSefRelease, defaultGh } from './sef-release.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -52,7 +52,13 @@ export async function main(argv, deps = {}) {
   const build = buildInfo(deps.git ?? defaultGit, cwd)
   const pin = deps.sefPin ?? readJson(path.join(cwd, 'sef.version.json'))
   const sef = { version: pin.version, localZipSha256: pin.localZipSha256 }
-  const builtins = { 'sef-release': () => checkSefRelease({ ...sef, gh: deps.gh ?? defaultGh }) }
+  const controlsFile = deps.controlsFile ?? path.join(cwd, 'docs', 'certification', 'controls.json')
+  const builtins = {
+    'sef-release': async () => {
+      const release = await checkSefRelease({ ...sef, commit: pin.commit, gh: deps.gh ?? defaultGh })
+      return { ...release, problems: [...release.problems, ...checkControlsPin({ version: pin.version, controlsFile })] }
+    },
+  }
   const results = await runSuites(suites, { env, outDir, runner: deps.runner ?? defaultRunner, cwd, builtins })
   const verdict = evaluate(results, allowlist)
   const after = buildInfo(deps.git ?? defaultGit, cwd)

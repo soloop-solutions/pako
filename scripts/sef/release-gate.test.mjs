@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -235,6 +235,12 @@ test('Gate_HeadMovesDuringRun_Fails', async () => {
 
 const sefSuite = { name: 'sef-release', kind: 'check', builtin: 'sef-release' }
 
+function controlsFileFor(version) {
+  const file = path.join(scratch(), 'controls.json')
+  writeFileSync(file, JSON.stringify({ controls: [{ id: 'C1', code: [`sef:src/A.cs@v${version}`], tests: [`sef:tests/A.cs@v${version}::T`] }] }))
+  return file
+}
+
 async function gateSefRelease(options = {}, extra = {}) {
   const { gh, pin } = await sefReleaseFixture(options)
   const out = scratch()
@@ -247,6 +253,7 @@ async function gateSefRelease(options = {}, extra = {}) {
     git: fakeGit,
     gh,
     sefPin: extra.pin ?? pin,
+    controlsFile: extra.controlsFile ?? controlsFileFor(pin.version),
     log: (line) => lines.push(line),
   })
   return { code, out, lines, pin }
@@ -325,6 +332,41 @@ test('SefRelease_InvalidPinnedHash_Fails', async () => {
   await sefReleaseFails({}, 'localZipSha256 is not a sha256', { pin: { version: '9.9.9', localZipSha256: 'abc' } })
 })
 
+test('SefRelease_TagMovedToAnotherCommit_Fails', async () => {
+  await sefReleaseFails({ tagAt: 'd00d000000000000000000000000000000000003' }, 'resolves to d00d000000000000000000000000000000000003')
+})
+
+test('SefRelease_PinWithoutCommit_Fails', async () => {
+  const { pin } = await sefReleaseFixture()
+  await sefReleaseFails({}, 'sef.version.json has no commit', { pin: { version: pin.version, localZipSha256: pin.localZipSha256 } })
+})
+
+test('SefRelease_PrereleaseFlagged_Fails', async () => {
+  await sefReleaseFails({ prerelease: true }, 'is a prerelease')
+})
+
+test('SefRelease_PrereleaseVersionSuffix_Fails', async () => {
+  await sefReleaseFails({ version: '9.9.9-rc.1' }, 'prerelease version 9.9.9-rc.1')
+})
+
+test('SefRelease_GhFailureDuringDownload_FailsTheCheckInsteadOfCrashing', async () => {
+  const { gh, pin } = await sefReleaseFixture()
+  const flaky = (args) => {
+    if (args[0] === 'release' && args[1] === 'download') throw new Error('gh: rate limit exceeded')
+    return gh(args)
+  }
+  const out = scratch()
+  const lines = []
+  const code = await main(['--out', out], { suites: [sefSuite], allowlist, runner: fakeRunner({}), env: {}, git: fakeGit, gh: flaky, sefPin: pin, controlsFile: controlsFileFor(pin.version), log: (l) => lines.push(l) })
+  assert.equal(code, 1)
+  assert.ok(lines.some((l) => l.includes('sef-release:') && l.includes('rate limit exceeded')), lines.join('\n'))
+  assert.ok(existsSync(path.join(out, 'summary.json')))
+})
+
+test('SefRelease_ControlsNameAnotherVersion_Fails', async () => {
+  await sefReleaseFails({}, 'controls.json names sef v0.0.9', { controlsFile: controlsFileFor('0.0.9') })
+})
+
 test('Gate_Only_RunsTheNamedSuiteAndMarksThePartialRun', async () => {
   const { gh, pin } = await sefReleaseFixture()
   const out = scratch()
@@ -341,6 +383,7 @@ test('Gate_Only_RunsTheNamedSuiteAndMarksThePartialRun', async () => {
     git: fakeGit,
     gh,
     sefPin: pin,
+    controlsFile: controlsFileFor(pin.version),
     log: (line) => lines.push(line),
   })
   assert.equal(code, 0, lines.join('\n'))
@@ -363,6 +406,6 @@ test('RealSuites_SefSolutionRemoved_SefReleaseCheckAndUnitSuitePresent', () => {
   const suites = JSON.parse(readFileSync(new URL('./suites.json', import.meta.url), 'utf8'))
   assert.equal(suites.some((s) => s.name === 'sef-solution'), false)
   assert.equal(suites.some((s) => String(s.project ?? '').startsWith('sef/')), false)
-  assert.deepEqual(suites.find((s) => s.name === 'sef-release'), sefSuite)
+  assert.deepEqual(suites[0], sefSuite)
   assert.equal(suites.find((s) => s.name === 'backend-unit')?.project, 'backend/Pako.Tests.Unit/Pako.Tests.Unit.csproj')
 })

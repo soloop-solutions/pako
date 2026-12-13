@@ -153,7 +153,12 @@ export function defaultRunner(command, args, { env, cwd }) {
 
 async function runBuiltin(suite, builtins, { env, cwd }) {
   const check = builtins[suite.builtin]
-  const outcome = check ? await check({ env, cwd }) : { problems: [`unknown builtin check ${suite.builtin}`] }
+  let outcome
+  try {
+    outcome = check ? await check({ env, cwd }) : { problems: [`unknown builtin check ${suite.builtin}`] }
+  } catch (error) {
+    outcome = { problems: [`check failed: ${error.message}`] }
+  }
   const problems = [...(outcome.problems ?? [])].sort()
   return {
     name: suite.name,
