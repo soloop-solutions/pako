@@ -22,7 +22,7 @@ export interface ApiEnvInput {
   dataDir: string
   // "Allow tills on this network": also listen on all interfaces on this port.
   tillPort?: number
-  sef?: { url: string; token: string }
+  sef?: { url: string; token: string; atkApplicationId?: string }
   sync?: SyncSecrets
 }
 
@@ -45,6 +45,7 @@ export function buildApiEnv(input: ApiEnvInput): Record<string, string> {
     env.Sef__Mode = 'Local'
     env.Sef__BaseUrl = input.sef.url
     env.Sef__LocalToken = input.sef.token
+    if (input.sef.atkApplicationId) env.ATK_APPLICATION_ID = input.sef.atkApplicationId
   }
   if (input.sync) {
     env.Sync__CloudUrl = input.sync.cloudUrl

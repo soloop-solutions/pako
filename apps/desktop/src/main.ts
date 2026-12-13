@@ -940,7 +940,7 @@ async function start(): Promise<void> {
       launchSecret,
       dataDir: paths.dataDir,
       tillPort: till,
-      sef: sefPlan ? { url: sefPlan.url, token: sefPlan.token } : undefined,
+      sef: sefPlan ? { url: sefPlan.url, token: sefPlan.token, atkApplicationId: sefPlan.env?.SEF_ATK_APPLICATION_ID } : undefined,
       sync: currentSync,
     })
   const api = new ApiProcess({

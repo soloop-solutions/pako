@@ -174,8 +174,15 @@ describe('apiEnv', () => {
     expect(withSef.Sef__BaseUrl).toBe('http://127.0.0.1:6100')
     expect(withSef.Sef__LocalToken).toBe(token)
     expect(withSef.Desktop__Enabled).toBe('true')
+    expect(withSef.ATK_APPLICATION_ID).toBeUndefined()
     const without = buildApiEnv(base)
     expect(Object.keys(without).filter((k) => k.startsWith('Sef__'))).toEqual([])
+  })
+
+  it('apiEnv: sef with an ATK application id hands it to the API as ATK_APPLICATION_ID', () => {
+    const token = `sef_${'a'.repeat(32)}_${'B'.repeat(43)}`
+    const env = buildApiEnv({ ...base, sef: { url: 'http://127.0.0.1:6100', token, atkApplicationId: '4242' } })
+    expect(env.ATK_APPLICATION_ID).toBe('4242')
   })
 
   it('apiEnv: paired adds Sync vars', () => {
