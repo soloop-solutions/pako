@@ -33,6 +33,7 @@ jobs:
         env:
           PAKO_ALLOW_DEV_LICENSE_KEY: "1"
           NuGetPackageSourceCredentials_github-soloop: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.SEF_RELEASE_TOKEN }}
       - uses: actions/upload-artifact@v4
         with:
           name: PAKO-Setup-dev-unsigned
