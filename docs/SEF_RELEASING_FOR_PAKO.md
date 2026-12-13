@@ -15,7 +15,7 @@ and the dev loop for changing SEF and PAKO together without a release: `docs/SEF
   `Sef.Local-win-x64-<version>.zip` and its `.sha256` from release `v<version>`, refuses to extract when the zip does not
   hash to `localZipSha256` in `sef.version.json`, and extracts to `apps/desktop/resources/sef`. `PAKO_DESKTOP_SEF_EXE`
   stays the dev override.
-- **Pin.** `sef.version.json` (`version`, `localZipSha256`) and `<SefVersion>` in `backend/Directory.Build.props`.
+- **Pin.** `sef.version.json` (`version`, `commit`, `localZipSha256`) and `<SefVersion>` in `backend/Directory.Build.props`.
   `SefVersionPinTests.AllReferencesUseThePinnedVersion` fails when they disagree.
 
 ## Bumping to a new SEF release
@@ -24,7 +24,9 @@ and the dev loop for changing SEF and PAKO together without a release: `docs/SEF
    (`Sef.Local-win-x64-X.Y.Z.zip`, `.zip.sha256`, `test-report-X.Y.Z.trx.zip`):
    `gh release view vX.Y.Z -R soloop-solutions/sef`.
 2. Take the zip hash from the release: `gh release download vX.Y.Z -R soloop-solutions/sef -p '*.zip.sha256' -O -`.
-3. Edit `sef.version.json`: `version` to `X.Y.Z`, `localZipSha256` to that hash.
+3. Edit `sef.version.json`: `version` to `X.Y.Z`, `localZipSha256` to that hash, `commit` to the commit the tag points at
+   (`gh api repos/soloop-solutions/sef/commits/vX.Y.Z --jq .sha`). The gate and the dossier fail when the tag resolves to
+   another commit.
 4. Edit `backend/Directory.Build.props`: `<SefVersion>X.Y.Z</SefVersion>`.
 5. Move every `sef:<path>@v<old>` reference in `docs/certification/controls.json` to `@vX.Y.Z`. Check that each path
    still exists at the new tag: `node scripts/sef/dossier.mjs --check-controls`.
@@ -35,7 +37,8 @@ and the dev loop for changing SEF and PAKO together without a release: `docs/SEF
 7. Commit the three files together, then run the full `pnpm sef:release-gate` on that commit before any release of
    PAKO, and build the dossier from its results (`docs/SEF_CUTOVER.md` section 12).
 
-Never point PAKO at a prerelease or a dev version in a commit, and never re-tag a SEF release: fix forward with a new
+The gate refuses a prerelease (a `-` in the version or a release flagged prerelease) and `controls.json` references that
+name another version. Never point PAKO at a prerelease or a dev version in a commit, and never re-tag a SEF release: fix forward with a new
 version.
 
 ## Tokens and secrets

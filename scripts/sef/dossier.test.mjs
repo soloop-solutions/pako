@@ -297,6 +297,7 @@ test('Dossier_BadRelease_Fails', async () => {
   await failsWith(build(fixtureRepo(), { release: { release: false } }), 'sef-release: no release v9.9.9')
   await failsWith(build(fixtureRepo(), { release: { shaAsset: `${'0'.repeat(64)}  x.zip\n` } }), 'sef-release: Sef.Local-win-x64-9.9.9.zip.sha256 names 0000')
   await failsWith(build(fixtureRepo(), { release: { draft: true } }), 'sef-release: release v9.9.9 is a draft')
+  await failsWith(build(fixtureRepo(), { release: { tagAt: 'd00d000000000000000000000000000000000003' } }), 'sef-release: tag v9.9.9 resolves to d00d')
 })
 
 test('Dossier_ResultsFromPartialGateRun_Refused', async () => {

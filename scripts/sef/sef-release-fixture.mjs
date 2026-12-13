@@ -32,7 +32,7 @@ const sha256 = (buf) => createHash('sha256').update(buf).digest('hex')
 
 const ZIP_BYTES = Buffer.from('sef-local-binary')
 
-export const PIN = { version: VERSION, localZipSha256: sha256(ZIP_BYTES) }
+export const PIN = { version: VERSION, localZipSha256: sha256(ZIP_BYTES), commit: COMMIT }
 
 async function zipOf(entries) {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'sef-fixture-zip-')), 'z.zip')
@@ -47,6 +47,9 @@ export async function sefReleaseFixture({
   version = VERSION,
   release = true,
   draft = false,
+  prerelease = false,
+  tagAt = COMMIT,
+  pinnedCommit = COMMIT,
   omit = [],
   trx = GOOD_TRX,
   shaAsset = null,
@@ -71,7 +74,7 @@ export async function sefReleaseFixture({
     calls.push(args.join(' '))
     if (args[0] === 'release' && args[1] === 'view') {
       if (!release || args[2] !== tag) throw new Error('gh release view: release not found')
-      return JSON.stringify({ isDraft: draft, assets: Object.keys(assets).map((name) => ({ name })) })
+      return JSON.stringify({ isDraft: draft, isPrerelease: prerelease, assets: Object.keys(assets).map((name) => ({ name })) })
     }
     if (args[0] === 'release' && args[1] === 'download') {
       const name = args[args.indexOf('-p') + 1]
@@ -84,9 +87,9 @@ export async function sefReleaseFixture({
       const raw = args.includes('Accept: application/vnd.github.raw')
       const endpoint = args[args.length - 1]
       if (endpoint.endsWith(`/git/ref/tags/${tag}`)) {
-        return JSON.stringify({ object: annotatedTag ? { sha: 'a11a', type: 'tag' } : { sha: COMMIT, type: 'commit' } })
+        return JSON.stringify({ object: annotatedTag ? { sha: 'a11a', type: 'tag' } : { sha: tagAt, type: 'commit' } })
       }
-      if (endpoint.endsWith('/git/tags/a11a')) return JSON.stringify({ object: { sha: COMMIT, type: 'commit' } })
+      if (endpoint.endsWith('/git/tags/a11a')) return JSON.stringify({ object: { sha: tagAt, type: 'commit' } })
       const match = /\/contents\/?(.*)\?ref=(.*)$/.exec(endpoint)
       if (!match || match[2] !== tag) return notFound(endpoint)
       const file = match[1]
@@ -96,5 +99,5 @@ export async function sefReleaseFixture({
     }
     throw new Error(`unexpected gh call: ${args.join(' ')}`)
   }
-  return { gh, calls, pin: { version, localZipSha256: pinnedSha ?? sha256(zipBytes) } }
+  return { gh, calls, pin: { version, localZipSha256: pinnedSha ?? sha256(zipBytes), commit: pinnedCommit } }
 }

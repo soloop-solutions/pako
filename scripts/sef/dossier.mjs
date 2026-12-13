@@ -284,7 +284,7 @@ export async function buildDossier({
 
 function readSefPin(root) {
   const pin = JSON.parse(readFileSync(path.join(root, 'sef.version.json'), 'utf8'))
-  return { version: pin.version, localZipSha256: pin.localZipSha256 }
+  return { version: pin.version, localZipSha256: pin.localZipSha256, commit: pin.commit }
 }
 
 function guardSef(fn) {

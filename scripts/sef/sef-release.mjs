@@ -56,18 +56,29 @@ export function evaluateTestReport(trxFiles) {
   return { problems, tests: tests.sort((a, b) => a.name.localeCompare(b.name)) }
 }
 
-export async function checkSefRelease({ version, localZipSha256, gh = defaultGh, repo = SEF_REPO }) {
+export async function checkSefRelease({ version, localZipSha256, commit, gh = defaultGh, repo = SEF_REPO }) {
   const tag = sefTag(version)
   const problems = []
   const sef = { version, localZipSha256 }
   if (!/^[0-9a-f]{64}$/.test(localZipSha256 ?? '')) problems.push(`sef.version.json localZipSha256 is not a sha256: ${localZipSha256}`)
+  if (/-/.test(version)) problems.push(`prerelease version ${version} is not allowed`)
+  if (!/^[0-9a-f]{40}$/.test(commit ?? '')) problems.push(`sef.version.json has no commit (expected the 40 hex sha ${tag} points at): ${commit}`)
   let release
   try {
-    release = JSON.parse(gh(['release', 'view', tag, '-R', repo, '--json', 'isDraft,assets']))
+    release = JSON.parse(gh(['release', 'view', tag, '-R', repo, '--json', 'isDraft,isPrerelease,assets']))
   } catch (error) {
     return { problems: [...problems, `no release ${tag} in ${repo}: ${error.message}`], tests: [], sef }
   }
   if (release.isDraft) problems.push(`release ${tag} is a draft`)
+  if (release.isPrerelease) problems.push(`release ${tag} is a prerelease`)
+  if (/^[0-9a-f]{40}$/.test(commit ?? '')) {
+    try {
+      const actual = tagCommit({ version, gh, repo })
+      if (actual !== commit) problems.push(`tag ${tag} resolves to ${actual}, sef.version.json pins commit ${commit}`)
+    } catch (error) {
+      problems.push(`cannot resolve tag ${tag} to a commit: ${error.message}`)
+    }
+  }
   const zipName = zipAssetName(version)
   const shaName = `${zipName}.sha256`
   const reportName = testReportAssetName(version)
@@ -98,6 +109,12 @@ export async function checkSefRelease({ version, localZipSha256, gh = defaultGh,
     await fs.rm(workDir, { recursive: true, force: true })
   }
   return { problems: problems.sort(), tests, sef }
+}
+
+export function checkControlsPin({ version, controlsFile }) {
+  const text = readFileSync(controlsFile, 'utf8')
+  const versions = [...new Set([...text.matchAll(/sef:[^"@]+@v([^"\s:]+)/g)].map((m) => m[1]))]
+  return versions.filter((v) => v !== version).map((v) => `controls.json names sef v${v}, sef.version.json pins ${version}`)
 }
 
 export function tagCommit({ version, gh = defaultGh, repo = SEF_REPO }) {
