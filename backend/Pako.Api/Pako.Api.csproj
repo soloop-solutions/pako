@@ -24,9 +24,9 @@
     <ProjectReference Include="..\Pako.Domain\Pako.Domain.csproj" />
     <ProjectReference Include="..\Pako.Infrastructure\Pako.Infrastructure.csproj" />
     <ProjectReference Include="..\Pako.Localization.Xk\Pako.Localization.Xk.csproj" />
-    <PackageReference Include="Sef.Fiscal.Xk" Version="$(SefVersion)" />
-    <PackageReference Include="Sef.Core" Version="$(SefVersion)" />
-    <PackageReference Include="Sef.Client" Version="$(SefVersion)" />
+    <PackageReference Include="Sef.Fiscal.Xk" Version="[$(SefVersion)]" />
+    <PackageReference Include="Sef.Core" Version="[$(SefVersion)]" />
+    <PackageReference Include="Sef.Client" Version="[$(SefVersion)]" />
   </ItemGroup>
 
 </Project>

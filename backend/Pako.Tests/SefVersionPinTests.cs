@@ -40,7 +40,10 @@ public class SefVersionPinTests
                 sefReferences++;
                 var version = (string?)reference.Attribute("Version")
                     ?? reference.Elements().FirstOrDefault(e => e.Name.LocalName == "Version")?.Value;
-                var resolved = version?.Trim() == "$(SefVersion)" ? pinned : version?.Trim();
+                var trimmed = version?.Trim() ?? "";
+                Assert.True(trimmed.StartsWith('[') && trimmed.EndsWith(']'), $"{Path.GetFileName(file)}: {id} version '{version}' is not an exact [x] range");
+                var inner = trimmed.Length > 2 ? trimmed[1..^1] : "";
+                var resolved = inner == "$(SefVersion)" ? pinned : inner;
                 Assert.True(resolved == pinned, $"{Path.GetFileName(file)}: {id} uses version '{version}', pinned is '{pinned}'");
             }
 
