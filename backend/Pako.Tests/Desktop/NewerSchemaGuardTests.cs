@@ -19,11 +19,13 @@ public sealed class NewerSchemaGuardTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _db = await PostgresTestDatabase.CreateAsync();
+        await _db.Database.ExecuteSqlRawAsync("DELETE FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" = {0}", FutureMigration);
         _dataDir = Directory.CreateTempSubdirectory("pako-schema-guard-").FullName;
     }
 
     public async Task DisposeAsync()
     {
+        await _db.Database.ExecuteSqlRawAsync("DELETE FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" = {0}", FutureMigration);
         await PostgresTestDatabase.ReturnAsync(_db);
         Directory.Delete(_dataDir, recursive: true);
     }
