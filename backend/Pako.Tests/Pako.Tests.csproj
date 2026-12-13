@@ -34,8 +34,8 @@
     <ProjectReference Include="..\Pako.Domain\Pako.Domain.csproj" />
     <ProjectReference Include="..\Pako.Infrastructure\Pako.Infrastructure.csproj" />
     <ProjectReference Include="..\Pako.Localization.Xk\Pako.Localization.Xk.csproj" />
-    <ProjectReference Include="..\..\sef\src\Sef.Fiscal.Xk\Sef.Fiscal.Xk.csproj" />
-    <ProjectReference Include="..\..\sef\src\Sef.Local\Sef.Local.csproj" />
+    <PackageReference Include="Sef.Fiscal.Xk" Version="$(SefVersion)" />
+    <PackageReference Include="Sef.Local" Version="$(SefVersion)" />
   </ItemGroup>
 
 </Project>

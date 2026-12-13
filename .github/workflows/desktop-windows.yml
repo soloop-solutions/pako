@@ -6,6 +6,9 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -29,6 +32,7 @@ jobs:
       - run: pnpm build:desktop
         env:
           PAKO_ALLOW_DEV_LICENSE_KEY: "1"
+          NuGetPackageSourceCredentials_github-soloop: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
       - uses: actions/upload-artifact@v4
         with:
           name: PAKO-Setup-dev-unsigned

@@ -725,3 +725,68 @@ power-loss and real-executable desktop tests skipped by allowlist; dossier built
 the completeness, commit and verdict checks and the `PosTests` fiscal filter; its results carry no commit, so the
 dossier now refuses them. The known failure was a test defect (it submitted orders at `DateTime.UtcNow` instead of the
 fixed till clock) and is fixed. Re-run the gate before building a dossier.
+
+## 13. SEF packages: pinned version, token, dev loop
+
+PAKO consumes SEF as packages from the private feed `https://nuget.pkg.github.com/soloop-solutions/index.json`,
+released from `soloop-solutions/sef` (release steps in that repo's `docs/RELEASING.md`). The pinned version is
+`sef.version.json` (`version`, plus `localZipSha256` of `Sef.Local-win-x64-<version>.zip`) and `<SefVersion>` in
+`backend/Directory.Build.props`; every `Sef.*` `PackageReference` uses `$(SefVersion)`.
+`SefVersionPinTests.AllReferencesUseThePinnedVersion` fails when the two disagree, when a `Sef.*` reference carries
+another version, or when a `ProjectReference` points into `sef/`. To move to a new release, change both and run that test.
+
+**Token.** The repo `nuget.config` holds only the feed URL under the source name `github-soloop` and maps `Sef.*` to it
+(everything else to nuget.org). It never holds credentials. Each developer adds them once to the user-level config, with
+a classic token that has `read:packages`:
+
+```bash
+dotnet nuget add source https://nuget.pkg.github.com/soloop-solutions/index.json \
+  --name github-soloop --username <github-user> --password <token> --store-password-in-clear-text
+```
+
+The name must be `github-soloop`: credentials are matched by source name. Without them restore stops at once with
+`NU1301 ... 401 (Unauthorized)` for each `Sef.*` package. CI (`ci.yml` backend job, `desktop-windows.yml`) sets
+`permissions: packages: read` and passes the workflow `GITHUB_TOKEN` as the environment variable
+`NuGetPackageSourceCredentials_github-soloop`, so nothing is written to disk. Each of the six packages must grant the
+`pako` repository Read access in its package settings, or CI restore fails with 401/403.
+
+**Dev loop (SEF and PAKO together, no release).** In the `sef` clone, pack all six packages with one fresh prerelease
+version (NuGet caches by id and version, so never reuse one):
+
+```bash
+version=0.0.0-dev.$(date +%s)
+for p in Sef.Contracts Sef.Client Sef.Fiscal.Xk Sef.Core Sef.Hosting Sef.Local; do
+  dotnet pack src/$p -c Release -p:Version=$version -o ~/sef-local-feed
+done
+```
+
+Once, add the feed to the user-level `~/.nuget/NuGet/NuGet.Config` with a source mapping. `dotnet nuget add source`
+alone is not enough: the repo `nuget.config` maps `Sef.*` only to `github-soloop`, so an unmapped `sef-local` is ignored
+and restore silently falls back to the pinned release with warning NU1603. Add both entries by hand:
+
+```xml
+<packageSources>
+  <add key="sef-local" value="/Users/<you>/sef-local-feed" />
+</packageSources>
+<packageSourceMapping>
+  <packageSource key="sef-local">
+    <package pattern="Sef.*" />
+  </packageSource>
+</packageSourceMapping>
+```
+
+Then build and test PAKO against that version without editing any file, and turn NU1603 into an error so a missing dev
+package cannot fall back to the release:
+
+```bash
+dotnet build backend/Pako.Tests/Pako.Tests.csproj -p:SefVersion=$version -p:WarningsAsErrors=NU1603
+dotnet test  backend/Pako.Tests/Pako.Tests.csproj --no-build --filter "FullyQualifiedName~SefLocalModeTests"
+```
+
+Check `backend/Pako.Tests/obj/project.assets.json` lists `Sef.*/<version>`. Run a plain `dotnet build` afterwards to go
+back to the pinned release. To clean up, delete `~/.nuget/packages/sef.*/0.0.0-dev.*` and remove the two `sef-local`
+entries. A dev version is never committed: to ship a SEF change, release it and bump the pin.
+
+Verified 2026-12-13 on macOS: dev packages packed from the `sef` clone at `f17dc1e` resolved through the mapping above,
+the test project built with `-p:SefVersion=0.0.0-dev.<n>` and `SefLocalModeTests` passed 12 of 12; without the mapping,
+restore resolved 0.1.0 with NU1603; with an unknown dev version and `WarningsAsErrors=NU1603`, restore failed.

@@ -9,6 +9,9 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
     strategy:
       fail-fast: false
       matrix:
@@ -23,6 +26,8 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build backend/Pako.Tests/Pako.Tests.csproj
+        env:
+          NuGetPackageSourceCredentials_github-soloop: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
       - name: Test shard ${{ matrix.shard }} of 4
         run: |
           filter=""
