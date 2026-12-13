@@ -95,6 +95,7 @@ function readTextOrNull(file) {
 }
 
 function suiteCommand(suite, outDir) {
+  if (suite.builtin) return { builtin: suite.builtin }
   if (suite.kind === 'dotnet') {
     const resultsDir = path.join(outDir, 'trx', suite.name)
     const args = ['test', suite.project, '--logger', 'trx', '--results-directory', resultsDir]
@@ -111,7 +112,8 @@ function suiteCommand(suite, outDir) {
 
 export function describeSuites(suites, outDir) {
   return suites.map((suite) => {
-    const { command, args } = suiteCommand(suite, outDir)
+    const { command, args, builtin } = suiteCommand(suite, outDir)
+    if (builtin) return `${suite.name}: builtin check ${builtin}`
     return `${suite.name}: ${[command, ...args].join(' ')}`
   })
 }
@@ -149,10 +151,36 @@ export function defaultRunner(command, args, { env, cwd }) {
   })
 }
 
-export async function runSuites(suites, { env = process.env, outDir, runner = defaultRunner, cwd = repoRoot } = {}) {
+async function runBuiltin(suite, builtins, { env, cwd }) {
+  const check = builtins[suite.builtin]
+  const outcome = check ? await check({ env, cwd }) : { problems: [`unknown builtin check ${suite.builtin}`] }
+  const problems = [...(outcome.problems ?? [])].sort()
+  return {
+    name: suite.name,
+    kind: suite.kind,
+    soak: false,
+    fiscal: suite.fiscal === true,
+    exitCode: problems.length === 0 ? 0 : 1,
+    hasResults: false,
+    complete: null,
+    incomplete: null,
+    matched: null,
+    passed: 0,
+    failed: 0,
+    skipped: [],
+    tests: [],
+    problems,
+  }
+}
+
+export async function runSuites(suites, { env = process.env, outDir, runner = defaultRunner, cwd = repoRoot, builtins = {} } = {}) {
   const results = []
   for (const suite of suites) {
     const planned = suiteCommand(suite, outDir)
+    if (planned.builtin) {
+      results.push(await runBuiltin(suite, builtins, { env, cwd }))
+      continue
+    }
     if (planned.resultsDir) {
       rmSync(planned.resultsDir, { recursive: true, force: true })
       mkdirSync(planned.resultsDir, { recursive: true })
@@ -210,6 +238,10 @@ export function evaluate(results, allowlist) {
     const counted = r.kind !== 'check'
     const unexpected = (r.tests ?? []).filter((t) => t.outcome === 'failed' && !knownFailure(allowlist, t.name)).length
     const failing = r.tests ? unexpected : r.failed
+    if (r.problems) {
+      for (const problem of r.problems) reasons.push(`${r.name}: ${problem}`)
+      continue
+    }
     if (r.incomplete) reasons.push(`${r.name}: incomplete run: ${r.incomplete}`)
     if (r.exitCode !== 0 && !r.hasResults) reasons.push(`${r.name}: exit code ${r.exitCode} and no test results`)
     else if (r.exitCode !== 0 && r.failed === 0) reasons.push(`${r.name}: exit code ${r.exitCode} with no failing test reported`)
@@ -226,7 +258,7 @@ export function evaluate(results, allowlist) {
   return { ok: reasons.length === 0, reasons }
 }
 
-export function writeSummary(results, verdict, allowlist, outDir, { writeFile, build = { commit: null, dirty: null } }) {
+export function writeSummary(results, verdict, allowlist, outDir, { writeFile, build = { commit: null, dirty: null }, sef = null, only = null }) {
   const suites = results.map((r) => ({
     name: r.name,
     exitCode: r.exitCode,
@@ -240,8 +272,11 @@ export function writeSummary(results, verdict, allowlist, outDir, { writeFile, b
     })),
   }))
   const verdictText = verdict.ok ? 'pass' : 'fail'
-  const json = `${JSON.stringify({ commit: build.commit, dirty: build.dirty, verdict: verdictText, reasons: verdict.reasons, suites }, null, 2)}\n`
+  const head = { commit: build.commit, dirty: build.dirty, verdict: verdictText, sef, ...(only ? { partial: true, only } : {}) }
+  const json = `${JSON.stringify({ ...head, reasons: verdict.reasons, suites }, null, 2)}\n`
   const lines = ['# SEF release gate', '', `Verdict: ${verdict.ok ? 'PASS' : 'FAIL'}`, '', `Commit: ${build.commit ?? 'unknown'}${build.dirty ? ' (dirty)' : ''}`, '']
+  if (sef) lines.push(`SEF: ${sef.version} (Sef.Local zip sha256 ${sef.localZipSha256})`, '')
+  if (only) lines.push(`Partial run: only ${only.join(', ')}. Not a release verdict.`, '')
   if (verdict.reasons.length > 0) {
     lines.push('## Reasons', '')
     for (const reason of verdict.reasons) lines.push(`- ${reason}`)
@@ -263,6 +298,6 @@ export function writeSummary(results, verdict, allowlist, outDir, { writeFile, b
   writeFile(path.join(outDir, 'summary.json'), json)
   writeFile(path.join(outDir, 'summary.md'), lines.join('\n'))
   for (const r of results) {
-    writeFile(path.join(outDir, 'results', `${r.name}.json`), `${JSON.stringify({ name: r.name, commit: build.commit, dirty: build.dirty, verdict: verdictText, fiscal: r.fiscal, tests: r.tests }, null, 2)}\n`)
+    writeFile(path.join(outDir, 'results', `${r.name}.json`), `${JSON.stringify({ name: r.name, commit: build.commit, dirty: build.dirty, verdict: verdictText, sef, ...(only ? { partial: true } : {}), fiscal: r.fiscal, tests: r.tests }, null, 2)}\n`)
   }
 }

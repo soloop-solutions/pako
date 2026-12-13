@@ -5,6 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { main } from './release-gate.mjs'
 import { evaluate, parseTap, parseTrx, parseVitestJson, trxCompleteness } from './run-suites.mjs'
+import { GOOD_TRX, releaseTrx, sefReleaseFixture } from './sef-release-fixture.mjs'
 
 const allowlist = { allowed: [{ test: 'FiscalAtkLiveTests', reason: 'needs ATK' }] }
 
@@ -230,4 +231,138 @@ test('Gate_HeadMovesDuringRun_Fails', async () => {
   const code = await main(['--out', scratch()], { suites: [dotnetSuite('a')], allowlist, runner: fakeRunner({ a: { trx: trx([['N.A.T1', 'Passed']]) } }), env: {}, git: moving, log: (l) => lines.push(l) })
   assert.equal(code, 1)
   assert.ok(lines.some((l) => l.includes('HEAD moved')))
+})
+
+const sefSuite = { name: 'sef-release', kind: 'check', builtin: 'sef-release' }
+
+async function gateSefRelease(options = {}, extra = {}) {
+  const { gh, pin } = await sefReleaseFixture(options)
+  const out = scratch()
+  const lines = []
+  const code = await main(['--out', out], {
+    suites: [sefSuite, ...(extra.suites ?? [])],
+    allowlist,
+    runner: fakeRunner(extra.plan ?? {}),
+    env: {},
+    git: fakeGit,
+    gh,
+    sefPin: extra.pin ?? pin,
+    log: (line) => lines.push(line),
+  })
+  return { code, out, lines, pin }
+}
+
+async function sefReleaseFails(options, fragment, extra) {
+  const { code, lines } = await gateSefRelease(options, extra)
+  assert.equal(code, 1, lines.join('\n'))
+  assert.ok(lines.some((l) => l.includes('sef-release:') && l.includes(fragment)), lines.join('\n'))
+}
+
+test('SefRelease_GoodRelease_PassesAndRecordsTheSefPin', async () => {
+  const { code, out, lines, pin } = await gateSefRelease()
+  assert.equal(code, 0, lines.join('\n'))
+  const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'))
+  assert.deepEqual(summary.sef, { version: pin.version, localZipSha256: pin.localZipSha256 })
+  const result = JSON.parse(readFileSync(path.join(out, 'results', 'sef-release.json'), 'utf8'))
+  assert.deepEqual(result.sef, summary.sef)
+  assert.match(readFileSync(path.join(out, 'summary.md'), 'utf8'), /SEF: 9\.9\.9/)
+})
+
+test('SefRelease_NoRelease_Fails', async () => {
+  await sefReleaseFails({ release: false }, 'no release v9.9.9')
+})
+
+test('SefRelease_DraftRelease_Fails', async () => {
+  await sefReleaseFails({ draft: true }, 'is a draft')
+})
+
+test('SefRelease_MissingZipAsset_Fails', async () => {
+  await sefReleaseFails({ omit: ['Sef.Local-win-x64-{v}.zip'] }, 'no asset Sef.Local-win-x64-9.9.9.zip')
+})
+
+test('SefRelease_MissingSha256Asset_Fails', async () => {
+  await sefReleaseFails({ omit: ['Sef.Local-win-x64-{v}.zip.sha256'] }, 'no asset Sef.Local-win-x64-9.9.9.zip.sha256')
+})
+
+test('SefRelease_MissingTestReportAsset_Fails', async () => {
+  await sefReleaseFails({ omit: ['test-report-{v}.trx.zip'] }, 'no asset test-report-9.9.9.trx.zip')
+})
+
+test('SefRelease_ZipHashDiffersFromPin_Fails', async () => {
+  await sefReleaseFails({ pinnedSha: 'f'.repeat(64) }, 'does not match sef.version.json localZipSha256')
+})
+
+test('SefRelease_Sha256AssetDiffersFromZip_Fails', async () => {
+  await sefReleaseFails({ shaAsset: `${'0'.repeat(64)}  Sef.Local-win-x64-9.9.9.zip\n` }, '.sha256 names 0000')
+})
+
+test('SefRelease_TestReportWithoutSefLocalTests_Fails', async () => {
+  await sefReleaseFails({ trx: { 'a.trx': GOOD_TRX['a_net10.0.trx'] } }, 'no trx for Sef.Local.Tests.dll')
+})
+
+test('SefRelease_TestReportWithoutSefTests_Fails', async () => {
+  await sefReleaseFails({ trx: { 'b.trx': GOOD_TRX['b_net10.0.trx'] } }, 'no trx for Sef.Tests.dll')
+})
+
+test('SefRelease_FailedTestInReport_Fails', async () => {
+  const trx = { ...GOOD_TRX, 'b_net10.0.trx': releaseTrx('sef.local.tests.dll', [['Sef.Local.Tests.X.A', 'Passed'], ['Sef.Local.Tests.X.B', 'Failed']]) }
+  await sefReleaseFails({ trx }, '1 failed test(s)')
+})
+
+test('SefRelease_IncompleteTrxSummary_Fails', async () => {
+  const trx = { ...GOOD_TRX, 'a_net10.0.trx': releaseTrx('sef.tests.dll', [['Sef.Tests.X.A', 'Passed']], { summary: false }) }
+  await sefReleaseFails({ trx }, 'incomplete: TRX has no ResultSummary')
+  const short = { ...GOOD_TRX, 'a_net10.0.trx': releaseTrx('sef.tests.dll', [['Sef.Tests.X.A', 'Passed']], { total: 300, executed: 300 }) }
+  await sefReleaseFails({ trx: short }, 'incomplete: TRX Counters total=300')
+})
+
+test('SefRelease_ZeroExecutedTests_Fails', async () => {
+  const trx = { ...GOOD_TRX, 'a_net10.0.trx': releaseTrx('sef.tests.dll', []) }
+  await sefReleaseFails({ trx }, 'executed zero tests')
+})
+
+test('SefRelease_InvalidPinnedHash_Fails', async () => {
+  await sefReleaseFails({}, 'localZipSha256 is not a sha256', { pin: { version: '9.9.9', localZipSha256: 'abc' } })
+})
+
+test('Gate_Only_RunsTheNamedSuiteAndMarksThePartialRun', async () => {
+  const { gh, pin } = await sefReleaseFixture()
+  const out = scratch()
+  const ran = []
+  const lines = []
+  const code = await main(['--out', out, '--only', 'sef-release'], {
+    suites: [dotnetSuite('a'), sefSuite],
+    allowlist,
+    runner: async (command, args) => {
+      ran.push(args)
+      return { exitCode: 0, stdout: '' }
+    },
+    env: {},
+    git: fakeGit,
+    gh,
+    sefPin: pin,
+    log: (line) => lines.push(line),
+  })
+  assert.equal(code, 0, lines.join('\n'))
+  assert.deepEqual(ran, [])
+  const summary = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'))
+  assert.equal(summary.partial, true)
+  assert.deepEqual(summary.only, ['sef-release'])
+  assert.deepEqual(summary.suites.map((s) => s.name), ['sef-release'])
+  assert.ok(lines.some((l) => l.includes('partial')))
+})
+
+test('Gate_OnlyUnknownSuite_ExitsTwo', async () => {
+  const lines = []
+  const code = await main(['--out', scratch(), '--only', 'nope'], { suites: [dotnetSuite('a')], allowlist, git: fakeGit, log: (l) => lines.push(l) })
+  assert.equal(code, 2)
+  assert.ok(lines.some((l) => l.includes('nope')))
+})
+
+test('RealSuites_SefSolutionRemoved_SefReleaseCheckAndUnitSuitePresent', () => {
+  const suites = JSON.parse(readFileSync(new URL('./suites.json', import.meta.url), 'utf8'))
+  assert.equal(suites.some((s) => s.name === 'sef-solution'), false)
+  assert.equal(suites.some((s) => String(s.project ?? '').startsWith('sef/')), false)
+  assert.deepEqual(suites.find((s) => s.name === 'sef-release'), sefSuite)
+  assert.equal(suites.find((s) => s.name === 'backend-unit')?.project, 'backend/Pako.Tests.Unit/Pako.Tests.Unit.csproj')
 })
