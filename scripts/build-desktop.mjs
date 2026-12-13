@@ -3,6 +3,7 @@ import { existsSync, promises as fs, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchPostgres } from './fetch-postgres.mjs'
+import { fetchSefLocal, readSefVersion, resolveToken } from './sef/fetch-sef-local.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -12,7 +13,6 @@ export function buildPaths(root = repoRoot) {
     root,
     apiProject: path.join(root, 'backend', 'Pako.Api', 'Pako.Api.csproj'),
     apiOut: path.join(desktopDir, 'resources', 'api'),
-    sefProject: path.join(root, 'sef', 'src', 'Sef.Local'),
     sefOut: path.join(desktopDir, 'resources', 'sef'),
     webDist: path.join(root, 'apps', 'web', 'dist'),
     pgOut: path.join(desktopDir, 'resources', 'pg'),
@@ -61,10 +61,6 @@ export function dotnetPublishArgs(paths) {
 }
 
 export const SEF_PUBLISHED_FILES = ['Sef.Local.exe', 'e_sqlite3.dll']
-
-export function sefPublishArgs(paths) {
-  return ['publish', paths.sefProject, '-r', 'win-x64', '--self-contained', '-c', 'Release', '-o', paths.sefOut]
-}
 
 export const ATK_TEST_HOST = 'fiskalizimi-test.atk-ks.org'
 const MAX_ATK_APPLICATION_ID = 18446744073709551615n
@@ -160,6 +156,9 @@ export function planSteps({
   env,
   run,
   fetchPg = fetchPostgres,
+  fetchSef = fetchSefLocal,
+  sefVersion = readSefVersion(paths.root),
+  getToken = () => resolveToken(env),
   files = defaultFiles,
   log = console.log,
   readLicenseKey = (file) => readFileSync(file, 'utf8'),
@@ -201,10 +200,10 @@ export function planSteps({
       },
     },
     {
-      name: 'publish Sef.Local (win-x64, self-contained)',
+      name: 'fetch Sef.Local release (win-x64, pinned in sef.version.json)',
       run: async () => {
         await files.remove(paths.sefOut)
-        await run('dotnet', sefPublishArgs(paths), { cwd: paths.root, env })
+        await fetchSef({ version: sefVersion.version, sha256: sefVersion.localZipSha256, outDir: paths.sefOut, token: getToken() })
         for (const file of SEF_PUBLISHED_FILES) await files.requireFile(path.join(paths.sefOut, file))
         if (atk.config) await files.writeFile(path.join(paths.sefOut, 'atk.json'), `${JSON.stringify(atk.config, null, 2)}\n`)
       },

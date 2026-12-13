@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { ATK_TEST_HOST, DEV_LICENSE_PUBLIC_KEY, SEF_PUBLISHED_FILES, atkConfigGuard, isAtkTestHost, sefPublishArgs, VC_RUNTIME_DLLS, buildPaths, cscLinkIsPath, dotnetPublishArgs, licenseKeyGuard, parseLicensePublicKey, planSteps, pnpmCommand, runSteps, signingEnv, vcRuntimeDir, webBuildEnv } from './build-desktop.mjs'
+import { ATK_TEST_HOST, DEV_LICENSE_PUBLIC_KEY, SEF_PUBLISHED_FILES, atkConfigGuard, isAtkTestHost, VC_RUNTIME_DLLS, buildPaths, cscLinkIsPath, dotnetPublishArgs, licenseKeyGuard, parseLicensePublicKey, planSteps, pnpmCommand, runSteps, signingEnv, vcRuntimeDir, webBuildEnv } from './build-desktop.mjs'
 
 const root = path.join(path.sep, 'repo with space')
 const paths = buildPaths(root)
@@ -22,7 +22,8 @@ function recorder({ failOn } = {}) {
     writeFile: async (p, content) => record(`write ${path.relative(root, p)} ${content}`),
   }
   const fetchPg = async ({ outDir }) => record(`fetch-postgres ${path.relative(root, outDir)}`)
-  return { calls, run, files, fetchPg }
+  const fetchSef = async ({ version, sha256, outDir, token }) => record(`fetch-sef ${version} ${sha256} ${path.relative(root, outDir)} token=${token}`)
+  return { calls, run, files, fetchPg, fetchSef }
 }
 
 const env = { PATH: '/bin', npm_execpath: '/pnpm/bin/pnpm.cjs', PAKO_VCRUNTIME_DIR: '/crt' }
@@ -34,10 +35,12 @@ function keySource(bytes) {
 
 const productionKey = DEV_LICENSE_PUBLIC_KEY.map((b, i) => (b + 17 * (i + 1)) % 256)
 const readLicenseKey = () => keySource(productionKey)
+const sefVersion = { version: '9.9.9', localZipSha256: 'c'.repeat(64) }
+const getToken = () => 'tok'
 
 test('Build_RunsStepsInOrder', async () => {
   const r = recorder()
-  await runSteps(planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey, log: () => {} }), () => {})
+  await runSteps(planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, fetchSef: r.fetchSef, sefVersion, getToken, readLicenseKey, log: () => {} }), () => {})
 
   const api = path.join('apps', 'desktop', 'resources', 'api')
   const sef = path.join('apps', 'desktop', 'resources', 'sef')
@@ -50,7 +53,7 @@ test('Build_RunsStepsInOrder', async () => {
     `remove ${path.join(api, 'wwwroot')}`,
     `copy ${path.join('apps', 'web', 'dist')} -> ${path.join(api, 'wwwroot')}`,
     `remove ${sef}`,
-    `run dotnet ${sefPublishArgs(paths).join(' ')} @.`,
+    `fetch-sef 9.9.9 ${'c'.repeat(64)} ${sef} token=tok`,
     `require ${path.join(sef, 'Sef.Local.exe')}`,
     `require ${path.join(sef, 'e_sqlite3.dll')}`,
     `fetch-postgres ${path.join('apps', 'desktop', 'resources', 'pg')}`,
@@ -65,7 +68,7 @@ test('Build_RunsStepsInOrder', async () => {
 test('Build_FailsFast_NamingTheStep', async () => {
   const r = recorder({ failOn: '--filter web exec vite build' })
   await assert.rejects(
-    runSteps(planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey, log: () => {} }), () => {}),
+    runSteps(planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, fetchSef: r.fetchSef, sefVersion, getToken, readLicenseKey, log: () => {} }), () => {}),
     /step "build web \(VITE_API_BASE_URL=\/, same origin\)" failed: boom/,
   )
   assert.equal(r.calls.some((c) => c.startsWith('copy') || c.startsWith('fetch-postgres') || c.includes('electron-builder')), false)
@@ -105,7 +108,7 @@ test('Build_Signing_SkipsWithLoudWarning_WhenNoCertificate', () => {
 test('Build_SignedBuild_RequiresTheCertificateFile', async () => {
   const r = recorder()
   const signedEnv = { ...env, WIN_CSC_LINK: '/certs/pako.pfx', WIN_CSC_KEY_PASSWORD: 'pw' }
-  const steps = planSteps({ paths, env: signedEnv, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey, log: () => {} })
+  const steps = planSteps({ paths, env: signedEnv, run: r.run, files: r.files, fetchPg: r.fetchPg, fetchSef: r.fetchSef, sefVersion, getToken, readLicenseKey, log: () => {} })
   await steps.at(-1).run()
   assert.deepEqual(r.calls.slice(0, 1), [`require ${path.relative(root, '/certs/pako.pfx')}`])
 })
@@ -128,7 +131,7 @@ test('Build_VcRuntime_ComesFromEnvironment_OrFailsBeforeAnyWork', async () => {
   const r = recorder()
   const { PAKO_VCRUNTIME_DIR, ...noRuntime } = env
   assert.throws(
-    () => planSteps({ paths, env: noRuntime, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey, log: () => {} }),
+    () => planSteps({ paths, env: noRuntime, run: r.run, files: r.files, fetchPg: r.fetchPg, fetchSef: r.fetchSef, sefVersion, getToken, readLicenseKey, log: () => {} }),
     /PAKO_VCRUNTIME_DIR/,
   )
   assert.deepEqual(r.calls, [])
@@ -143,7 +146,7 @@ test('Build_CscLink_OnlyAPathIsCheckedOnDisk', async () => {
 
   const r = recorder()
   const base64Env = { ...env, WIN_CSC_LINK: 'MIIKcQIBAzCCCjcGCSqGSIb3DQEHAa/+==', WIN_CSC_KEY_PASSWORD: 'pw' }
-  await planSteps({ paths, env: base64Env, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey, log: () => {} }).at(-1).run()
+  await planSteps({ paths, env: base64Env, run: r.run, files: r.files, fetchPg: r.fetchPg, fetchSef: r.fetchSef, sefVersion, getToken, readLicenseKey, log: () => {} }).at(-1).run()
   assert.equal(r.calls.some((c) => c.startsWith('require')), false)
   assert.equal(r.calls.length, 1)
 })
@@ -157,7 +160,7 @@ test('Build_LicenseKey_ParsesTheCommittedKeyFile', () => {
 test('Build_LicenseKey_RefusesTheDevelopmentKey_BeforeAnyWork', () => {
   const r = recorder()
   assert.throws(
-    () => planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey: () => keySource(DEV_LICENSE_PUBLIC_KEY), log: () => {} }),
+    () => planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, fetchSef: r.fetchSef, sefVersion, getToken, readLicenseKey: () => keySource(DEV_LICENSE_PUBLIC_KEY), log: () => {} }),
     /development license public key.*PAKO_ALLOW_DEV_LICENSE_KEY=1/s,
   )
   assert.deepEqual(r.calls, [])
@@ -172,6 +175,9 @@ test('Build_LicenseKey_DevelopmentKeyAllowedWithOverride_WarnsLoudly', () => {
     run: r.run,
     files: r.files,
     fetchPg: r.fetchPg,
+    fetchSef: r.fetchSef,
+    sefVersion,
+    getToken,
     readLicenseKey: () => keySource(DEV_LICENSE_PUBLIC_KEY),
     log: (m) => logs.push(m),
   })
@@ -191,24 +197,28 @@ const atkEnv = {
   PAKO_DESKTOP_SEF_ATK_BASE_URL: 'https://fiskalizimi.atk-ks.org/api',
 }
 
-test('planSteps includes the Sef.Local publish', async () => {
+test('planSteps fetches the released Sef.Local instead of publishing it', async () => {
   const r = recorder()
-  const steps = planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey, log: () => {} })
+  const steps = planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, fetchSef: r.fetchSef, sefVersion, getToken, readLicenseKey, log: () => {} })
   const names = steps.map((s) => s.name)
-  assert.ok(names.includes('publish Sef.Local (win-x64, self-contained)'))
-  assert.ok(names.indexOf('publish Sef.Local (win-x64, self-contained)') < names.indexOf('electron-builder (NSIS installer)'))
-  assert.deepEqual(sefPublishArgs(paths), [
-    'publish',
-    path.join(root, 'sef', 'src', 'Sef.Local'),
-    '-r',
-    'win-x64',
-    '--self-contained',
-    '-c',
-    'Release',
-    '-o',
-    paths.sefOut,
-  ])
+  const fetchStep = 'fetch Sef.Local release (win-x64, pinned in sef.version.json)'
+  assert.ok(names.includes(fetchStep))
+  assert.ok(names.indexOf(fetchStep) < names.indexOf('electron-builder (NSIS installer)'))
+  await runSteps(steps, () => {})
+  assert.equal(r.calls.some((c) => c.includes('Sef.Local') && c.startsWith('run dotnet')), false)
+  assert.equal(r.calls.some((c) => c.startsWith('run dotnet') && c.includes('sef')), false)
   assert.deepEqual(SEF_PUBLISHED_FILES, ['Sef.Local.exe', 'e_sqlite3.dll'])
+})
+
+test('Build_SefFetch_MissingFile_FailsTheStep', async () => {
+  const r = recorder()
+  r.files.requireFile = async (p) => {
+    if (p.endsWith('e_sqlite3.dll')) throw new Error('expected file is missing')
+  }
+  await assert.rejects(
+    runSteps(planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, fetchSef: r.fetchSef, sefVersion, getToken, readLicenseKey, log: () => {} }), () => {}),
+    /fetch Sef\.Local release.*missing/,
+  )
 })
 
 test('atkConfigGuard: missing env warns and writes nothing', async () => {
@@ -218,7 +228,7 @@ test('atkConfigGuard: missing env warns and writes nothing', async () => {
 
   const r = recorder()
   const logs = []
-  const steps = planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey, log: (m) => logs.push(m) })
+  const steps = planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, fetchSef: r.fetchSef, sefVersion, getToken, readLicenseKey, log: (m) => logs.push(m) })
   await runSteps(steps, () => {})
   assert.equal(r.calls.some((c) => c.startsWith('write')), false)
   assert.match(logs.join('\n'), /fiscal signing disabled in this build/)
@@ -231,7 +241,7 @@ test('atkConfigGuard: test host refused without the allow flag', () => {
   assert.equal(atkConfigGuard({ env: { ...testEnv, PAKO_DESKTOP_SEF_ALLOW_TEST_ATK: '1' } }).config.baseUrl, testEnv.PAKO_DESKTOP_SEF_ATK_BASE_URL)
 
   const r = recorder()
-  assert.throws(() => planSteps({ paths, env: { ...env, ...testEnv }, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey, log: () => {} }), /test host/)
+  assert.throws(() => planSteps({ paths, env: { ...env, ...testEnv }, run: r.run, files: r.files, fetchPg: r.fetchPg, fetchSef: r.fetchSef, sefVersion, getToken, readLicenseKey, log: () => {} }), /test host/)
   assert.deepEqual(r.calls, [])
 })
 
@@ -260,6 +270,9 @@ test('atkConfigGuard: writes atk.json with the given values', async () => {
     run: r.run,
     files: r.files,
     fetchPg: r.fetchPg,
+    fetchSef: r.fetchSef,
+    sefVersion,
+    getToken,
     readLicenseKey,
     log: () => {},
   })
