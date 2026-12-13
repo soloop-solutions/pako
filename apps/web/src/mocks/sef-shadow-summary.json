@@ -1,0 +1,9 @@
+[
+  { "date": "2026-12-02", "matched": 41, "mismatch": 0, "failed": 0 },
+  { "date": "2026-12-03", "matched": 38, "mismatch": 1, "failed": 0 },
+  { "date": "2026-12-04", "matched": 52, "mismatch": 0, "failed": 2 },
+  { "date": "2026-12-05", "matched": 60, "mismatch": 0, "failed": 0 },
+  { "date": "2026-12-06", "matched": 47, "mismatch": 0, "failed": 0 },
+  { "date": "2026-12-07", "matched": 12, "mismatch": 0, "failed": 0 },
+  { "date": "2026-12-08", "matched": 29, "mismatch": 0, "failed": 1 }
+]

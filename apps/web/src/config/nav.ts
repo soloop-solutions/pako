@@ -2,6 +2,8 @@ import { lazy, type ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
 import type { Pack } from "@/lib/business-types";
 import {
+  Server,
+  AlertTriangle,
   LayoutDashboard,
   BookOpen,
   FileText,
@@ -149,6 +151,10 @@ const StockDocuments = lazy(() => import("@/pages/inventory/StockDocuments").the
 const StockLevels = lazy(() => import("@/pages/inventory/StockLevels").then(m => ({ default: m.StockLevels })));
 const StockReports = lazy(() => import("@/pages/inventory/StockReports").then(m => ({ default: m.StockReports })));
 const Warehouses = lazy(() => import("@/pages/inventory/Warehouses").then(m => ({ default: m.Warehouses })));
+const Homes = lazy(() => import("@/pages/sync/Homes").then(m => ({ default: m.Homes })));
+const Discrepancies = lazy(() => import("@/pages/sync/Discrepancies").then(m => ({ default: m.Discrepancies })));
+const NetworkStock = lazy(() => import("@/pages/sync/NetworkStock").then(m => ({ default: m.NetworkStock })));
+const HomeTransfers = lazy(() => import("@/pages/sync/HomeTransfers").then(m => ({ default: m.HomeTransfers })));
 const Vehicles = lazy(() => import("@/pages/inventory/Vehicles").then(m => ({ default: m.Vehicles })));
 const AccountingDocumentsPage = lazy(() => import("@/pages/accounting-documents/AccountingDocuments").then(m => ({ default: m.AccountingDocuments })));
 const AccountingDocumentTypeSelectionPage = lazy(() => import("@/pages/accounting-documents/AccountingDocumentTypeSelection").then(m => ({ default: m.AccountingDocumentTypeSelection })));
@@ -379,6 +385,10 @@ export const navCategories: NavCategory[] = [
       { titleKey: "nav.stockDocuments", path: "/stock-documents", icon: ArrowLeftRight, descriptionKey: "nav.stockDocuments.description", Element: StockDocuments, module: "inventory", gridId: "stock-documents" },
       { titleKey: "nav.stockReports", path: "/stock-reports", icon: PieChart, descriptionKey: "nav.stockReports.description", Element: StockReports, module: "inventory" },
       { titleKey: "nav.warehouses", path: "/warehouses", icon: WarehouseIcon, descriptionKey: "nav.warehouses.description", Element: Warehouses, module: "inventory" },
+      { titleKey: "nav.syncHomes", path: "/sync/homes", icon: Server, descriptionKey: "nav.syncHomes.description", Element: Homes, module: "inventory", gridId: "sync-homes" },
+      { titleKey: "nav.syncDiscrepancies", path: "/sync/discrepancies", icon: AlertTriangle, descriptionKey: "nav.syncDiscrepancies.description", Element: Discrepancies, module: "inventory", gridId: "sync-discrepancies" },
+      { titleKey: "nav.syncNetworkStock", path: "/sync/network-stock", icon: Network, descriptionKey: "nav.syncNetworkStock.description", Element: NetworkStock, module: "inventory", gridId: "sync-network-stock" },
+      { titleKey: "nav.syncTransfers", path: "/sync/transfers", icon: Repeat, descriptionKey: "nav.syncTransfers.description", Element: HomeTransfers, module: "inventory", gridId: "sync-transfers" },
       { titleKey: "nav.vehicles", path: "/vehicles", icon: Truck, descriptionKey: "nav.vehicles.description", Element: Vehicles, module: "inventory", gridId: "vehicles" },
       { titleKey: "nav.priceLists", path: "/price-lists", icon: BadgeEuro, descriptionKey: "nav.priceLists.description", Element: PriceLists, module: "items", gridId: "price-list-items" },
       { titleKey: "nav.itemCategories", path: "/item-categories", icon: Tags, descriptionKey: "nav.itemCategories.description", Element: ItemCategories, module: "items" },

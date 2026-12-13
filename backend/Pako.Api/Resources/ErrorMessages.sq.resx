@@ -1296,6 +1296,7 @@ Nëse nuk ishit ju, injorojeni këtë email — fjalëkalimi mbetet i njëjtë.<
   <data name="PosCertificateExpired" xml:space="preserve"><value>Certifikata e ATK-së e arkës nuk vlen në datën e kuponit. Rinovoni certifikatën te ATK dhe ruajeni te arka.</value></data>
   <data name="PosFiscalIdentityLocked" xml:space="preserve"><value>Me këtë numër njësie ose POS-i janë lëshuar tashmë kuponë, prandaj nuk mund të ndryshohet. Krijoni një arkë (ose dyqan) të re.</value></data>
   <data name="PosCouponIdTaken" xml:space="preserve"><value>Ky numër kuponi është përdorur tashmë. Arka duhet të marrë numrin e radhës dhe ta dërgojë kuponin përsëri.</value></data>
+  <data name="PosCouponIdRangeExhausted" xml:space="preserve"><value>Diapazoni i numrave të kuponëve të kësaj arke është shteruar.</value></data>
   <data name="PurchaseOrderOverReceived" xml:space="preserve"><value>"{0}": nga kjo porosi presin të vijnë vetëm {1} (pjesën tjetër e ka futur tashmë një faturë ose një fletëpranim tjetër). Mallin shtesë pranojeni me një fletëpranim pa porosi.</value></data>
   <data name="StockAccountNeedsItem" xml:space="preserve"><value>Llogaria {0} mban stokun: një rresht fature mund të shkojë aty vetëm me një artikull që ndiqet në stok. Zgjidhni artikullin ose një llogari tjetër.</value></data>
   <data name="ItemPluInvalid" xml:space="preserve"><value>PLU-ja ka 1 deri në 6 shifra.</value></data>
@@ -2138,5 +2139,244 @@ Hapni kartelën e tyre për të vendosur pagën dhe të dhënat bankare: {appUrl
   </data>
   <data name="PosCertificateReplacementRefused" xml:space="preserve">
     <value>Kjo arkë ka tashmë një certifikatë të vlefshme; mund të zëvendësohet vetëm me një që përputhet me çelësin e saj ose që vjen nga autoriteti i ATK-së.</value>
+  </data>
+  <data name="PosCouponBeingSent" xml:space="preserve">
+    <value>Ky kupon po dërgohet në ATK pikërisht tani. Prisni pak dhe rifreskoni.</value>
+  </data>
+  <data name="PosSefUnavailable" xml:space="preserve">
+    <value>Shërbimi fiskal nuk arrihet. Shitja nuk u ruajt.</value>
+  </data>
+  <data name="PosClientUuidRequired" xml:space="preserve">
+    <value>Porosia nuk ka identifikues të klientit (ClientUuid). Arka duhet ta dërgojë me çdo porosi.</value>
+  </data>
+  <data name="PosSefCouponMismatch" xml:space="preserve">
+    <value>Shërbimi fiskal ka tashmë një kupon tjetër për këtë porosi. Shitja nuk u ruajt. Filloni një shitje të re.</value>
+  </data>
+  <data name="PosSefRefused" xml:space="preserve">
+    <value>Shërbimi fiskal e refuzoi kërkesën. Shitja nuk u ruajt.</value>
+  </data>
+  <data name="PosSefRegisterNotLinked" xml:space="preserve">
+    <value>Kjo arkë ende nuk është e lidhur me shërbimin fiskal. Regjistrojeni përsëri përmes shërbimit fiskal.</value>
+  </data>
+  <data name="PosSefOnboardingInProgress" xml:space="preserve">
+    <value>Një regjistrim tjetër ose ndryshim certifikate i kësaj arke është në vazhdim në shërbimin fiskal. Provoni përsëri pas pak.</value>
+  </data>
+  <data name="PosSefKeyUnreadable" xml:space="preserve">
+    <value>Shërbimi fiskal nuk mund ta lexojë çelësin e nënshkrimit të kësaj arke. Kontaktoni mbështetjen para se ta regjistroni përsëri.</value>
+  </data>
+  <data name="PosSefRegisterAlreadyOnboarded" xml:space="preserve">
+    <value>Kjo arkë është tashmë e regjistruar në shërbimin fiskal: certifikata e saj është e vlefshme dhe çelësi i nënshkrimit ruhet.</value>
+  </data>
+  <data name="PosSefCredentialRefused" xml:space="preserve">
+    <value>Shërbimi fiskal i refuzoi kredencialet e PAKO-s. Kontaktoni mbështetjen.</value>
+  </data>
+  <data name="PosSefOnboardingUnavailable" xml:space="preserve">
+    <value>Shërbimi fiskal ose ATK nuk arrihen. Provoni përsëri më vonë.</value>
+  </data>
+  <data name="PosSefOnboardingRefused" xml:space="preserve">
+    <value>Shërbimi fiskal e refuzoi kërkesën për regjistrim. Kontrolloni të dhënat fiskale të arkës dhe provoni përsëri.</value>
+  </data>
+  <data name="PosSefRegisterConflict" xml:space="preserve">
+    <value>Një arkë me këtë numër dege dhe POS ekziston tashmë në shërbimin fiskal. Ajo nuk u lidh.</value>
+  </data>
+  <data name="PosSefAtkRejected" xml:space="preserve">
+    <value>ATK e refuzoi kërkesën për regjistrim. Kontrolloni kodin e verifikimit dhe të dhënat e biznesit, pastaj provoni përsëri.</value>
+  </data>
+  <data name="PosSefCredentialMissing" xml:space="preserve">
+    <value>Nuk është vendosur kredenciali i shërbimit fiskal për këtë kompani.</value>
+  </data>
+  <data name="PosSefCredentialTenantMismatch" xml:space="preserve">
+    <value>Ky kredencial i përket një kompanie tjetër.</value>
+  </data>
+  <data name="PosSefRegisterFieldsFrozen" xml:space="preserve">
+    <value>Kjo vlerë është e fiksuar përderisa një arkë është e lidhur me shërbimin fiskal.</value>
+  </data>
+  <data name="PosSefManagedCoupon" xml:space="preserve">
+    <value>Ky kupon dërgohet nga shërbimi fiskal; riprovojeni atje.</value>
+  </data>
+  <data name="PosSefTillSignedRefused" xml:space="preserve">
+    <value>Kjo arkë fiskalizohet nga shërbimi fiskal dhe nuk mund të nënshkruajë kupona offline.</value>
+  </data>
+  <data name="PosSefShadowSummaryDays" xml:space="preserve">
+    <value>Përmbledhja mbulon nga 1 deri në 90 ditë.</value>
+  </data>
+  <data name="PosSefFloorStale" xml:space="preserve">
+    <value>Kjo arkë ka lëshuar kupona në PAKO pas lidhjes së fundit me shërbimin fiskal. Ekzekutoni përsëri verifikimin ATK për arkën para se të shisni. Shitja nuk u ruajt.</value>
+  </data>
+  <data name="PosSefCouponIdCollision" xml:space="preserve">
+    <value>Shërbimi fiskal lëshoi një numër kuponi që PAKO e ka tashmë. Shitja nuk u ruajt. Ndalni shitjen në këtë arkë dhe kontaktoni mbështetjen.</value>
+  </data>
+  <data name="PosSefCredentialLocal" xml:space="preserve">
+    <value>Shërbimi fiskal i këtij kompjuteri përdor kredencialin e vet; nuk mund të ndryshohet këtu.</value>
+  </data>
+  <data name="PosSefLocalTenantTaken" xml:space="preserve">
+    <value>Shërbimi fiskal në këtë kompjuter i përket tashmë një kompanie tjetër.</value>
+  </data>
+  <data name="PosSefClockRejected" xml:space="preserve">
+    <value>Ora e këtij kompjuteri është e gabuar, prandaj nuk mund të nënshkruhet asnjë kupon fiskal. Korrigjoni datën dhe orën e Windows-it: korrigjimet e vogla përpara dhe prapa rregullohen pas rreth një minute; një kërcim i madh përpara kërkon rinisjen e PAKO-s.</value>
+  </data>
+  <data name="PosSefRegisterRestored" xml:space="preserve">
+    <value>Të dhënat fiskale të kësaj arke erdhën nga një kopje rezervë, prandaj ajo nuk mund të lëshojë më kupona. Krijoni një arkë të re (regjistër të ri) dhe regjistrojeni për të vazhduar shitjen.</value>
+  </data>
+  <data name="SyncPairingCodeInvalid" xml:space="preserve">
+    <value>Ky kod çiftimi është i gabuar ose ka skaduar. Krijoni një të ri në cloud.</value>
+  </data>
+  <data name="SyncHomeRevoked" xml:space="preserve">
+    <value>Ky kompjuter nuk është më i çiftuar me cloud-in. Çiftojeni përsëri.</value>
+  </data>
+  <data name="WarehouseHomedElsewhere" xml:space="preserve">
+    <value>Kjo magazinë menaxhohet në një kompjuter tjetër. Kërkoni një transferim në vend të kësaj.</value>
+  </data>
+  <data name="SyncNotPaired" xml:space="preserve">
+    <value>Ky kompjuter nuk është çiftuar me cloud-in. Çiftojeni së pari.</value>
+  </data>
+  <data name="SyncNotEnabledHere" xml:space="preserve">
+    <value>Sinkronizimi i stokut nuk është aktivizuar në këtë server.</value>
+  </data>
+  <data name="WarehouseHasCloudStock" xml:space="preserve">
+    <value>Kjo magazinë ka tashmë lëvizje stoku në cloud, prandaj nuk mund t'i caktohet një kompjuteri.</value>
+  </data>
+  <data name="SyncHomeUnknown" xml:space="preserve">
+    <value>Ky kompjuter nuk është i regjistruar për këtë kompani.</value>
+  </data>
+  <data name="SyncPayloadInvalid" xml:space="preserve">
+    <value>Paketa e sinkronizimit përmban një ngjarje që reja nuk e lexon. Asgjë nuk u zbatua.</value>
+  </data>
+  <data name="SyncUnknownEventKind" xml:space="preserve">
+    <value>Paketa e sinkronizimit përmban një lloj ngjarjeje që reja nuk e njeh. Asgjë nuk u zbatua.</value>
+  </data>
+  <data name="SyncPayloadVersionUnsupported" xml:space="preserve">
+    <value>Ky kompjuter dërgon ngjarje sinkronizimi në një version që reja nuk e mbështet. Përditësoni PAKO në këtë kompjuter ose në re.</value>
+  </data>
+  <data name="SyncBatchTooLarge" xml:space="preserve">
+    <value>Paketa e sinkronizimit ka shumë ngjarje. Dërgoni më së shumti 500 njëherësh.</value>
+  </data>
+  <data name="SyncEpochClosed" xml:space="preserve">
+    <value>Kjo epokë sinkronizimi është mbyllur tashmë. Hapni një të re.</value>
+  </data>
+  <data name="SyncCloudUnreachable" xml:space="preserve">
+    <value>Cloud-i nuk arrihet. Ndryshimet e stokut ruhen në këtë kompjuter dhe dërgohen kur të kthehet lidhja.</value>
+  </data>
+  <data name="SyncRefused" xml:space="preserve">
+    <value>Cloud-i i refuzoi ndryshimet e stokut nga ky kompjuter. Ato ruhen këtu dhe dërgohen përsëri më vonë.</value>
+  </data>
+  <data name="SyncCloudError" xml:space="preserve">
+    <value>Cloud-i u përgjigj në mënyrë të papritur. Ndryshimet e stokut ruhen në këtë kompjuter dhe dërgohen përsëri më vonë.</value>
+  </data>
+  <data name="UnmappedItem" xml:space="preserve">
+    <value>Një artikull në këtë kompjuter nuk njihet në cloud. Ndryshimet e stokut presin derisa artikulli të lidhet.</value>
+  </data>
+  <data name="UnmappedWarehouse" xml:space="preserve">
+    <value>Një depo në këtë kompjuter nuk njihet në cloud. Ndryshimet e stokut presin derisa depoja të lidhet.</value>
+  </data>
+  <data name="MasterDataOwnedByCloud" xml:space="preserve">
+    <value>Artikujt, çmimet dhe tatimet për këtë kompjuter menaxhohen në cloud. Ndryshojini atje.</value>
+  </data>
+  <data name="SyncOfflineAfterHoursInvalid" xml:space="preserve">
+    <value>Alarmi për mungesë lidhjeje duhet të jetë nga 1 deri në 168 orë.</value>
+  </data>
+  <data name="Email_SyncHomeOffline_Subject" xml:space="preserve">
+    <value>{company}: {home} nuk është lajmëruar prej {hours} orësh</value>
+  </data>
+  <data name="Email_SyncHomeOffline_Body" xml:space="preserve">
+    <value>Kompjuteri {home} në {company} u lajmërua në cloud për herë të fundit më {lastSeen} (UTC). Shitjet vazhdojnë pa lidhje, por stoku dhe kuponët arrijnë në cloud vetëm kur lidhja kthehet.
+
+Kontrolloni kompjuterin dhe lidhjen me internet: {appUrl}/sync/homes</value>
+  </data>
+  <data name="Email_SyncHomeClockSkew_Subject" xml:space="preserve">
+    <value>{company}: ora e {home} ndryshon me {minutes} minuta</value>
+  </data>
+  <data name="Email_SyncHomeClockSkew_Body" xml:space="preserve">
+    <value>Ora e kompjuterit {home} në {company} ndryshon nga cloud-i me {minutes} minuta. Koha e kuponëve merret nga kjo orë.
+
+Korrigjoni datën dhe orën në kompjuter: {appUrl}/sync/homes</value>
+  </data>
+  <data name="Email_SyncHomeUnsentEvents_Subject" xml:space="preserve">
+    <value>{company}: {home} ka {unsent} lëvizje stoku në pritje</value>
+  </data>
+  <data name="Email_SyncHomeUnsentEvents_Body" xml:space="preserve">
+    <value>Kompjuteri {home} në {company} ka {unsent} lëvizje stoku që nuk kanë arritur në cloud, më e vjetra nga {oldest} (UTC). Stoku i rrjetit për depot e tij është prapa.
+
+Hapni gjendjen e sinkronizimit: {appUrl}/sync/homes</value>
+  </data>
+  <data name="Email_SyncHomeFiscalPending_Subject" xml:space="preserve">
+    <value>{company}: kuponët e {home} kërkojnë vëmendje</value>
+  </data>
+  <data name="Email_SyncHomeFiscalPending_Body" xml:space="preserve">
+    <value>Kompjuteri {home} në {company} ka kuponë fiskalë që ATK nuk i ka pranuar me kohë: {past24h} më të vjetër se 24 orë, {past36h} më të vjetër se 36 orë, {overdue} me afat të kaluar, {rejected} të refuzuar.
+
+Hapni arkën në atë kompjuter dhe zgjidhini: {appUrl}/sync/homes</value>
+  </data>
+  <data name="InterHomeTransferUnavailable" xml:space="preserve">
+    <value>Transferimet ndërmjet dyqaneve kërkojnë një përditësim të modulit të stokut që nuk është instaluar ende.</value>
+  </data>
+  <data name="HomeTransferStateInvalid" xml:space="preserve">
+    <value>Ky transferim nuk mund ta bëjë këtë në gjendjen e tij aktuale.</value>
+  </data>
+  <data name="HomeTransferNotYourHome" xml:space="preserve">
+    <value>Ky transferim i përket një kompjuteri tjetër.</value>
+  </data>
+  <data name="HomeTransferWarehouseInvalid" xml:space="preserve">
+    <value>Zgjidhni dy depo të ndryshme të kësaj kompanie.</value>
+  </data>
+  <data name="HomeTransferSameHome" xml:space="preserve">
+    <value>Të dy depot mbahen në të njëjtin kompjuter. Përdorni një transferim të zakonshëm stoku.</value>
+  </data>
+  <data name="HomeTransferItemUnknown" xml:space="preserve">
+    <value>Një nga artikujt nuk ekziston në këtë kompani.</value>
+  </data>
+  <data name="HomeTransferLinesInvalid" xml:space="preserve">
+    <value>Çdo rresht kërkon një artikull dhe një sasi pozitive, dhe çdo artikull dhe lot mund të shfaqet vetëm një herë.</value>
+  </data>
+  <data name="Export_NetworkStock_Warehouse" xml:space="preserve">
+    <value>Magazina</value>
+  </data>
+  <data name="Export_NetworkStock_InTransit" xml:space="preserve">
+    <value>Në tranzit</value>
+  </data>
+  <data name="Export_NetworkStock_Home" xml:space="preserve">
+    <value>Kompjuteri</value>
+  </data>
+  <data name="Export_NetworkStock_Cloud" xml:space="preserve">
+    <value>Cloud</value>
+  </data>
+  <data name="Export_NetworkStock_Sheet" xml:space="preserve">
+    <value>Stoku i rrjetit</value>
+  </data>
+  <data name="SyncNetworkStockWarehouseUnknown" xml:space="preserve">
+    <value>Ky magazinë nuk i përket kësaj kompanie.</value>
+  </data>
+  <data name="SyncUploadBusy" xml:space="preserve">
+    <value>Dërgimi në cloud është në punë. Provoni përsëri pas pak.</value>
+  </data>
+  <data name="SyncDiscrepancyKindInvalid" xml:space="preserve">
+    <value>Lloj i panjohur mospërputhjeje.</value>
+  </data>
+  <data name="SyncDiscrepancyStateInvalid" xml:space="preserve">
+    <value>Filtri i gjendjes duhet të jetë "open" ose "acknowledged".</value>
+  </data>
+  <data name="SyncNoteTooLong" xml:space="preserve">
+    <value>Shënimi mund të ketë të shumtën 1000 karaktere.</value>
+  </data>
+  <data name="PilotWarehouseHasCloudStock" xml:space="preserve">
+    <value>Kjo magazinë ka ende stok në cloud. Hiqeni nga librat e cloud-it me një dokument stoku, pastaj zbatojeni përsëri.</value>
+  </data>
+  <data name="PilotWarehouseHomedElsewhere" xml:space="preserve">
+    <value>Kjo magazinë është tashmë e caktuar te një kompjuter tjetër. Kthejeni mbrapsht atje së pari.</value>
+  </data>
+  <data name="PilotOpenTransfers" xml:space="preserve">
+    <value>Kjo magazinë ka një transferim të hapur ndërmjet kompjuterëve. Përfundojeni ose anulojeni, pastaj zbatojeni përsëri.</value>
+  </data>
+  <data name="PilotDraftStockDocuments" xml:space="preserve">
+    <value>Kjo magazinë ka dokumente stoku në draft në cloud. Postojini ose fshijini, pastaj zbatojeni përsëri.</value>
+  </data>
+  <data name="PilotHomeNotDrained" xml:space="preserve">
+    <value>Kompjuteri nuk ka përfunduar dërgimin. Prisni derisa të mos ketë ngjarje të padërguara, ose revokojeni, pastaj kthejeni mbrapsht përsëri.</value>
+  </data>
+  <data name="PilotHomeHeartbeatStale" xml:space="preserve">
+    <value>Kompjuteri nuk ka dërguar sinjal në 10 minutat e fundit, prandaj ngjarjet e tij të padërguara nuk dihen. Hapni PAKO në kompjuter dhe prisni të lidhet, ose revokojeni, pastaj kthejeni mbrapsht përsëri.</value>
+  </data>
+  <data name="PilotWarehouseUnknown" xml:space="preserve">
+    <value>Zgjidhni të paktën një magazinë të kësaj kompanie.</value>
   </data>
 </root>

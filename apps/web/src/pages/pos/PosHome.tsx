@@ -302,7 +302,9 @@ function OrderDialog({ orderId, onClose }: { orderId: string; onClose: () => voi
       ) : (
         <p className="text-muted-foreground">{t("common.loading")}</p>
       )}
-      {o?.fiscal?.atkError && <p className="mt-2 text-sm text-destructive">{o.fiscal.atkError}</p>}
+      {o?.fiscal?.atkError && (o.fiscal.atkStatus !== AtkStatus.SefManaged || o.fiscal.atkError.startsWith("SEF:Rejected")) && (
+        <p className="mt-2 text-sm text-destructive">{o.fiscal.atkError}</p>
+      )}
       <AtkRetryButton orderId={orderId} atkStatus={o?.fiscal?.atkStatus} />
       <div className="mt-3 flex justify-end gap-2">
         <Button variant="outline" disabled={!o} onClick={() => printCoupon(ref.current)}>

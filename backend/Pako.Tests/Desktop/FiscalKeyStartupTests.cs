@@ -25,16 +25,18 @@ public sealed class FiscalKeyStartupTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    private WebApplicationFactory<Program> Build(string environment, bool desktop) =>
+    private WebApplicationFactory<Program> Build(string environment, bool desktop, params (string Key, string Value)[] settings) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseEnvironment(environment);
+            if (environment == "Testing") b.UsePakoTesting();
+            else b.UseEnvironment(environment);
             b.UseSetting("ConnectionStrings:Default", _connectionString);
             b.UseSetting("Jwt:Key", new string('k', 48));
             b.UseSetting("Desktop:Enabled", desktop ? "true" : "false");
             b.UseSetting("Desktop:LaunchSecret", "s3cret");
             b.UseSetting("PAKO_FISCAL_KEY", "");
             b.UseWebRoot(_webRoot);
+            foreach (var (key, value) in settings) b.UseSetting(key, value);
         });
 
     private static IFiscalKeyProtector Protector(WebApplicationFactory<Program> f)
@@ -68,10 +70,39 @@ public sealed class FiscalKeyStartupTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Testing_GetsTheNamedDevFallbackKey()
+    public void DevKey_AllowedWithFlag()
     {
         using var factory = Build("Testing", desktop: false);
         var blob = Protector(factory).Protect("pem", Guid.NewGuid());
         Assert.StartsWith("fk1.dev.", blob);
+    }
+
+    [Fact]
+    public void Testing_WithoutFlag_NoDevKey()
+    {
+        using var factory = Build("Testing", desktop: false, (TestHost.AllowDevFiscalKey, "false"));
+        var protector = Protector(factory);
+        Assert.False(((FiscalKeyProtector)protector).HasKey);
+        var ex = Assert.Throws<FiscalKeyNotConfiguredException>(() => protector.Protect("pem", Guid.NewGuid()));
+        Assert.Contains("PAKO_FISCAL_KEY", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("Production", true)]
+    [InlineData("Production", false)]
+    [InlineData("Staging", false)]
+    public void AllowDevFiscalKey_InProduction_RefusesToStart(string environment, bool desktop)
+    {
+        using var factory = Build(environment, desktop, (TestHost.AllowDevFiscalKey, "true"), ("ATK_APPLICATION_ID", "77"), ("ATK_BASE_URL", "https://fiscal.example/"));
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains(TestHost.AllowDevFiscalKey, ex.ToString());
+    }
+
+    [Fact]
+    public void Production_NoKey_StillRefuses()
+    {
+        using var factory = Build("Production", desktop: false, ("ATK_APPLICATION_ID", "77"), ("ATK_BASE_URL", "https://fiscal.example/"));
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains("PAKO_FISCAL_KEY is required in Production", ex.ToString());
     }
 }

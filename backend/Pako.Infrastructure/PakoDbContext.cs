@@ -15,16 +15,22 @@ using Pako.Domain.Shared;
 using Pako.Domain.Tax;
 using Pako.Infrastructure.Audit;
 using Pako.Infrastructure.Identity;
+using Pako.Infrastructure.Sync;
 
 namespace Pako.Infrastructure;
 
 public class PakoDbContext : IdentityUserContext<AppUser, Guid>
 {
     private readonly IAuditContext? _auditContext;
+    private readonly ISyncSide _syncSide;
+    private readonly ISyncCaptureSignal? _captureSignal;
 
-    public PakoDbContext(DbContextOptions<PakoDbContext> options, IAuditContext? auditContext = null) : base(options)
+    public PakoDbContext(DbContextOptions<PakoDbContext> options, IAuditContext? auditContext = null, ISyncSide? syncSide = null,
+        ISyncCaptureSignal? captureSignal = null) : base(options)
     {
         _auditContext = auditContext;
+        _syncSide = syncSide ?? ISyncSide.Off;
+        _captureSignal = captureSignal;
     }
 
     public DbSet<Company> Companies => Set<Company>();
@@ -102,6 +108,8 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
     // docs/POS_PLAN.md
     public DbSet<Pako.Domain.Pos.Store> PosStores => Set<Pako.Domain.Pos.Store>();
     public DbSet<Pako.Domain.Pos.PosRegister> PosRegisters => Set<Pako.Domain.Pos.PosRegister>();
+    public DbSet<Pako.Domain.Pos.SefCredential> SefCredentials => Set<Pako.Domain.Pos.SefCredential>();
+    public DbSet<Pako.Domain.Pos.SefShadowResult> SefShadowResults => Set<Pako.Domain.Pos.SefShadowResult>();
     public DbSet<Pako.Domain.Pos.PosSession> PosSessions => Set<Pako.Domain.Pos.PosSession>();
     public DbSet<Pako.Domain.Pos.PosCashMovement> PosCashMovements => Set<Pako.Domain.Pos.PosCashMovement>();
     public DbSet<Pako.Domain.Pos.PosSessionTender> PosSessionTenders => Set<Pako.Domain.Pos.PosSessionTender>();
@@ -211,6 +219,23 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
     // Two-step payments
     public DbSet<Pako.Domain.Payments.Payment> Payments => Set<Pako.Domain.Payments.Payment>();
 
+    public DbSet<Pako.Domain.Sync.SyncHome> SyncHomes => Set<Pako.Domain.Sync.SyncHome>();
+    public DbSet<Pako.Domain.Sync.SyncHomeCredential> SyncHomeCredentials => Set<Pako.Domain.Sync.SyncHomeCredential>();
+    public DbSet<Pako.Domain.Sync.SyncPairingCode> SyncPairingCodes => Set<Pako.Domain.Sync.SyncPairingCode>();
+    public DbSet<Pako.Domain.Sync.WarehouseHome> WarehouseHomes => Set<Pako.Domain.Sync.WarehouseHome>();
+    public DbSet<Pako.Domain.Sync.SyncHomeEpoch> SyncHomeEpochs => Set<Pako.Domain.Sync.SyncHomeEpoch>();
+    public DbSet<Pako.Domain.Sync.SyncReceivedEvent> SyncReceivedEvents => Set<Pako.Domain.Sync.SyncReceivedEvent>();
+    public DbSet<Pako.Domain.Sync.MirrorStockMove> MirrorStockMoves => Set<Pako.Domain.Sync.MirrorStockMove>();
+    public DbSet<Pako.Domain.Sync.MirrorStockBalance> MirrorStockBalances => Set<Pako.Domain.Sync.MirrorStockBalance>();
+    public DbSet<Pako.Domain.Sync.MirrorFiscalCoupon> MirrorFiscalCoupons => Set<Pako.Domain.Sync.MirrorFiscalCoupon>();
+    public DbSet<Pako.Domain.Sync.SyncDiscrepancy> SyncDiscrepancies => Set<Pako.Domain.Sync.SyncDiscrepancy>();
+    public DbSet<Pako.Domain.Sync.HomeTransfer> HomeTransfers => Set<Pako.Domain.Sync.HomeTransfer>();
+    public DbSet<Pako.Domain.Sync.HomeTransferLine> HomeTransferLines => Set<Pako.Domain.Sync.HomeTransferLine>();
+    public DbSet<Pako.Domain.Sync.SyncMasterChange> SyncMasterChanges => Set<Pako.Domain.Sync.SyncMasterChange>();
+    public DbSet<Pako.Domain.Sync.SyncLink> SyncLinks => Set<Pako.Domain.Sync.SyncLink>();
+    public DbSet<Pako.Domain.Sync.SyncOutboxRow> SyncOutbox => Set<Pako.Domain.Sync.SyncOutboxRow>();
+    public DbSet<Pako.Domain.Sync.SyncIdMap> SyncIdMaps => Set<Pako.Domain.Sync.SyncIdMap>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -233,13 +258,41 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         ValidateStringLengths();
         StampCreator();
         var captured = AuditCapture.Capture(this, _auditContext);
+        List<Pako.Domain.Sync.SyncOutboxRow> outbox;
+        List<Pako.Domain.Sync.SyncMasterChange> masterChanges;
+        try
+        {
+            HomeGuard.Check(this, _syncSide);
+            outbox = SyncCapture.Capture(this, _syncSide);
+            masterChanges = MasterChangeCapture.Capture(this, _syncSide);
+        }
+        catch
+        {
+            DiscardCapturedAudit(captured);
+            throw;
+        }
+
         var pending = PendingAuditEntries();
         if (pending.Count == 0)
         {
-            return base.SaveChanges(acceptAllChangesOnSuccess);
+            int written;
+            try
+            {
+                written = base.SaveChanges(acceptAllChangesOnSuccess);
+            }
+            catch
+            {
+                SyncCapture.Discard(this, outbox);
+                MasterChangeCapture.Discard(this, masterChanges);
+                throw;
+            }
+
+            NotifyCaptured(outbox);
+            return written;
         }
 
         Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
+        int saved;
         try
         {
             transaction = Database.IsNpgsql() && Database.CurrentTransaction is null
@@ -260,18 +313,34 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
                 Chain(pending.Where(e => e.CompanyId == companyId), last?.SequenceNumber, last?.EntryHash);
             }
 
-            var saved = base.SaveChanges(acceptAllChangesOnSuccess);
+            saved = base.SaveChanges(acceptAllChangesOnSuccess);
             transaction?.Commit();
-            return saved;
         }
         catch
         {
             DiscardCapturedAudit(captured);
+            SyncCapture.Discard(this, outbox);
+            MasterChangeCapture.Discard(this, masterChanges);
             throw;
         }
         finally
         {
             transaction?.Dispose();
+        }
+
+        NotifyCaptured(outbox);
+        return saved;
+    }
+
+    private void NotifyCaptured(List<Pako.Domain.Sync.SyncOutboxRow> outbox)
+    {
+        if (outbox.Count == 0 || _captureSignal is null) return;
+        try
+        {
+            _captureSignal.Notify();
+        }
+        catch (Exception)
+        {
         }
     }
 
@@ -282,13 +351,41 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
         ValidateStringLengths();
         StampCreator();
         var captured = AuditCapture.Capture(this, _auditContext);
+        List<Pako.Domain.Sync.SyncOutboxRow> outbox;
+        List<Pako.Domain.Sync.SyncMasterChange> masterChanges;
+        try
+        {
+            await HomeGuard.CheckAsync(this, _syncSide, cancellationToken);
+            outbox = await SyncCapture.CaptureAsync(this, _syncSide, cancellationToken);
+            masterChanges = await MasterChangeCapture.CaptureAsync(this, _syncSide, cancellationToken);
+        }
+        catch
+        {
+            DiscardCapturedAudit(captured);
+            throw;
+        }
+
         var pending = PendingAuditEntries();
         if (pending.Count == 0)
         {
-            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            int written;
+            try
+            {
+                written = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            }
+            catch
+            {
+                SyncCapture.Discard(this, outbox);
+                MasterChangeCapture.Discard(this, masterChanges);
+                throw;
+            }
+
+            NotifyCaptured(outbox);
+            return written;
         }
 
         Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
+        int saved;
         try
         {
             transaction = Database.IsNpgsql() && Database.CurrentTransaction is null
@@ -310,17 +407,17 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
                 Chain(pending.Where(e => e.CompanyId == companyId), last?.SequenceNumber, last?.EntryHash);
             }
 
-            var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
             if (transaction is not null)
             {
                 await transaction.CommitAsync(cancellationToken);
             }
-
-            return saved;
         }
         catch
         {
             DiscardCapturedAudit(captured);
+            SyncCapture.Discard(this, outbox);
+            MasterChangeCapture.Discard(this, masterChanges);
             throw;
         }
         finally
@@ -330,6 +427,9 @@ public class PakoDbContext : IdentityUserContext<AppUser, Guid>
                 await transaction.DisposeAsync();
             }
         }
+
+        NotifyCaptured(outbox);
+        return saved;
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<IEntityType, IProperty[]> StringLimitCache = new();

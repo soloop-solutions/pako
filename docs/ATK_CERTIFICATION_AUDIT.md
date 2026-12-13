@@ -29,7 +29,7 @@ before submitting the formal application.
 ## 2. Protobuf Schema Compliance
 
 ATK's official schema: https://github.com/fiskalizimi/pos-csharp/blob/main/models.proto
-PAKO's schema: `backend/Pako.Fiscal.Xk/Protos/atk_models.proto`
+PAKO's schema: `sef/src/Sef.Fiscal.Xk/Protos/atk_models.proto`
 
 | Message | Field | Type | ATK spec | PAKO | Status |
 |---------|-------|------|----------|------|--------|
@@ -163,10 +163,10 @@ Zapper prohibition (Art. 43): Coupons are immutable once created. `FiscalDocumen
 | Must work offline | Art. 32(3) | Frontend: local quote + localStorage queue; Backend: `CreatedOffline` flag | PASS |
 | 48-hour deadline | Art. 44 | `OfflineDeadline = 48h`, `FiscalDocument.SendBy = IssuedAt + 48h` | PASS |
 | Auto-retry | Art. 44 | `AtkCouponRetryJob` runs every 60s, batch of 20, FIFO by IssuedAt | PASS |
-| Overdue monitoring | Art. 44 | Job logs warning for `SendBy <= now` coupons | PASS |
+| Overdue monitoring | Art. 44 | Job logs warning for `SendBy <= now` coupons. Updated 2026-12-07: the fiscal response also carries a computed `Overdue` flag (AtkStatus Pending and `SendBy` <= server now) and the till shows "Overdue: send to ATK now"; the job claims pending coupons in a transaction with `FOR UPDATE SKIP LOCKED`, so overlapping runs cannot send the same coupon. Updated 2026-12-07 (later): the row lock is no longer held across ATK calls. The claim is one committed `UPDATE ... SKIP LOCKED` that sets a 5-minute lease in `NextRetryAt`; each send then runs outside any transaction under a per-coupon advisory send lock (`PosService.TryBeginSendAsync`) that the job, the post-sale send and the manual retry all take, so no two of them send the same coupon at once (manual retry answers 409 `PosCouponBeingSent`). A new coupon gets `NextRetryAt = now + 2 min` (`PosService.SendGrace`) so the job leaves it to the sale's own send. Not covered: if the process dies after ATK accepted a coupon but before the status is saved, the coupon is sent again after the lease; whether ATK deduplicates a re-sent coupon is unverified | PASS |
 | QR code even offline | Art. 39(3-4) | QR generated at sale time, before ATK confirmation | PASS |
 | ATK unavailable handling | - | `AtkUnavailableException` (5xx/timeout) -> stays Pending | PASS |
-| ATK rejection handling | - | `AtkRejectedException` (4xx) -> Rejected, error stored, no auto-retry | PASS |
+| ATK rejection handling | - | `AtkRejectedException` (4xx) -> Rejected, error stored. Updated 2026-12-07: a rejected coupon is retried automatically with backoff (1, 5, 15, then 60 min, `FiscalDocument.BackoffFor`) up to `MaxRetryAttempts` (10), Doc 4 Art. 26 §5 | PASS |
 | Manual retry | - | `POST /orders/{id}/atk-retry` endpoint | PASS |
 
 ---
@@ -239,7 +239,7 @@ The 41 certified SEF vendors likely implement session-based reports too. **Needs
 | `/ca/verify/{nui}` | POST | Verify business | `AtkFiscalClient.VerifyAsync()` | PASS |
 | `/ca/signcsr` | POST | Sign CSR | `AtkFiscalClient.SignCsrAsync()` | PASS |
 | `/pos/coupon` | POST | Send signed coupon | `AtkFiscalClient.SendPosCouponAsync()` | PASS |
-| `/citizen/coupon` | POST | Send citizen QR | `AtkFiscalClient.SendCitizenCouponAsync()` | IMPLEMENTED but NOT CALLED |
+| `/citizen/coupon` | POST | Send citizen QR | `AtkFiscalClient.SendCitizenCouponAsync()` | IMPLEMENTED but NOT CALLED. Updated 2026-12-07: intentional per T01 (`PosService.cs`): the endpoint is for ATK's citizen mobile app only, so the server never sends it |
 
 ---
 
@@ -257,6 +257,8 @@ The 41 certified SEF vendors likely implement session-based reports too. **Needs
 ---
 
 ## 14. Certification Application Requirements
+
+Status of each item and of the technical controls is generated per commit by `pnpm sef:dossier` (`atk-checklist.md`, `controls.md`; sources `docs/certification/*.json`, runbook `docs/SEF_CUTOVER.md` section 12). The table below is the 2026-12 audit snapshot and is not updated by the script.
 
 Documentation needed for formal submission at https://apps.atk-ks.org/sefaplikimi/Application/Create:
 
@@ -329,7 +331,7 @@ Documentation needed for formal submission at https://apps.atk-ks.org/sefaplikim
 |---|------|--------|---------|
 | 4 | **Map item categories** to ATK's published category codes (not just "TT") | Small | `FiscalCoupon.cs`, item seed |
 | 5 | **Verify unit codes** against ATK's measurement units document | Small | Item seed data |
-| 6 | **Call `SendCitizenCouponAsync`** after PosCoupon acceptance | Tiny | `PosService.cs` |
+| 6 | **Call `SendCitizenCouponAsync`** after PosCoupon acceptance. Updated 2026-12-07: dropped, intentionally not called (T01) | Tiny | `PosService.cs` |
 | 7 | **Calendar-day Z-report**: clarify with ATK if session-based is sufficient for SEF | Research | — |
 
 ### Must complete for formal application (P2)
@@ -366,7 +368,7 @@ Based on the 41 certified SEFs (Zen365, Kendrix, ProBooks, BeProg, ShariX, etc.)
 
 **Conclusion:** PAKO's technical implementation scores **96%** against ATK's requirements. The
 core fiscal engine (protobuf, signing, certificates, offline queue, receipt, audit) is complete
-and correct. The remaining gaps are: (1) item category code mapping, (2) citizen coupon sending,
+and correct. The remaining gaps are: (1) item category code mapping, (2) citizen coupon sending (Updated 2026-12-07: intentionally not sent, T01),
 (3) verifying a few type/encoding details against the live ATK test endpoint, and (4) the
 certification documentation package which is ~20% complete.
 
@@ -384,7 +386,7 @@ implementation's own and needs checking against the regulation before it goes in
 
 | Neni | Requirement (as analysed) | Implementation | Status |
 |------|---------------------------|----------------|--------|
-| 25.5.1 | Fiscal data is write-once | Trigger `trg_fiscal_documents_write_once` (migration `AtkSecurityHardening`) rejects UPDATE of Id, CompanyId, RegisterId, OrderId, Type, CouponId, DailyNumber, ReferenceCouponId, VerificationNo, IssuedAt, PosCouponDetails, Signature, QrCode, CreatedAt. Only AtkStatus, AtkTransactionNo, AtkError, SentAt, Attempts and SendBy change. `pos_register_certificate_history` is write-once too. A till can no longer mark a coupon Accepted: `SentToAtk`/`AtkTransactionNo` from the client are ignored and the server always sends | Met |
+| 25.5.1 | Fiscal data is write-once | Trigger `trg_fiscal_documents_write_once` (migration `AtkSecurityHardening`) rejects UPDATE of Id, CompanyId, RegisterId, OrderId, Type, CouponId, DailyNumber, ReferenceCouponId, VerificationNo, IssuedAt, PosCouponDetails, Signature, QrCode, CreatedAt. Only AtkStatus, AtkTransactionNo, AtkError, SentAt, Attempts and SendBy change. Updated 2026-12-07: `NextRetryAt` (retry schedule and claim lease) also changes and is deliberately not write-once. `pos_register_certificate_history` is write-once too. A till can no longer mark a coupon Accepted: `SentToAtk`/`AtkTransactionNo` from the client are ignored and the server always sends | Met |
 | 25.5.2 | Fiscal data cannot be deleted | The same triggers reject every DELETE; statement-level `BEFORE TRUNCATE` triggers protect `fiscal_documents`, `audit_entries` and `pos_register_certificate_history`. Cancellations and returns are new coupons. A register that issued a non-Training coupon cannot be switched back to Training | Met in code; see "Database roles" for the residual risk |
 | 25.5.3 | Audit logs are encrypted and integrity-controlled | Integrity: `[Audited]` on `FiscalDocument` and `PosRegister` writes hash-chained `audit_entries` rows (append-only and no-truncate triggers, `audit/verify`); semantic events `AtkOnboarded`, `CertificateSaved`, `FiscalModeChanged`, `AtkRetry`, `LateOfflineCoupon`. Signed payloads and the key column are excluded from audit rows. Encryption of the audit log is not done by the application | Integrity met; encryption at rest not met (OPEN) |
 | 24, 25.17 | to confirm | Not mapped in this change | To confirm |

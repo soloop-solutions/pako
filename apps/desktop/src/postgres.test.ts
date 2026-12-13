@@ -120,6 +120,7 @@ describe('postgres', () => {
     expect(joined).toContain('listen_addresses=127.0.0.1')
     expect(joined).toContain('shared_buffers=128MB')
     expect(joined).toContain('max_connections=50')
+    expect(joined).toContain('-c idle_in_transaction_session_timeout=10min')
     expect(calls[0]!.args).toContain('5555')
   })
 

@@ -3,13 +3,14 @@ using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Pako.Api.Contracts;
 using Pako.Api.Controllers;
 using Pako.Api.Services;
 using Pako.Api.Services.Fiscal;
 using Pako.Domain.Pos;
-using Pako.Fiscal.Xk;
+using Sef.Fiscal.Xk;
 
 namespace Pako.Tests;
 
@@ -73,6 +74,26 @@ public partial class PosTests
             var late = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, offline)!).Value!;
             Assert.Equal((TillNow.AddHours(-3), TillNow), (late.OrderedAt, late.Fiscal!.IssuedAt));
         }
+    }
+
+    [Fact]
+    public async Task ServerSignedCoupon_WithAnExpiredCertificate_IsRefusedBeforeSigning_Neni26_5()
+    {
+        var c = await SeedAsync();
+        var (_, register) = await SetupAsync(c, FiscalMode.Sef);
+        var session = await OpenAsync(c, register.Id);
+        using var key = FiscalPki.GenerateKey();
+        var request = new CertificateRequest("C=RKS, O=811234567, OU=1, L=1, CN=X", key, HashAlgorithmName.SHA256);
+        using var expired = request.CreateSelfSigned(TillNow.AddYears(-2), TillNow.AddDays(-1));
+        var entity = await c.Db.PosRegisters.SingleAsync();
+        entity.CertificatePem = expired.ExportCertificatePem();
+        entity.EncryptedPrivateKeyPem = Keys.Protect(key.ExportECPrivateKeyPem(), entity.Id);
+        await c.Db.SaveChangesAsync();
+
+        var refused = Assert.IsAssignableFrom<ObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) }))!);
+        Assert.Equal(400, refused.StatusCode);
+        Assert.Equal(Msg("PosCertificateExpired"), refused.Value);
+        Assert.Empty(await c.Db.FiscalDocuments.AsNoTracking().ToListAsync());
     }
 
     [Fact]
@@ -337,6 +358,38 @@ public partial class PosTests
     }
 
     [Fact]
+    public async Task FiscalResponse_PendingPastSendBy_IsOverdue_Neni44_5()
+    {
+        var c = await SeedAsync();
+        var (_, register) = await SetupAsync(c, FiscalMode.Sef);
+        var session = await OpenAsync(c, register.Id);
+        var (key, certificate) = TillCertificate(811234567);
+        using (key)
+        {
+            Assert.IsType<OkObjectResult>(await Upload(c, register.Id, certificate));
+            Assert.IsAssignableFrom<ObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) },
+                fiscal: SignedCoupon(key, PosService.CouponIdFor(1, 1, 1), 1m, 236m))));
+            var order = await c.Db.PosOrders.AsNoTracking().Include(o => o.Lines).Include(o => o.Payments).SingleAsync();
+            var doc = await c.Db.FiscalDocuments.AsNoTracking().SingleAsync();
+            var pos = new PosService(c.Db, new StockService(c.Db, new NullStringLocalizer<Pako.Api.ErrorMessages>()), new NullStringLocalizer<Pako.Api.ErrorMessages>(),
+                new AtkFiscalClient(new HttpClient { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<PosService>.Instance, new AtkOptions { ApplicationId = 77 }, Keys,
+                new Pako.Api.Services.Sef.InProcessSefGateway(new Sef.Fiscal.Xk.Issuing.CouponIssuer(new EfFiscalNumbering(c.Db), SignatureEncoding.Der)), new FixedClock(TillNow));
+
+            doc.AtkStatus = AtkStatus.Pending;
+            doc.SendBy = TillNow.AddHours(-1);
+            Assert.True((await pos.ToResponseAsync(order, doc)).Fiscal!.Overdue);
+
+            doc.SendBy = TillNow.AddHours(1);
+            Assert.False((await pos.ToResponseAsync(order, doc)).Fiscal!.Overdue);
+
+            doc.AtkStatus = AtkStatus.Accepted;
+            doc.SendBy = TillNow.AddHours(-1);
+            Assert.False((await pos.ToResponseAsync(order, doc)).Fiscal!.Overdue);
+        }
+    }
+
+    [Fact]
     public async Task AtkError_IsTruncatedToTheColumnMax()
     {
         var c = await SeedAsync();
@@ -349,7 +402,8 @@ public partial class PosTests
             var handler = new LongErrorAtk();
             var pos = new PosService(c.Db, new StockService(c.Db, new NullStringLocalizer<Pako.Api.ErrorMessages>()), new NullStringLocalizer<Pako.Api.ErrorMessages>(),
                 new AtkFiscalClient(new HttpClient(handler) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }),
-                Microsoft.Extensions.Logging.Abstractions.NullLogger<PosService>.Instance, new AtkOptions(), Keys, new FixedClock(TillNow));
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<PosService>.Instance, new AtkOptions { ApplicationId = 77 }, Keys,
+                new Pako.Api.Services.Sef.InProcessSefGateway(new Sef.Fiscal.Xk.Issuing.CouponIssuer(new EfFiscalNumbering(c.Db), SignatureEncoding.Der)), new FixedClock(TillNow));
             var controller = As(new PosController(c.Db, pos, null!, new NullStringLocalizer<Pako.Api.ErrorMessages>(), Pako.Api.Authorization.CompanyAccessContext.Unrestricted(), Operators(c)), c.UserId);
             var result = await controller.SubmitOrder(c.Id, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) },
                 fiscal: SignedCoupon(key, PosService.CouponIdFor(1, 1, 1), 1m, 236m)));
@@ -357,6 +411,216 @@ public partial class PosTests
             var doc = await c.Db.FiscalDocuments.AsNoTracking().SingleAsync();
             Assert.Equal((AtkStatus.Rejected, 1000), (doc.AtkStatus, doc.AtkError!.Length));
         }
+    }
+
+    private sealed class SlowAcceptingAtk : HttpMessageHandler
+    {
+        private int _calls;
+        public int Calls => _calls;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var n = Interlocked.Increment(ref _calls);
+            await Task.Delay(300, cancellationToken);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"message\":\"ok\",\"transaction_id\":" + (1000 + n) + "}", System.Text.Encoding.UTF8, "application/json"),
+            };
+        }
+    }
+
+    private IServiceProvider RetryScope(Pako.Infrastructure.PakoDbContext db, HttpMessageHandler handler)
+    {
+        var pos = new PosService(db, new StockService(db, new NullStringLocalizer<Pako.Api.ErrorMessages>()), new NullStringLocalizer<Pako.Api.ErrorMessages>(),
+            new AtkFiscalClient(new HttpClient(handler) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<PosService>.Instance, new AtkOptions { ApplicationId = 77 }, Keys,
+            new Pako.Api.Services.Sef.InProcessSefGateway(new Sef.Fiscal.Xk.Issuing.CouponIssuer(new EfFiscalNumbering(db), SignatureEncoding.Der)), new FixedClock(TillNow));
+        return new Microsoft.Extensions.DependencyInjection.ServiceCollection()
+            .AddSingleton(db)
+            .AddSingleton(pos)
+            .AddSingleton<Microsoft.Extensions.Logging.ILogger<PosService>>(Microsoft.Extensions.Logging.Abstractions.NullLogger<PosService>.Instance)
+            .BuildServiceProvider();
+    }
+
+    [Fact]
+    public async Task RetryJob_TwoOverlappingRuns_SendEachPendingCouponOnce_Neni44()
+    {
+        var c = await SeedAsync();
+        var (_, register) = await SetupAsync(c, FiscalMode.Sef);
+        var session = await OpenAsync(c, register.Id);
+        var (key, certificate) = TillCertificate(811234567);
+        using (key)
+        {
+            Assert.IsType<OkObjectResult>(await Upload(c, register.Id, certificate));
+            for (var n = 1; n <= 3; n++)
+            {
+                var r = Assert.IsAssignableFrom<ObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) },
+                    fiscal: SignedCoupon(key, PosService.CouponIdFor(1, 1, n), 1m, 236m))));
+                Assert.True(r.Value is PosOrderResponse, r.StatusCode + " " + r.Value);
+            }
+        }
+        await c.Db.Database.ExecuteSqlRawAsync("UPDATE fiscal_documents SET \"NextRetryAt\" = NULL");
+        Assert.Equal(3, await c.Db.FiscalDocuments.CountAsync(d => d.AtkStatus == AtkStatus.Pending));
+
+        var handler = new SlowAcceptingAtk();
+        await using var other = PostgresTestDatabase.CreateAdditionalContext(c.Db);
+        await Task.WhenAll(
+            AtkCouponRetryJob.RunAsync(RetryScope(c.Db, handler), CancellationToken.None),
+            AtkCouponRetryJob.RunAsync(RetryScope(other, handler), CancellationToken.None));
+
+        Assert.Equal(3, handler.Calls);
+        Assert.Equal(3, await c.Db.FiscalDocuments.AsNoTracking().CountAsync(d => d.AtkStatus == AtkStatus.Accepted));
+    }
+
+    private sealed class AcceptingAtk : HttpMessageHandler
+    {
+        private int _calls;
+        public int Calls => _calls;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var n = Interlocked.Increment(ref _calls);
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"message\":\"ok\",\"transaction_id\":" + (2000 + n) + "}", System.Text.Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
+    private sealed class LeaseObservingAtk(Pako.Infrastructure.PakoDbContext observer) : HttpMessageHandler
+    {
+        public List<DateTime?> Leases { get; } = [];
+        public Exception? LockError { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var rows = await observer.FiscalDocuments.FromSqlRaw("SELECT * FROM fiscal_documents FOR UPDATE NOWAIT").AsNoTracking().ToListAsync(cancellationToken);
+                Leases.AddRange(rows.Select(r => r.NextRetryAt));
+            }
+            catch (Exception ex)
+            {
+                LockError = ex;
+            }
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"message\":\"ok\",\"transaction_id\":3001}", System.Text.Encoding.UTF8, "application/json"),
+            };
+        }
+    }
+
+    private async Task<FiscalDocument> PendingCouponAsync(Co c)
+    {
+        var (_, register) = await SetupAsync(c, FiscalMode.Sef);
+        var session = await OpenAsync(c, register.Id);
+        var (key, certificate) = TillCertificate(811234567);
+        using (key)
+        {
+            Assert.IsType<OkObjectResult>(await Upload(c, register.Id, certificate));
+            var r = Assert.IsAssignableFrom<ObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) },
+                fiscal: SignedCoupon(key, PosService.CouponIdFor(1, 1, 1), 1m, 236m))));
+            Assert.True(r.Value is PosOrderResponse, r.StatusCode + " " + r.Value);
+        }
+        return await c.Db.FiscalDocuments.AsNoTracking().SingleAsync();
+    }
+
+    [Fact]
+    public async Task RetryJob_SkipsACouponInsideTheGraceWindow_Neni44()
+    {
+        var c = await SeedAsync();
+        var (_, register) = await SetupAsync(c, FiscalMode.Sef);
+        var session = await OpenAsync(c, register.Id);
+        var (key, certificate) = TillCertificate(811234567);
+        await using var other = PostgresTestDatabase.CreateAdditionalContext(c.Db);
+        using (key)
+        {
+            Assert.IsType<OkObjectResult>(await Upload(c, register.Id, certificate));
+            var issuedAt = DateTime.UtcNow;
+            var request = Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) }, fiscal: SignedCoupon(key, PosService.CouponIdFor(1, 1, 1), 1m, 236m));
+            var company = await c.Db.Companies.FirstAsync(x => x.Id == c.Id);
+            var registerRow = await c.Db.PosRegisters.AsNoTracking().FirstAsync(r => r.Id == register.Id);
+            var store = await c.Db.PosStores.AsNoTracking().FirstAsync(s => s.Id == registerRow.StoreId);
+            var sessionRow = await c.Db.PosSessions.FirstAsync(s => s.Id == session.Id);
+            var pos = RetryScope(c.Db, new AcceptingAtk()).GetRequiredService<PosService>();
+            await pos.SubmitOrderAsync(company, registerRow, store, sessionRow, request, c.UserId, "Tester", null);
+            await c.Db.SaveChangesAsync();
+            var doc = await c.Db.FiscalDocuments.AsNoTracking().SingleAsync();
+            Assert.Equal(AtkStatus.Pending, doc.AtkStatus);
+            Assert.InRange(doc.NextRetryAt!.Value, issuedAt + PosService.SendGrace - TimeSpan.FromSeconds(5), DateTime.UtcNow + PosService.SendGrace);
+        }
+
+        var handler = new AcceptingAtk();
+        await AtkCouponRetryJob.RunAsync(RetryScope(other, handler), CancellationToken.None);
+        Assert.Equal(0, handler.Calls);
+
+        await c.Db.Database.ExecuteSqlRawAsync("UPDATE fiscal_documents SET \"NextRetryAt\" = now() - interval '1 second'");
+        await AtkCouponRetryJob.RunAsync(RetryScope(other, handler), CancellationToken.None);
+        Assert.Equal(1, handler.Calls);
+        Assert.Equal(AtkStatus.Accepted, (await c.Db.FiscalDocuments.AsNoTracking().SingleAsync()).AtkStatus);
+    }
+
+    [Fact]
+    public async Task RetryJob_ClaimLeaseIsCommittedBeforeTheSend_Neni44()
+    {
+        var c = await SeedAsync();
+        await PendingCouponAsync(c);
+        await c.Db.Database.ExecuteSqlRawAsync("UPDATE fiscal_documents SET \"NextRetryAt\" = NULL");
+
+        await using var observer = PostgresTestDatabase.CreateAdditionalContext(c.Db);
+        var handler = new LeaseObservingAtk(observer);
+        var start = DateTime.UtcNow;
+        await AtkCouponRetryJob.RunAsync(RetryScope(c.Db, handler), CancellationToken.None);
+
+        Assert.Null(handler.LockError);
+        var lease = Assert.Single(handler.Leases);
+        Assert.True(lease >= start + AtkCouponRetryJob.ClaimLease - TimeSpan.FromSeconds(5), $"lease {lease:O}, start {start:O}");
+        Assert.Equal(AtkStatus.Accepted, (await c.Db.FiscalDocuments.AsNoTracking().SingleAsync()).AtkStatus);
+    }
+
+    [Fact]
+    public async Task AtkRetry_ReturnsConflict_WhenTheCouponIsBeingSent()
+    {
+        var c = await SeedAsync();
+        var doc = await PendingCouponAsync(c);
+        var attempts = doc.Attempts;
+
+        await using var other = PostgresTestDatabase.CreateAdditionalContext(c.Db);
+        var sender = RetryScope(other, new AcceptingAtk()).GetRequiredService<PosService>();
+        Assert.True(await sender.TryBeginSendAsync(doc.Id));
+        try
+        {
+            var refused = await Pos(c).AtkRetry(c.Id, doc.OrderId);
+            var conflict = Assert.IsType<ConflictObjectResult>(refused.Result);
+            Assert.Equal(Msg("PosCouponBeingSent"), conflict.Value);
+            Assert.Equal(attempts, (await c.Db.FiscalDocuments.AsNoTracking().SingleAsync()).Attempts);
+        }
+        finally
+        {
+            await sender.EndSendAsync(doc.Id);
+        }
+
+        var retried = await Pos(c).AtkRetry(c.Id, doc.OrderId);
+        Assert.IsType<OkObjectResult>(retried.Result);
+        Assert.Equal(attempts + 1, (await c.Db.FiscalDocuments.AsNoTracking().SingleAsync()).Attempts);
+    }
+
+    [Fact]
+    public async Task ServerSignedCoupon_WithAMalformedStoredCertificate_IsRefusedNot500_Neni26_5()
+    {
+        var c = await SeedAsync();
+        var (_, register) = await SetupAsync(c, FiscalMode.Sef);
+        var session = await OpenAsync(c, register.Id);
+        using var key = FiscalPki.GenerateKey();
+        var entity = await c.Db.PosRegisters.SingleAsync();
+        entity.CertificatePem = "-----BEGIN CERTIFICATE-----\nbm90IGEgY2VydGlmaWNhdGU=\n-----END CERTIFICATE-----";
+        entity.EncryptedPrivateKeyPem = Keys.Protect(key.ExportECPrivateKeyPem(), entity.Id);
+        await c.Db.SaveChangesAsync();
+
+        var refused = Assert.IsAssignableFrom<ObjectResult>(await Submit(c, Sale(c, session.Id, 1m, new List<PosPaymentRequest> { new(c.Cash, 236m) }))!);
+        Assert.Equal(400, refused.StatusCode);
+        Assert.Equal(Msg("PosCertificateInvalid"), refused.Value);
+        Assert.Empty(await c.Db.FiscalDocuments.AsNoTracking().ToListAsync());
     }
 
     private sealed class LongErrorAtk : HttpMessageHandler

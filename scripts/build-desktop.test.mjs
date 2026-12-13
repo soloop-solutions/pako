@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { DEV_LICENSE_PUBLIC_KEY, VC_RUNTIME_DLLS, buildPaths, cscLinkIsPath, dotnetPublishArgs, licenseKeyGuard, parseLicensePublicKey, planSteps, pnpmCommand, runSteps, signingEnv, vcRuntimeDir, webBuildEnv } from './build-desktop.mjs'
+import { ATK_TEST_HOST, DEV_LICENSE_PUBLIC_KEY, SEF_PUBLISHED_FILES, atkConfigGuard, isAtkTestHost, sefPublishArgs, VC_RUNTIME_DLLS, buildPaths, cscLinkIsPath, dotnetPublishArgs, licenseKeyGuard, parseLicensePublicKey, planSteps, pnpmCommand, runSteps, signingEnv, vcRuntimeDir, webBuildEnv } from './build-desktop.mjs'
 
 const root = path.join(path.sep, 'repo with space')
 const paths = buildPaths(root)
@@ -19,6 +19,7 @@ function recorder({ failOn } = {}) {
     copyDir: async (from, to) => record(`copy ${path.relative(root, from)} -> ${path.relative(root, to)}`),
     requireFile: async (p) => record(`require ${path.relative(root, p)}`),
     copyFile: async (from, to) => record(`copyFile ${from} -> ${path.relative(root, to)}`),
+    writeFile: async (p, content) => record(`write ${path.relative(root, p)} ${content}`),
   }
   const fetchPg = async ({ outDir }) => record(`fetch-postgres ${path.relative(root, outDir)}`)
   return { calls, run, files, fetchPg }
@@ -39,6 +40,7 @@ test('Build_RunsStepsInOrder', async () => {
   await runSteps(planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey, log: () => {} }), () => {})
 
   const api = path.join('apps', 'desktop', 'resources', 'api')
+  const sef = path.join('apps', 'desktop', 'resources', 'sef')
   assert.deepEqual(r.calls, [
     `remove ${api}`,
     `run dotnet publish ${paths.apiProject} -r win-x64 --self-contained -c Release -o ${paths.apiOut} @.`,
@@ -47,6 +49,10 @@ test('Build_RunsStepsInOrder', async () => {
     `require ${path.join('apps', 'web', 'dist', 'index.html')}`,
     `remove ${path.join(api, 'wwwroot')}`,
     `copy ${path.join('apps', 'web', 'dist')} -> ${path.join(api, 'wwwroot')}`,
+    `remove ${sef}`,
+    `run dotnet ${sefPublishArgs(paths).join(' ')} @.`,
+    `require ${path.join(sef, 'Sef.Local.exe')}`,
+    `require ${path.join(sef, 'e_sqlite3.dll')}`,
     `fetch-postgres ${path.join('apps', 'desktop', 'resources', 'pg')}`,
     ...['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll'].map(
       (dll) => `copyFile ${path.join('/crt', dll)} -> ${path.join('apps', 'desktop', 'resources', 'pg', 'bin', dll)}`,
@@ -178,4 +184,115 @@ test('Build_LicenseKey_ProductionKeyPasses_MalformedFileFails', () => {
   assert.equal(licenseKeyGuard({ source: keySource(productionKey), env: {} }), null)
   assert.throws(() => licenseKeyGuard({ source: 'public static class LicensePublicKey {}', env: {} }), /32 bytes/)
   assert.throws(() => licenseKeyGuard({ source: keySource(productionKey.slice(0, 31)), env: {} }), /32 bytes/)
+})
+
+const atkEnv = {
+  PAKO_DESKTOP_SEF_ATK_APPLICATION_ID: '4711',
+  PAKO_DESKTOP_SEF_ATK_BASE_URL: 'https://fiskalizimi.atk-ks.org/api',
+}
+
+test('planSteps includes the Sef.Local publish', async () => {
+  const r = recorder()
+  const steps = planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey, log: () => {} })
+  const names = steps.map((s) => s.name)
+  assert.ok(names.includes('publish Sef.Local (win-x64, self-contained)'))
+  assert.ok(names.indexOf('publish Sef.Local (win-x64, self-contained)') < names.indexOf('electron-builder (NSIS installer)'))
+  assert.deepEqual(sefPublishArgs(paths), [
+    'publish',
+    path.join(root, 'sef', 'src', 'Sef.Local'),
+    '-r',
+    'win-x64',
+    '--self-contained',
+    '-c',
+    'Release',
+    '-o',
+    paths.sefOut,
+  ])
+  assert.deepEqual(SEF_PUBLISHED_FILES, ['Sef.Local.exe', 'e_sqlite3.dll'])
+})
+
+test('atkConfigGuard: missing env warns and writes nothing', async () => {
+  const guard = atkConfigGuard({ env: {} })
+  assert.equal(guard.config, null)
+  assert.match(guard.warning, /fiscal signing disabled in this build/)
+
+  const r = recorder()
+  const logs = []
+  const steps = planSteps({ paths, env, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey, log: (m) => logs.push(m) })
+  await runSteps(steps, () => {})
+  assert.equal(r.calls.some((c) => c.startsWith('write')), false)
+  assert.match(logs.join('\n'), /fiscal signing disabled in this build/)
+})
+
+test('atkConfigGuard: test host refused without the allow flag', () => {
+  const testEnv = { ...atkEnv, PAKO_DESKTOP_SEF_ATK_BASE_URL: `https://${ATK_TEST_HOST}/api` }
+  assert.throws(() => atkConfigGuard({ env: testEnv }), /PAKO_DESKTOP_SEF_ALLOW_TEST_ATK=1/)
+  assert.throws(() => atkConfigGuard({ env: { ...testEnv, PAKO_DESKTOP_SEF_ALLOW_TEST_ATK: 'yes' } }), /test host/)
+  assert.equal(atkConfigGuard({ env: { ...testEnv, PAKO_DESKTOP_SEF_ALLOW_TEST_ATK: '1' } }).config.baseUrl, testEnv.PAKO_DESKTOP_SEF_ATK_BASE_URL)
+
+  const r = recorder()
+  assert.throws(() => planSteps({ paths, env: { ...env, ...testEnv }, run: r.run, files: r.files, fetchPg: r.fetchPg, readLicenseKey, log: () => {} }), /test host/)
+  assert.deepEqual(r.calls, [])
+})
+
+test('atkConfigGuard: test host spelled with case, userinfo, port or trailing dots is still refused', () => {
+  for (const baseUrl of [
+    'https://FISKALIZIMI-TEST.ATK-KS.ORG/api',
+    'https://user:pass@fiskalizimi-test.atk-ks.org/api',
+    'https://fiskalizimi-test.atk-ks.org:8443/api',
+    'https://fiskalizimi-test.atk-ks.org./api',
+    'https://fiskalizimi-test.atk-ks.org../api',
+  ]) {
+    assert.equal(isAtkTestHost(baseUrl), true, baseUrl)
+    assert.throws(() => atkConfigGuard({ env: { ...atkEnv, PAKO_DESKTOP_SEF_ATK_BASE_URL: baseUrl } }), /test host/, baseUrl)
+  }
+  for (const baseUrl of ['https://fiskalizimi.atk-ks.org', 'https://fiskalizimi-test.atk-ks.org.evil.example']) {
+    assert.equal(isAtkTestHost(baseUrl), false, baseUrl)
+  }
+})
+
+test('atkConfigGuard: writes atk.json with the given values', async () => {
+  const pem = '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----'
+  const r = recorder()
+  const steps = planSteps({
+    paths,
+    env: { ...env, ...atkEnv, PAKO_DESKTOP_SEF_ATK_CA_ROOT_PEM: pem },
+    run: r.run,
+    files: r.files,
+    fetchPg: r.fetchPg,
+    readLicenseKey,
+    log: () => {},
+  })
+  await runSteps(steps, () => {})
+  const written = r.calls.find((c) => c.startsWith('write'))
+  const [, file, ...rest] = written.split(' ')
+  assert.equal(file, path.join('apps', 'desktop', 'resources', 'sef', 'atk.json'))
+  assert.deepEqual(JSON.parse(rest.join(' ')), { applicationId: '4711', baseUrl: 'https://fiskalizimi.atk-ks.org/api', caRootPem: pem })
+  const sefPublish = r.calls.findIndex((c) => c.includes('Sef.Local.exe'))
+  assert.ok(r.calls.indexOf(written) > sefPublish)
+
+  const without = atkConfigGuard({ env: atkEnv })
+  assert.deepEqual(without.config, { applicationId: '4711', baseUrl: 'https://fiskalizimi.atk-ks.org/api' })
+})
+
+test('atkConfigGuard: malformed values are refused', () => {
+  const bad = (patch) => () => atkConfigGuard({ env: { ...atkEnv, ...patch } })
+  assert.throws(bad({ PAKO_DESKTOP_SEF_ATK_APPLICATION_ID: '0' }), /applicationId/)
+  assert.throws(bad({ PAKO_DESKTOP_SEF_ATK_APPLICATION_ID: '12a' }), /applicationId/)
+  assert.throws(bad({ PAKO_DESKTOP_SEF_ATK_APPLICATION_ID: '18446744073709551616' }), /applicationId/)
+  assert.doesNotThrow(bad({ PAKO_DESKTOP_SEF_ATK_APPLICATION_ID: '18446744073709551615' }))
+  assert.throws(bad({ PAKO_DESKTOP_SEF_ATK_BASE_URL: 'http://fiskalizimi.atk-ks.org' }), /https/)
+  assert.throws(bad({ PAKO_DESKTOP_SEF_ATK_BASE_URL: 'not a url' }), /https/)
+  assert.throws(bad({ PAKO_DESKTOP_SEF_ATK_CA_ROOT_PEM: 'junk' }), /PEM/)
+  assert.throws(() => atkConfigGuard({ env: { PAKO_DESKTOP_SEF_ATK_APPLICATION_ID: '5' } }), /both/)
+  assert.throws(() => atkConfigGuard({ env: { PAKO_DESKTOP_SEF_ATK_BASE_URL: 'https://x.example' } }), /both/)
+})
+
+test('Build_SefConfig_BundlesTheFolderAndStaysUncommitted', () => {
+  const builder = readFileSync(new URL('../apps/desktop/electron-builder.yml', import.meta.url), 'utf8')
+  assert.match(builder, /- from: resources\/sef\r?\n\s+to: sef/)
+  const ignore = readFileSync(new URL('../.gitignore', import.meta.url), 'utf8')
+  assert.match(ignore, /^apps\/desktop\/resources\/$/m)
+  const nsis = readFileSync(new URL('../apps/desktop/build/installer.nsh', import.meta.url), 'utf8')
+  assert.match(nsis, /fiscal coupons not yet sent to ATK and this PC's fiscal signing keys/)
 })

@@ -1,6 +1,7 @@
 import nodePath from 'node:path'
 import { ChildExitError, type ChildLike, type SpawnFn } from './types'
 import { defaultSpawn } from './spawn'
+import type { SyncSecrets } from './syncSecrets'
 
 export interface ApiOptions {
   exePath: string
@@ -21,12 +22,14 @@ export interface ApiEnvInput {
   dataDir: string
   // "Allow tills on this network": also listen on all interfaces on this port.
   tillPort?: number
+  sef?: { url: string; token: string; atkApplicationId?: string }
+  sync?: SyncSecrets
 }
 
 export function buildApiEnv(input: ApiEnvInput): Record<string, string> {
   const urls = [`http://127.0.0.1:${input.port}`]
   if (input.tillPort !== undefined) urls.push(`http://0.0.0.0:${input.tillPort}`)
-  return {
+  const env: Record<string, string> = {
     Desktop__Enabled: 'true',
     ConnectionStrings__Default: `Host=127.0.0.1;Port=${input.pgPort};Database=pako;Username=postgres;Password=${input.pgPassword}`,
     Jwt__Key: input.jwtKey,
@@ -38,6 +41,21 @@ export function buildApiEnv(input: ApiEnvInput): Record<string, string> {
     Email__Mode: 'Log',
     Email__AppBaseUrl: `http://127.0.0.1:${input.port}`,
   }
+  if (input.sef) {
+    env.Sef__Mode = 'Local'
+    env.Sef__BaseUrl = input.sef.url
+    env.Sef__LocalToken = input.sef.token
+    if (input.sef.atkApplicationId) env.ATK_APPLICATION_ID = input.sef.atkApplicationId
+  }
+  if (input.sync) {
+    env.Sync__CloudUrl = input.sync.cloudUrl
+    env.Sync__HomeId = input.sync.homeId
+    env.Sync__HomeToken = input.sync.token
+    env.Sync__LocalCompanyId = input.sync.localCompanyId
+    env.Sync__CloudCompanyId = input.sync.cloudCompanyId
+    env.Sync__PairedAt = input.sync.pairedAt
+  }
+  return env
 }
 
 export class ApiProcess {

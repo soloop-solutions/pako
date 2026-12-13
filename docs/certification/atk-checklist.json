@@ -1,0 +1,19 @@
+{
+  "items": [
+    { "id": "nui", "title": "NUI / business registration", "status": "done", "doc": "docs/ATK_CERTIFICATION_AUDIT.md" },
+    { "id": "technical-description", "title": "Technical description of SEF", "status": "pending-erion", "doc": "docs/ATK_CERTIFICATION_AUDIT.md" },
+    { "id": "ownership", "title": "Evidence of ownership/authorization", "status": "pending-erion", "doc": "docs/ATK_CERTIFICATION_AUDIT.md" },
+    { "id": "offline-storage", "title": "Description of offline transaction storage", "status": "pending-erion", "doc": "docs/SEF_CUTOVER.md" },
+    { "id": "user-manual", "title": "User manual", "status": "pending-erion", "doc": "docs/ATK_CERTIFICATION_AUDIT.md" },
+    { "id": "installation", "title": "Installation instructions", "status": "pending-erion", "doc": "docs/SEF_CUTOVER.md" },
+    { "id": "audit-manual", "title": "Audit module manual", "status": "pending-erion", "doc": "docs/AUDIT_TRAIL.md" },
+    { "id": "compliance-statement", "title": "Compliance statement", "status": "pending-erion", "doc": "docs/ATK_CERTIFICATION_AUDIT.md" },
+    { "id": "demo-version", "title": "Demonstration version", "status": "pending-erion", "doc": "docs/DEMO_ACCOUNTS.md" },
+    { "id": "components", "title": "List of components and technologies", "status": "pending-erion", "doc": "docs/ARCHITECTURE.md" },
+    { "id": "source-docs", "title": "Source code documentation", "status": "pending-erion", "doc": "docs/ARCHITECTURE.md" },
+    { "id": "atk-credentials", "title": "ATK credentials and ApplicationId for the Desktop entry", "status": "pending-atk", "doc": "docs/SEF_CUTOVER.md" },
+    { "id": "atk-live-tests", "title": "FiscalAtkLiveTests with ATK_LIVE_TEST=true", "status": "pending-atk", "doc": "docs/ATK_CERTIFICATION_AUDIT.md" },
+    { "id": "atk-verifytests", "title": "VerifyTests portal checks", "status": "pending-atk", "doc": "docs/ATK_CERTIFICATION_AUDIT.md" },
+    { "id": "art-7-4-notification", "title": "Art. 7(4) notification question", "status": "pending-atk", "doc": "docs/SEF_CUTOVER.md" }
+  ]
+}

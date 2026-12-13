@@ -9,7 +9,14 @@ export interface BackupInfo {
 export type BackupResult = { ok: true; info: BackupInfo } | { ok: false; error: string }
 
 export type RestoreResult =
-  | { ok: true; verify: { ok: boolean; failures: { companyId: string; reason: string }[] } }
+  | {
+      ok: true
+      verify: { ok: boolean; failures: { companyId: string; reason: string }[] }
+      sef?: 'kept' | 'restored-frozen' | 'none' | 'failed'
+      sefError?: string
+      sefWarning?: string
+      sefReason?: 'has-data' | 'running' | 'unchecked'
+    }
   | { ok: false; error: string }
 
 export interface DesktopBridge {
@@ -46,4 +53,16 @@ export type TillNetworkResult = { ok: true; status: TillNetworkStatus } | { ok: 
 export interface DesktopTillNetworkBridge {
   getTillNetwork(): Promise<TillNetworkStatus>
   setTillNetwork(settings: { enabled: boolean; port: number }): Promise<TillNetworkResult>
+}
+
+export type DesktopSyncStatus =
+  | { paired: false; reason?: 'encryption-unavailable' | 'unreadable' }
+  | { paired: true; homeId: string; cloudUrl: string; cloudCompanyId: string; localCompanyId: string }
+
+export type DesktopSyncResult = { ok: true; status: DesktopSyncStatus } | { ok: false; error: string }
+
+export interface DesktopSyncBridge {
+  syncPair(cloudUrl: string, code: string, localCompanyId: string): Promise<DesktopSyncResult>
+  syncUnpair(): Promise<DesktopSyncResult>
+  syncStatus(): Promise<DesktopSyncStatus>
 }

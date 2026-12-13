@@ -1,0 +1,25 @@
+{
+  "id": "5e7f0000-0000-4000-8000-000000000001",
+  "name": "Prizren store",
+  "lastSeenAt": "2026-12-09T08:00:00+00:00",
+  "offline": false,
+  "clockSkewMs": 120,
+  "unsentEvents": 3,
+  "oldestUnsentAt": "2026-12-09T07:40:00+00:00",
+  "fiscal": {
+    "pending": 1,
+    "past24h": 0,
+    "past36h": 0,
+    "overdue": 0,
+    "rejected": 0
+  },
+  "currentEpochId": "66660000-0000-4000-8000-000000000001",
+  "appliedThrough": 118,
+  "revokedAt": null,
+  "offlineAfterHours": 24,
+  "heldMasterRows": 0,
+  "clockSkew": false,
+  "unsentOld": false,
+  "fiscalAttention": false,
+  "appVersion": "1.4.2"
+}

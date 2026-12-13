@@ -41,11 +41,13 @@ var desktop = builder.Configuration.GetSection(Pako.Api.Desktop.DesktopOptions.S
 builder.Services.AddSingleton(desktop);
 var uploads = Pako.Api.Services.UploadStorage.From(desktop);
 builder.Services.AddSingleton(uploads);
+var syncOptions = Pako.Api.Sync.SyncOptions.From(builder.Configuration, desktop);
 builder.Services.AddControllers(options =>
     {
         options.Filters.Add<Pako.Api.Authorization.ActiveUserFilter>();
         options.Filters.Add<Pako.Api.Services.ExportNumberStyleFilter>();
         if (desktop.Enabled) options.Filters.Add<Pako.Api.Desktop.LicenseEnforcementFilter>();
+        if (syncOptions.Paired) options.Filters.Add<Pako.Api.Sync.CloudOwnedMasterDataFilter>();
     })
     .ConfigureApplicationPartManager(m => m.FeatureProviders.Add(new Pako.Api.Controllers.DesktopControllerFeatureProvider(desktop.Enabled)));
 if (desktop.Enabled)
@@ -160,7 +162,12 @@ builder.Services.AddScoped<Pako.Api.Services.InvoiceDocumentService>();
 // ATK endpoint, application id and fiscal key; docs/ATK_CERTIFICATION_AUDIT.md "Security".
 var strictFiscalConfig = builder.Environment.IsProduction() && !desktop.Enabled;
 var atkOptions = Pako.Api.Services.Fiscal.AtkOptions.From(builder.Configuration, strictFiscalConfig);
-var fiscalKeyProtector = Pako.Api.Services.Fiscal.FiscalKeyProtector.From(builder.Configuration, allowDevFallback: builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"));
+var allowDevFiscalKey = builder.Configuration.GetValue("Pako:AllowDevFiscalKey", false);
+if (allowDevFiscalKey && !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+{
+    throw new InvalidOperationException("Pako:AllowDevFiscalKey is only allowed in Development and Testing. Remove it and set PAKO_FISCAL_KEY.");
+}
+var fiscalKeyProtector = Pako.Api.Services.Fiscal.FiscalKeyProtector.From(builder.Configuration, allowDevFallback: builder.Environment.IsDevelopment() || allowDevFiscalKey);
 if (strictFiscalConfig && !fiscalKeyProtector.HasKey)
 {
     throw new InvalidOperationException("PAKO_FISCAL_KEY is required in Production: a base64-encoded 32-byte key that encrypts the fiscal private keys at rest.");
@@ -169,7 +176,37 @@ builder.Services.AddSingleton(atkOptions);
 builder.Services.AddSingleton<Pako.Api.Services.Fiscal.IFiscalKeyProtector>(fiscalKeyProtector);
 builder.Services.AddSingleton<Pako.Api.Services.Fiscal.AtkClockDriftMonitor>();
 builder.Services.AddTransient<Pako.Api.Services.Fiscal.AtkClockDriftHandler>();
-builder.Services.AddHttpClient<Pako.Fiscal.Xk.AtkFiscalClient>(client =>
+builder.Services.AddScoped<Sef.Fiscal.Xk.Issuing.IFiscalNumbering, Pako.Api.Services.Fiscal.EfFiscalNumbering>();
+builder.Services.AddScoped(sp => new Sef.Fiscal.Xk.Issuing.CouponIssuer(sp.GetRequiredService<Sef.Fiscal.Xk.Issuing.IFiscalNumbering>(), atkOptions.SignatureEncoding));
+var sefMode = Pako.Api.Services.Sef.SefModeOptions.From(builder.Configuration, builder.Environment.IsDevelopment(), desktop.Enabled);
+builder.Services.AddSingleton(sefMode);
+builder.Services.AddScoped<Pako.Api.Services.Sef.InProcessSefGateway>();
+builder.Services.AddScoped<Pako.Api.Services.Sef.SefCredentialStore>();
+if (sefMode.Mode != Pako.Api.Services.Sef.SefMode.InProcess)
+{
+    Pako.Api.Services.Sef.SefClientFactory.AddHttpClient(builder.Services, sefMode.BaseUrl!);
+    builder.Services.AddScoped<Pako.Api.Services.Sef.SefClientFactory>();
+    builder.Services.AddScoped<Pako.Api.Services.Sef.SefCouponSync>();
+}
+builder.Services.AddScoped<Pako.Api.Services.Sef.SefShadowSummary>();
+switch (sefMode.Mode)
+{
+    case Pako.Api.Services.Sef.SefMode.Remote:
+    case Pako.Api.Services.Sef.SefMode.Local:
+        builder.Services.AddScoped<Pako.Api.Services.Sef.ISefGateway, Pako.Api.Services.Sef.HttpSefGateway>();
+        if (builder.Configuration.GetValue("BackgroundJobs:Enabled", true))
+        {
+            builder.Services.AddHostedService<Pako.Api.Services.Sef.SefCouponSyncJob>();
+        }
+        break;
+    case Pako.Api.Services.Sef.SefMode.Shadow:
+        builder.Services.AddScoped<Pako.Api.Services.Sef.ISefGateway, Pako.Api.Services.Sef.ShadowSefGateway>();
+        break;
+    default:
+        builder.Services.AddScoped<Pako.Api.Services.Sef.ISefGateway>(sp => sp.GetRequiredService<Pako.Api.Services.Sef.InProcessSefGateway>());
+        break;
+}
+builder.Services.AddHttpClient<Sef.Fiscal.Xk.AtkFiscalClient>(client =>
 {
     client.BaseAddress = atkOptions.BaseUrl;
     client.Timeout = TimeSpan.FromSeconds(10);
@@ -257,9 +294,51 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 return Task.CompletedTask;
             },
         };
-    });
+    })
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, Pako.Api.Auth.HomeTokenAuthenticationHandler>(
+        Pako.Api.Auth.HomeTokenAuthenticationHandler.SchemeName, _ => { });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(o => o.AddPolicy(Pako.Api.Auth.HomeTokenAuthenticationHandler.Policy, p => p
+    .AddAuthenticationSchemes(Pako.Api.Auth.HomeTokenAuthenticationHandler.SchemeName)
+    .RequireClaim(Pako.Api.Auth.HomeTokenAuthenticationHandler.HomeIdClaim)));
+builder.Services.AddScoped<Pako.Api.Services.Sync.HomeRegistry>();
+builder.Services.AddScoped<Pako.Api.Services.Sync.NetworkStockService>();
+builder.Services.AddSingleton(syncOptions);
+builder.Services.AddScoped<Pako.Api.Services.Sync.SyncLinkService>();
+builder.Services.AddSingleton(_ => new Pako.Api.Services.Sync.EpochWitness(desktop.DataDirectory ?? string.Empty));
+builder.Services.AddScoped<Pako.Api.Services.Sync.HomeEpochs>();
+builder.Services.AddScoped<Pako.Api.Services.Sync.SyncIngest>();
+builder.Services.AddScoped<Pako.Api.Services.Sync.MasterFeed>();
+builder.Services.AddScoped<Pako.Api.Services.Sync.PilotMigration>();
+Pako.Api.Services.Sync.HomeTransfers.Register(builder.Services);
+if (syncOptions.Paired)
+{
+    builder.Services.AddSingleton<Pako.Api.Services.Sync.SyncCaptureSignal>();
+    builder.Services.AddSingleton<Pako.Infrastructure.Sync.ISyncCaptureSignal>(sp => sp.GetRequiredService<Pako.Api.Services.Sync.SyncCaptureSignal>());
+    Pako.Api.Services.Sync.SyncCloudClient.Register(builder.Services, syncOptions);
+    builder.Services.AddScoped<Pako.Api.Services.Sync.IdTranslator>();
+    builder.Services.AddScoped<Pako.Api.Services.Sync.SyncUploader>();
+    builder.Services.AddScoped<Pako.Api.Services.Sync.IUploadRound>(sp => sp.GetRequiredService<Pako.Api.Services.Sync.SyncUploader>());
+    builder.Services.AddScoped<Pako.Api.Services.Sync.SyncHeartbeat>();
+    builder.Services.AddScoped<Pako.Api.Services.Sync.IHeartbeatSender>(sp => sp.GetRequiredService<Pako.Api.Services.Sync.SyncHeartbeat>());
+    builder.Services.AddSingleton<Pako.Api.Services.Sync.MasterPullSignal>();
+    builder.Services.AddScoped<Pako.Api.Services.Sync.MasterApplier>();
+    builder.Services.AddScoped<Pako.Api.Services.Sync.MasterPuller>();
+    if (builder.Configuration.GetValue("BackgroundJobs:Enabled", true))
+    {
+        builder.Services.AddHostedService<Pako.Api.Services.Sync.SyncUploadJob>();
+        builder.Services.AddHostedService<Pako.Api.Services.Sync.CheckpointJob>();
+    }
+}
+if (!desktop.Enabled && builder.Configuration.GetValue<bool>("Sync:CloudEnabled") && builder.Configuration.GetValue("BackgroundJobs:Enabled", true))
+{
+    builder.Services.AddHostedService<Pako.Api.Services.Sync.SyncHomeStatusJob>();
+}
+builder.Services.AddSingleton<Pako.Infrastructure.Sync.ISyncSide>(syncOptions.Paired
+    ? Pako.Infrastructure.Sync.ISyncSide.Home(syncOptions.HomeId!.Value, syncOptions.LocalCompanyId)
+    : !desktop.Enabled && builder.Configuration.GetValue<bool>("Sync:CloudEnabled")
+        ? Pako.Infrastructure.Sync.ISyncSide.Cloud
+        : Pako.Infrastructure.Sync.ISyncSide.Off);
 
 var app = builder.Build();
 
@@ -305,6 +384,11 @@ using (var scope = app.Services.CreateScope())
     }
     // The first administrator, once per database (docs/PLATFORM_ADMIN.md "First run").
     await scope.ServiceProvider.GetRequiredService<PlatformBootstrap>().RunAsync();
+    await scope.ServiceProvider.GetRequiredService<Pako.Api.Services.Sync.SyncLinkService>().EnsureAsync();
+    if (syncOptions.Paired)
+    {
+        await scope.ServiceProvider.GetRequiredService<Pako.Api.Services.Sync.HomeEpochs>().CheckAtStartupAsync();
+    }
 }
 
 // Configure the HTTP request pipeline.

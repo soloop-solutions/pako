@@ -94,6 +94,11 @@ public class GlobalExceptionHandler : IExceptionHandler
             return (StatusCodes.Status400BadRequest, _localizer["DateNotValid"].Value, null);
         }
 
+        if (exception is Pako.Infrastructure.Sync.HomeGuardException)
+        {
+            return (StatusCodes.Status409Conflict, _localizer["WarehouseHomedElsewhere"].Value, "WarehouseHomedElsewhere");
+        }
+
         for (var inner = exception; inner is not null; inner = inner.InnerException)
         {
             if (inner is not PostgresException pg) continue;

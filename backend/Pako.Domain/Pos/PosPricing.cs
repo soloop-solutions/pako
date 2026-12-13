@@ -2,7 +2,7 @@ namespace Pako.Domain.Pos;
 
 // docs/POS_PLAN.md D16 — the one place a till order's money is computed. Prices are VAT-inclusive.
 // VAT is computed per tax letter from that letter's gross total — exactly as the fiscal coupon does
-// (Pako.Fiscal.Xk.CouponBuilder) — then spread over the letter's lines by largest remainder, so the
+// (Sef.Fiscal.Xk.CouponBuilder) — then spread over the letter's lines by largest remainder, so the
 // lines, the coupon and the session's journal entry agree to the cent.
 public static class PosPricing
 {

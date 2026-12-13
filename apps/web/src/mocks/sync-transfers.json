@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "id": "44440000-0000-4000-8000-000000000001",
+      "sourceWarehouseId": "22220000-0000-4000-8000-000000000001",
+      "sourceWarehouseName": "Prizren store",
+      "destinationWarehouseId": "22220000-0000-4000-8000-000000000002",
+      "destinationWarehouseName": "Central warehouse",
+      "sourceHomeId": "5e7f0000-0000-4000-8000-000000000001",
+      "destinationHomeId": null,
+      "state": "Requested",
+      "lineCount": 1,
+      "shippedQuantity": 0,
+      "receivedQuantity": 0,
+      "requestedAt": "2026-12-09T05:00:00+00:00",
+      "requestedBy": "Alice Berisha",
+      "approvedAt": null,
+      "shippedAt": null,
+      "receivedAt": null,
+      "cancelledAt": null,
+      "note": "Restock"
+    }
+  ],
+  "total": 1,
+  "page": 1,
+  "pageSize": 50
+}

@@ -1,0 +1,49 @@
+{
+  "cursor": 42,
+  "items": [
+    {
+      "id": "11110000-0000-4000-8000-000000000001",
+      "code": 1001,
+      "name": "Kafe Lavazza 250g",
+      "unit": "pcs",
+      "type": "Goods",
+      "trackInventory": true,
+      "trackLots": false,
+      "revenueAccountCode": "700100",
+      "expenseAccountCode": "500100",
+      "inventoryAccountCode": "130100",
+      "taxCode": "VAT18",
+      "defaultUnitPrice": 4.5,
+      "isActive": true,
+      "version": 41
+    }
+  ],
+  "priceLists": [
+    {
+      "id": "33330000-0000-4000-8000-000000000001",
+      "name": "Retail",
+      "warehouseId": "22220000-0000-4000-8000-000000000001",
+      "isCustomerList": false,
+      "isActive": true,
+      "version": 42,
+      "lines": [
+        { "itemId": "11110000-0000-4000-8000-000000000001", "price": 4.5, "minQuantity": 1, "validFrom": "2026-12-01" }
+      ]
+    }
+  ],
+  "taxes": [
+    { "code": "VAT18", "name": "VAT 18%", "rate": 18, "type": "Vat", "isActive": true, "version": 40 }
+  ],
+  "warehouses": [
+    {
+      "id": "22220000-0000-4000-8000-000000000001",
+      "code": "PRZ",
+      "name": "Prizren store",
+      "isActive": true,
+      "homeId": "5e7f0000-0000-4000-8000-000000000001",
+      "version": 39
+    }
+  ],
+  "inbox": [],
+  "hasMore": false
+}

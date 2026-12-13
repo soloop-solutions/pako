@@ -72,6 +72,7 @@ export const posEn: Record<string, string> = {
   "pos.atk.pending": "Waiting for ATK",
   "pos.atk.accepted": "Sent to ATK",
   "pos.atk.rejected": "Refused by ATK",
+  "pos.atk.sefManaged": "Handed to the fiscal service",
 
   "till.title": "{register} · {store}",
   "till.exit": "Leave the till",
@@ -166,6 +167,11 @@ export const posEn: Record<string, string> = {
   "till.pay.largeAmount": "The total is {amount} EUR. Are you sure this amount is correct?",
   "till.pay.cashLimit": "Cash above 2,000 € from an individual isn't allowed (since 1 June 2026). Take the rest by card or bank.",
   "till.saleError": "The sale was not recorded.",
+  "till.sefPending.title": "Sale not confirmed",
+  "till.sefPending.body": "The fiscal service did not answer. The coupon may or may not have been issued. Retry the same sale; the basket stays locked until it is recorded or cancelled.",
+  "till.sefPending.retry": "Retry sale",
+  "till.sefPending.cancel": "Cancel sale",
+  "till.sefPending.cancelConfirm": "Cancel this sale? If the fiscal service did issue its coupon, it will show in the orphan coupon report. Do not ring the same sale up again with a different basket.",
   "till.offline": "Offline — sales saved locally, will sync when reconnected",
   "till.offlineBlocked": "No internet connection. This register uses SEF and must be online to issue fiscal coupons.",
   "till.offlineSync": "Syncing {count} offline sale(s)…",
@@ -218,6 +224,7 @@ export const posEn: Record<string, string> = {
   "till.report.byTender": "By payment method",
   "till.report.cashExpected": "Cash expected in drawer",
   "till.report.pendingFiscal": "Coupons waiting for ATK: {count}",
+  "till.report.sefManagedCoupons": "Coupons handed to the fiscal service: {count}",
   "till.report.coupons": "Coupons {first} – {last}",
 
   "coupon.training": "*** TRAINING — NOT A FISCAL COUPON ***",
@@ -244,6 +251,9 @@ export const posEn: Record<string, string> = {
   "coupon.verification": "Verification",
   "coupon.verify": "Scan the QR code to check this coupon with ATK.",
   "coupon.offline": "OFFLINE — will be sent to ATK",
+  "till.fiscal.overdue": "Overdue: send to ATK now",
+  "till.receipt.totalNoTax": "Total without VAT",
+  "till.receipt.subtotal": "Subtotal",
   "coupon.cashGiven": "Cash given",
   "coupon.discount": "Discount",
   "till.noAccess": "You can't sell on this till: your role has no POS write access. Ask an administrator for POS: Write.",
@@ -565,6 +575,7 @@ export const posEn: Record<string, string> = {
   "atk.verifyError": "ATK verification failed",
   "atk.onboardError": "ATK onboarding failed",
   "atk.retry": "Retry ATK",
+  "pos.atk.replaceKeyConfirm": "The signing key of this till cannot be read on this PC. Replace it with a new one? Coupons already signed are kept and still sent.",
 };
 
 export const posSq: Record<string, string> = {
@@ -636,6 +647,7 @@ export const posSq: Record<string, string> = {
   "pos.atk.pending": "Pret dërgimin në ATK",
   "pos.atk.accepted": "Dërguar në ATK",
   "pos.atk.rejected": "Refuzuar nga ATK",
+  "pos.atk.sefManaged": "Dorëzuar shërbimit fiskal",
 
   "till.title": "{register} · {store}",
   "till.exit": "Dil nga arka",
@@ -730,6 +742,11 @@ export const posSq: Record<string, string> = {
   "till.pay.largeAmount": "Totali është {amount} EUR. A jeni i sigurt se kjo shumë është e saktë?",
   "till.pay.cashLimit": "Pagesa në para të gatshme mbi 2.000 € nga një person fizik nuk lejohet (që nga 1 qershori 2026). Pjesën tjetër merreni me kartelë ose bankë.",
   "till.saleError": "Shitja nuk u regjistrua.",
+  "till.sefPending.title": "Shitja nuk u konfirmua",
+  "till.sefPending.body": "Shërbimi fiskal nuk u përgjigj. Kuponi mund të jetë lëshuar ose jo. Provoni përsëri të njëjtën shitje; shporta mbetet e bllokuar derisa të regjistrohet ose të anulohet.",
+  "till.sefPending.retry": "Provo përsëri shitjen",
+  "till.sefPending.cancel": "Anulo shitjen",
+  "till.sefPending.cancelConfirm": "Ta anuloni këtë shitje? Nëse shërbimi fiskal e ka lëshuar kuponin, ai do të shfaqet në raportin e kuponëve jetimë. Mos e regjistroni të njëjtën shitje përsëri me shportë tjetër.",
   "till.offline": "Offline — shitjet ruhen lokalisht, sinkronizohen kur të kthehet lidhja",
   "till.offlineBlocked": "Nuk ka lidhje interneti. Kjo arkë përdor SEF dhe duhet të jetë online për të lëshuar kupona fiskalë.",
   "till.offlineSync": "Duke sinkronizuar {count} shitje offline…",
@@ -782,6 +799,7 @@ export const posSq: Record<string, string> = {
   "till.report.byTender": "Sipas mënyrës së pagesës",
   "till.report.cashExpected": "Paratë e pritura në sirtar",
   "till.report.pendingFiscal": "Kuponë që presin dërgimin në ATK: {count}",
+  "till.report.sefManagedCoupons": "Kuponë të dorëzuar shërbimit fiskal: {count}",
   "till.report.coupons": "Kuponët {first} – {last}",
 
   "coupon.training": "*** TRAJNIM — NUK ËSHTË KUPON FISKAL ***",
@@ -808,6 +826,9 @@ export const posSq: Record<string, string> = {
   "coupon.verification": "Verifikimi",
   "coupon.verify": "Skanoni kodin QR për ta verifikuar këtë kupon te ATK.",
   "coupon.offline": "OFFLINE — do të dërgohet në ATK",
+  "till.fiscal.overdue": "Me vonesë: dërgoje te ATK tani",
+  "till.receipt.totalNoTax": "Totali pa TVSH",
+  "till.receipt.subtotal": "Nëntotali",
   "coupon.cashGiven": "Paratë e dhëna",
   "coupon.discount": "Zbritja",
   "till.noAccess": "Nuk mund të shisni në këtë arkë: roli juaj nuk ka të drejtë shkrimi në POS. Kërkoni nga administratori POS: Shkrim.",
@@ -1129,6 +1150,7 @@ export const posSq: Record<string, string> = {
   "atk.verifyError": "Verifikimi me ATK dështoi",
   "atk.onboardError": "Regjistrimi me ATK dështoi",
   "atk.retry": "Riprovo ATK",
+  "pos.atk.replaceKeyConfirm": "Çelësi i nënshkrimit të kësaj arke nuk mund të lexohet në këtë kompjuter. Ta zëvendësojmë me një të ri? Kuponët e nënshkruar ruhen dhe dërgohen.",
 };
 
 // P3 restaurant till (floor plan, tabs, waiters, kitchen display): its own file, keys "rest.*".

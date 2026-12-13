@@ -8,6 +8,7 @@ import { platformEn, platformSq } from "@/i18n/messages.platform";
 import { leaveEn, leaveSq } from "@/i18n/messages.leave";
 import { payrollEn, payrollSq } from "@/i18n/messages.payroll";
 import { inventoryEn, inventorySq } from "@/i18n/messages.inventory";
+import { syncEn, syncSq } from "@/i18n/messages.sync";
 import { posEn, posSq } from "@/i18n/messages.pos";
 import { posSetup3En, posSetup3Sq } from "@/i18n/messages.posSetup3";
 import { posServicesEn, posServicesSq } from "@/i18n/messages.posServices";
@@ -4602,8 +4603,8 @@ export const sq: Record<string, string> = {
 };
 
 // HR module keys live in their own files (messages.hr/payroll/leave.ts) and are merged in here.
-Object.assign(en, hrEn, payrollEn, leaveEn, meEn, adminEn, dashboardEn, lobbyEn, platformEn, inventoryEn, posEn, posSetup3En);
-Object.assign(sq, hrSq, payrollSq, leaveSq, meSq, adminSq, dashboardSq, lobbySq, platformSq, inventorySq, posSq, posSetup3Sq);
+Object.assign(en, hrEn, payrollEn, leaveEn, meEn, adminEn, dashboardEn, lobbyEn, platformEn, inventoryEn, syncEn, posEn, posSetup3En);
+Object.assign(sq, hrSq, payrollSq, leaveSq, meSq, adminSq, dashboardSq, lobbySq, platformSq, inventorySq, syncSq, posSq, posSetup3Sq);
 // docs/POS_PLAN.md P4: services.
 Object.assign(en, posServicesEn);
 Object.assign(sq, posServicesSq);

@@ -1,0 +1,14 @@
+{
+  "id": "44444444-4444-4444-4444-444444444444",
+  "couponId": 100003,
+  "dailyNumber": 3,
+  "verificationNo": "C3D4E5F607182930",
+  "issuedAt": "2026-12-07T11:00:00+00:00",
+  "qrCode": "https://example.invalid/verify?v=C3D4E5F607182930",
+  "details": "FAKE-POS-COUPON-DETAILS-BASE64",
+  "signature": "FAKE-SIGNATURE-BASE64",
+  "state": "Accepted",
+  "sendBy": null,
+  "atkTransactionNo": 9000000003,
+  "atkError": null
+}

@@ -1296,6 +1296,7 @@ If it wasn't you, ignore this email — your password stays the same.</value></d
   <data name="PosCertificateExpired" xml:space="preserve"><value>The till's ATK certificate isn't valid on the coupon's date. Renew the certificate with ATK and save it on the register.</value></data>
   <data name="PosFiscalIdentityLocked" xml:space="preserve"><value>Coupons were already issued with this branch or POS number, so it can't change. Create a new register (or store) instead.</value></data>
   <data name="PosCouponIdTaken" xml:space="preserve"><value>This coupon number was already used. The till must take the next number and send the coupon again.</value></data>
+  <data name="PosCouponIdRangeExhausted" xml:space="preserve"><value>The coupon number range of this register is exhausted.</value></data>
   <data name="PurchaseOrderOverReceived" xml:space="preserve"><value>"{0}": only {1} is still to arrive on this order (a bill or another receipt already brought the rest in). Receive extra goods on a receipt without the order.</value></data>
   <data name="StockAccountNeedsItem" xml:space="preserve"><value>Account {0} holds stock: a bill line can post to it only with a stock-tracked item. Pick the item, or another account.</value></data>
   <data name="ItemPluInvalid" xml:space="preserve"><value>A PLU is 1 to 6 digits.</value></data>
@@ -2138,5 +2139,244 @@ Open their record to set salary and bank details: {appUrl}/employees</value></da
   </data>
   <data name="PosCertificateReplacementRefused" xml:space="preserve">
     <value>This register already has a valid certificate; it can only be replaced by one that matches its key or chains to the ATK authority.</value>
+  </data>
+  <data name="PosCouponBeingSent" xml:space="preserve">
+    <value>This coupon is being sent to ATK right now. Wait a moment and refresh.</value>
+  </data>
+  <data name="PosSefUnavailable" xml:space="preserve">
+    <value>The fiscal service is unreachable. The sale was not saved.</value>
+  </data>
+  <data name="PosClientUuidRequired" xml:space="preserve">
+    <value>The order has no client id (ClientUuid). The till must send one with every order.</value>
+  </data>
+  <data name="PosSefCouponMismatch" xml:space="preserve">
+    <value>The fiscal service already holds a different coupon for this order. The sale was not saved. Start a new sale.</value>
+  </data>
+  <data name="PosSefRefused" xml:space="preserve">
+    <value>The fiscal service refused the request. The sale was not saved.</value>
+  </data>
+  <data name="PosSefRegisterNotLinked" xml:space="preserve">
+    <value>This register is not linked to the fiscal service yet. Onboard it again through the fiscal service.</value>
+  </data>
+  <data name="PosSefOnboardingInProgress" xml:space="preserve">
+    <value>Another onboarding or certificate change of this register is in progress at the fiscal service. Try again in a moment.</value>
+  </data>
+  <data name="PosSefKeyUnreadable" xml:space="preserve">
+    <value>The fiscal service cannot read this register's signing key. Contact support before onboarding it again.</value>
+  </data>
+  <data name="PosSefRegisterAlreadyOnboarded" xml:space="preserve">
+    <value>This register is already onboarded at the fiscal service: its certificate is valid and its signing key is held.</value>
+  </data>
+  <data name="PosSefCredentialRefused" xml:space="preserve">
+    <value>The fiscal service refused PAKO's credentials. Contact support.</value>
+  </data>
+  <data name="PosSefOnboardingUnavailable" xml:space="preserve">
+    <value>The fiscal service or ATK cannot be reached. Try again later.</value>
+  </data>
+  <data name="PosSefOnboardingRefused" xml:space="preserve">
+    <value>The fiscal service refused the onboarding request. Check the register's fiscal details and try again.</value>
+  </data>
+  <data name="PosSefRegisterConflict" xml:space="preserve">
+    <value>A register with this branch and POS number already exists in the fiscal service. It was not linked.</value>
+  </data>
+  <data name="PosSefAtkRejected" xml:space="preserve">
+    <value>ATK refused the onboarding request. Check the verification code and the business details, then try again.</value>
+  </data>
+  <data name="PosSefCredentialMissing" xml:space="preserve">
+    <value>No fiscal service credential is set for this company.</value>
+  </data>
+  <data name="PosSefCredentialTenantMismatch" xml:space="preserve">
+    <value>This credential belongs to another company.</value>
+  </data>
+  <data name="PosSefRegisterFieldsFrozen" xml:space="preserve">
+    <value>This value is fixed while a till is linked to the fiscal service.</value>
+  </data>
+  <data name="PosSefManagedCoupon" xml:space="preserve">
+    <value>This coupon is sent by the fiscal service; retry it there.</value>
+  </data>
+  <data name="PosSefTillSignedRefused" xml:space="preserve">
+    <value>This till is fiscalized by the fiscal service and cannot sign offline coupons.</value>
+  </data>
+  <data name="PosSefShadowSummaryDays" xml:space="preserve">
+    <value>The summary covers 1 to 90 days.</value>
+  </data>
+  <data name="PosSefFloorStale" xml:space="preserve">
+    <value>This register issued coupons in PAKO after it was last linked to the fiscal service. Run ATK verification for the register again before selling. The sale was not saved.</value>
+  </data>
+  <data name="PosSefCouponIdCollision" xml:space="preserve">
+    <value>The fiscal service issued a coupon number PAKO already holds. The sale was not saved. Stop selling on this register and contact support.</value>
+  </data>
+  <data name="PosSefCredentialLocal" xml:space="preserve">
+    <value>This PC's fiscal service uses its own credential; it cannot be changed here.</value>
+  </data>
+  <data name="PosSefLocalTenantTaken" xml:space="preserve">
+    <value>The fiscal service on this PC already belongs to another company.</value>
+  </data>
+  <data name="PosSefClockRejected" xml:space="preserve">
+    <value>This PC's clock is wrong, so no fiscal coupon can be signed. Correct the Windows date and time: small forward and backward corrections heal after about a minute; a large forward jump needs a restart of PAKO.</value>
+  </data>
+  <data name="PosSefRegisterRestored" xml:space="preserve">
+    <value>This till's fiscal data came from a backup, so it can no longer issue coupons. Create a new till (new register) and onboard it to keep selling.</value>
+  </data>
+  <data name="SyncPairingCodeInvalid" xml:space="preserve">
+    <value>This pairing code is wrong or has expired. Create a new one in the cloud.</value>
+  </data>
+  <data name="SyncHomeRevoked" xml:space="preserve">
+    <value>This PC is no longer paired with the cloud. Pair it again.</value>
+  </data>
+  <data name="WarehouseHomedElsewhere" xml:space="preserve">
+    <value>This warehouse is managed on another PC. Request a transfer instead.</value>
+  </data>
+  <data name="SyncNotPaired" xml:space="preserve">
+    <value>This PC is not paired with the cloud. Pair it first.</value>
+  </data>
+  <data name="SyncNotEnabledHere" xml:space="preserve">
+    <value>Stock sync is not enabled on this server.</value>
+  </data>
+  <data name="WarehouseHasCloudStock" xml:space="preserve">
+    <value>This warehouse already has stock moves in the cloud, so it cannot be given to a PC.</value>
+  </data>
+  <data name="SyncHomeUnknown" xml:space="preserve">
+    <value>This PC is not registered for this company.</value>
+  </data>
+  <data name="SyncPayloadInvalid" xml:space="preserve">
+    <value>The sync batch contains an event the cloud cannot read. Nothing was applied.</value>
+  </data>
+  <data name="SyncUnknownEventKind" xml:space="preserve">
+    <value>The sync batch contains an event type the cloud does not know. Nothing was applied.</value>
+  </data>
+  <data name="SyncPayloadVersionUnsupported" xml:space="preserve">
+    <value>This PC sends sync events in a version the cloud does not support. Update PAKO on this PC or in the cloud.</value>
+  </data>
+  <data name="SyncBatchTooLarge" xml:space="preserve">
+    <value>The sync batch has too many events. Send at most 500 at a time.</value>
+  </data>
+  <data name="SyncEpochClosed" xml:space="preserve">
+    <value>This sync epoch is already closed. Open a new one.</value>
+  </data>
+  <data name="SyncCloudUnreachable" xml:space="preserve">
+    <value>The cloud cannot be reached. Stock changes are kept on this PC and sent when the connection returns.</value>
+  </data>
+  <data name="SyncRefused" xml:space="preserve">
+    <value>The cloud refused the stock changes from this PC. They are kept here and sent again later.</value>
+  </data>
+  <data name="SyncCloudError" xml:space="preserve">
+    <value>The cloud answered unexpectedly. Stock changes are kept on this PC and sent again later.</value>
+  </data>
+  <data name="UnmappedItem" xml:space="preserve">
+    <value>An item on this PC is not known in the cloud. Stock changes wait until the item is linked.</value>
+  </data>
+  <data name="UnmappedWarehouse" xml:space="preserve">
+    <value>A warehouse on this PC is not known in the cloud. Stock changes wait until the warehouse is linked.</value>
+  </data>
+  <data name="MasterDataOwnedByCloud" xml:space="preserve">
+    <value>Items, prices and taxes are managed in the cloud for this PC. Change them there.</value>
+  </data>
+  <data name="SyncOfflineAfterHoursInvalid" xml:space="preserve">
+    <value>The offline alert must be between 1 and 168 hours.</value>
+  </data>
+  <data name="Email_SyncHomeOffline_Subject" xml:space="preserve">
+    <value>{company}: {home} has not reported for {hours} hours</value>
+  </data>
+  <data name="Email_SyncHomeOffline_Body" xml:space="preserve">
+    <value>The PC {home} at {company} last reported to the cloud at {lastSeen} (UTC). Its sales keep working offline, but stock and coupons reach the cloud only when it reconnects.
+
+Check the PC and its internet connection: {appUrl}/sync/homes</value>
+  </data>
+  <data name="Email_SyncHomeClockSkew_Subject" xml:space="preserve">
+    <value>{company}: the clock of {home} is off by {minutes} minutes</value>
+  </data>
+  <data name="Email_SyncHomeClockSkew_Body" xml:space="preserve">
+    <value>The clock of the PC {home} at {company} differs from the cloud by {minutes} minutes. Coupon times are taken from this clock.
+
+Correct the date and time on the PC: {appUrl}/sync/homes</value>
+  </data>
+  <data name="Email_SyncHomeUnsentEvents_Subject" xml:space="preserve">
+    <value>{company}: {home} has {unsent} stock events waiting</value>
+  </data>
+  <data name="Email_SyncHomeUnsentEvents_Body" xml:space="preserve">
+    <value>The PC {home} at {company} has {unsent} stock events that have not reached the cloud, the oldest from {oldest} (UTC). Network stock for its warehouses is behind.
+
+Open the sync status: {appUrl}/sync/homes</value>
+  </data>
+  <data name="Email_SyncHomeFiscalPending_Subject" xml:space="preserve">
+    <value>{company}: coupons of {home} need attention</value>
+  </data>
+  <data name="Email_SyncHomeFiscalPending_Body" xml:space="preserve">
+    <value>The PC {home} at {company} has fiscal coupons that ATK has not accepted in time: {past24h} older than 24 h, {past36h} older than 36 h, {overdue} overdue, {rejected} rejected.
+
+Open the till on that PC and resolve them: {appUrl}/sync/homes</value>
+  </data>
+  <data name="InterHomeTransferUnavailable" xml:space="preserve">
+    <value>Transfers between shops need an update of the stock module that is not installed yet.</value>
+  </data>
+  <data name="HomeTransferStateInvalid" xml:space="preserve">
+    <value>This transfer cannot do that in its current state.</value>
+  </data>
+  <data name="HomeTransferNotYourHome" xml:space="preserve">
+    <value>This transfer belongs to another PC.</value>
+  </data>
+  <data name="HomeTransferWarehouseInvalid" xml:space="preserve">
+    <value>Choose two different warehouses of this company.</value>
+  </data>
+  <data name="HomeTransferSameHome" xml:space="preserve">
+    <value>Both warehouses are kept on the same PC. Use a normal stock transfer instead.</value>
+  </data>
+  <data name="HomeTransferItemUnknown" xml:space="preserve">
+    <value>One of the items does not exist in this company.</value>
+  </data>
+  <data name="HomeTransferLinesInvalid" xml:space="preserve">
+    <value>Each line needs an item and a positive quantity, and each item and lot may appear only once.</value>
+  </data>
+  <data name="Export_NetworkStock_Warehouse" xml:space="preserve">
+    <value>Warehouse</value>
+  </data>
+  <data name="Export_NetworkStock_InTransit" xml:space="preserve">
+    <value>In transit</value>
+  </data>
+  <data name="Export_NetworkStock_Home" xml:space="preserve">
+    <value>PC</value>
+  </data>
+  <data name="Export_NetworkStock_Cloud" xml:space="preserve">
+    <value>Cloud</value>
+  </data>
+  <data name="Export_NetworkStock_Sheet" xml:space="preserve">
+    <value>Network stock</value>
+  </data>
+  <data name="SyncNetworkStockWarehouseUnknown" xml:space="preserve">
+    <value>That warehouse does not belong to this company.</value>
+  </data>
+  <data name="SyncUploadBusy" xml:space="preserve">
+    <value>The cloud upload is running. Try again in a moment.</value>
+  </data>
+  <data name="SyncDiscrepancyKindInvalid" xml:space="preserve">
+    <value>Unknown discrepancy kind.</value>
+  </data>
+  <data name="SyncDiscrepancyStateInvalid" xml:space="preserve">
+    <value>The state filter must be open or acknowledged.</value>
+  </data>
+  <data name="SyncNoteTooLong" xml:space="preserve">
+    <value>The note may be at most 1000 characters.</value>
+  </data>
+  <data name="PilotWarehouseHasCloudStock" xml:space="preserve">
+    <value>This warehouse still holds stock on the cloud. Take it off the cloud books with a stock document, then apply again.</value>
+  </data>
+  <data name="PilotWarehouseHomedElsewhere" xml:space="preserve">
+    <value>This warehouse is already homed at another PC. Roll it back there first.</value>
+  </data>
+  <data name="PilotOpenTransfers" xml:space="preserve">
+    <value>This warehouse has an open transfer between PCs. Finish or cancel it, then apply again.</value>
+  </data>
+  <data name="PilotDraftStockDocuments" xml:space="preserve">
+    <value>This warehouse has draft stock documents on the cloud. Post or delete them, then apply again.</value>
+  </data>
+  <data name="PilotHomeNotDrained" xml:space="preserve">
+    <value>The PC has not finished uploading. Wait until it reports no unsent events, or revoke it, then roll back again.</value>
+  </data>
+  <data name="PilotHomeHeartbeatStale" xml:space="preserve">
+    <value>The PC has not sent a heartbeat in the last 10 minutes, so its unsent events are unknown. Start PAKO on the PC and wait for it to connect, or revoke it, then roll back again.</value>
+  </data>
+  <data name="PilotWarehouseUnknown" xml:space="preserve">
+    <value>Choose at least one warehouse of this company.</value>
   </data>
 </root>

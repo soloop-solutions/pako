@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiProcess, buildApiEnv } from './api'
+import { buildSefLocalEnv } from './sefLocal'
+import { buildChildEnv } from './spawn'
 import { ChildExitError } from './types'
 import type { ChildLike } from './types'
 
@@ -159,5 +161,59 @@ describe('api', () => {
     await api.start()
     await expect(api.waitHealthy(1000)).rejects.toThrow(/healthy/i)
     expect(kills).toHaveLength(1)
+  })
+})
+
+describe('apiEnv', () => {
+  const base = { port: 6001, pgPort: 6002, pgPassword: 'pw', jwtKey: 'k', launchSecret: 's', dataDir: '/d' }
+
+  it('apiEnv: sef given -> Local mode vars; absent -> no Sef vars', () => {
+    const token = `sef_${'a'.repeat(32)}_${'B'.repeat(43)}`
+    const withSef = buildApiEnv({ ...base, sef: { url: 'http://127.0.0.1:6100', token } })
+    expect(withSef.Sef__Mode).toBe('Local')
+    expect(withSef.Sef__BaseUrl).toBe('http://127.0.0.1:6100')
+    expect(withSef.Sef__LocalToken).toBe(token)
+    expect(withSef.Desktop__Enabled).toBe('true')
+    expect(withSef.ATK_APPLICATION_ID).toBeUndefined()
+    const without = buildApiEnv(base)
+    expect(Object.keys(without).filter((k) => k.startsWith('Sef__'))).toEqual([])
+  })
+
+  it('apiEnv: sef with an ATK application id hands it to the API as ATK_APPLICATION_ID', () => {
+    const token = `sef_${'a'.repeat(32)}_${'B'.repeat(43)}`
+    const env = buildApiEnv({ ...base, sef: { url: 'http://127.0.0.1:6100', token, atkApplicationId: '4242' } })
+    expect(env.ATK_APPLICATION_ID).toBe('4242')
+  })
+
+  it('apiEnv: paired adds Sync vars', () => {
+    const base = { port: 6001, pgPort: 6002, pgPassword: 'pw', jwtKey: 'k', launchSecret: 's', dataDir: '/d' }
+    const token = `pkh_${'e'.repeat(32)}_${'F'.repeat(43)}`
+    const sync = {
+      homeId: '5e7f0000-0000-4000-8000-000000000001',
+      cloudUrl: 'https://app.pako.example/',
+      cloudCompanyId: '66660000-0000-4000-8000-000000000001',
+      localCompanyId: '77770000-0000-4000-8000-000000000001',
+      pairedAt: '2026-12-09T10:00:00.000Z',
+      token,
+    }
+    const env = buildApiEnv({ ...base, sync })
+    expect(env.Sync__CloudUrl).toBe('https://app.pako.example/')
+    expect(env.Sync__HomeId).toBe(sync.homeId)
+    expect(env.Sync__HomeToken).toBe(token)
+    expect(env.Sync__LocalCompanyId).toBe(sync.localCompanyId)
+    expect(env.Sync__CloudCompanyId).toBe(sync.cloudCompanyId)
+    expect(env.Sync__PairedAt).toBe(sync.pairedAt)
+    expect(Object.keys(buildApiEnv(base)).filter((k) => k.startsWith('Sync__'))).toEqual([])
+
+    const sefEnv = buildSefLocalEnv({
+      port: 6100,
+      dataDir: '/d/sef',
+      token: 'sef-token',
+      masterKey: 'mk',
+      atk: { applicationId: '1', baseUrl: 'https://fiskalizimi.atk-ks.org' },
+    })
+    const sefChild = buildChildEnv({ ...env, PATH: '/bin' }, { inheritEnv: false, env: sefEnv })
+    expect(Object.keys(sefChild).filter((k) => k.toLowerCase().startsWith('sync__'))).toEqual([])
+    expect(Object.values(sefChild)).not.toContain(token)
   })
 })

@@ -46,8 +46,32 @@ public class PosRegisterConfiguration : IEntityTypeConfiguration<PosRegister>
         builder.HasIndex(r => new { r.CompanyId, r.Code }).IsUnique();
         // ATK: a PosId is unique within its branch.
         builder.HasIndex(r => new { r.StoreId, r.FiscalPosNumber }).IsUnique();
+        builder.HasIndex(r => r.SefRegisterId).IsUnique().HasFilter("\"SefRegisterId\" IS NOT NULL");
         builder.HasOne<Store>().WithMany().HasForeignKey(r => r.StoreId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Company>().WithMany().HasForeignKey(r => r.CompanyId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class SefCredentialConfiguration : IEntityTypeConfiguration<SefCredential>
+{
+    public void Configure(EntityTypeBuilder<SefCredential> builder)
+    {
+        builder.ToTable("sef_credentials");
+        builder.HasKey(c => c.CompanyId);
+        builder.Property(c => c.ProtectedToken).IsRequired().HasMaxLength(512);
+        builder.HasOne<Company>().WithMany().HasForeignKey(c => c.CompanyId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class SefShadowResultConfiguration : IEntityTypeConfiguration<SefShadowResult>
+{
+    public void Configure(EntityTypeBuilder<SefShadowResult> builder)
+    {
+        builder.ToTable("sef_shadow_results");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Outcome).IsRequired().HasMaxLength(16);
+        builder.Property(r => r.Fields).HasMaxLength(200);
+        builder.HasIndex(r => new { r.CompanyId, r.At });
     }
 }
 

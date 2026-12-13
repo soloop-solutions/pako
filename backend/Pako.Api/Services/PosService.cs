@@ -8,9 +8,11 @@ using Pako.Domain.Inventory;
 using Pako.Domain.Ledger;
 using Pako.Domain.Pos;
 using Pako.Domain.Tax;
-using Pako.Fiscal.Xk;
+using Sef.Fiscal.Xk;
 using Pako.Api.Services.Fiscal;
-using Pako.Fiscal.Xk.Atk;
+using Pako.Api.Services.Sef;
+using Sef.Fiscal.Xk.Atk;
+using Sef.Fiscal.Xk.Issuing;
 using Pako.Infrastructure;
 
 namespace Pako.Api.Services;
@@ -28,6 +30,7 @@ public class PosService
     // AI 01/2026 Art. 26(5): sale time comes from the server's clock, not the till's.
     public static readonly TimeSpan SaleTimeFutureSkew = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan SaleTimeMaxAge = OfflineDeadline + TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan SendGrace = TimeSpan.FromMinutes(2);
 
     private readonly PakoDbContext _db;
     private readonly StockService _stock;
@@ -37,11 +40,13 @@ public class PosService
     private readonly ulong _atkApplicationId;
     private readonly SignatureEncoding _signatureEncoding;
     private readonly IFiscalKeyProtector _keys;
+    private readonly ISefGateway _gateway;
     private readonly TimeProvider _clock;
 
     public PosService(PakoDbContext db, StockService stock, IStringLocalizer<ErrorMessages> localizer, AtkFiscalClient atk, ILogger<PosService> logger, AtkOptions atkOptions,
-        IFiscalKeyProtector keys, TimeProvider? clock = null)
+        IFiscalKeyProtector keys, ISefGateway gateway, TimeProvider? clock = null)
     {
+        _gateway = gateway;
         _db = db;
         _stock = stock;
         _localizer = localizer;
@@ -72,25 +77,9 @@ public class PosService
         if (utc < ServerNow - SaleTimeMaxAge) throw Fail(errorKey);
     }
 
-    // Kosovo's clock (CET/CEST): the business day and the coupon's daily number follow it, not UTC.
-    private static readonly TimeZoneInfo Kosovo = FindKosovoZone();
+    public static DateTime LocalTime(DateTime utc) => KosovoTime.LocalTime(utc);
 
-    private static TimeZoneInfo FindKosovoZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Europe/Belgrade");
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            return TimeZoneInfo.Utc; // an image without tz data
-        }
-    }
-
-    public static DateTime LocalTime(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Kosovo);
-
-    public static DateTime UtcFromLocal(DateTime local) =>
-        DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Kosovo), DateTimeKind.Utc);
+    public static DateTime UtcFromLocal(DateTime local) => KosovoTime.UtcFromLocal(local);
 
     private PosException Fail(string key, params object[] args) =>
         new(args.Length == 0 ? _localizer[key].Value : string.Format(_localizer[key].Value, args));
@@ -205,6 +194,7 @@ public class PosService
             return new SubmitResult(existing, doc, true);
         }
 
+        if (!_gateway.HoldsKeysLocally && request.Fiscal is not null) throw Fail("PosSefTillSignedRefused");
         var requestedAt = ToUtc(request.OrderedAt);
         EnsureNotInTheFuture(requestedAt, "PosOrderTimeInvalid");
         if (request.Fiscal is null) EnsureNotTooOld(requestedAt, "PosOrderTimeInvalid");
@@ -357,9 +347,7 @@ public class PosService
         foreach (var line in order.Lines) line.OrderId = order.Id;
         foreach (var payment in order.Payments) payment.OrderId = order.Id;
 
-        var fiscal = await FiscalizeAsync(company, register, store, order, original, request.Fiscal, methods, userId);
         _db.PosOrders.Add(order);
-        _db.FiscalDocuments.Add(fiscal);
         if (request.Kind == PosOrderKind.Cancel) original!.State = PosOrderState.Cancelled;
         if (appointment is not null)
         {
@@ -414,6 +402,11 @@ public class PosService
             await _db.SaveChangesAsync();
             await PostOrdersAsync(company, session, register, new[] { order.Id }, userId, adjustment: true);
         }
+
+        await _db.SaveChangesAsync();
+        var fiscal = await FiscalizeAsync(company, register, store, order, original, request.Fiscal, methods, userId);
+        if (fiscal.AtkStatus == AtkStatus.SefManaged && !request.CreatedOffline) order.OrderedAt = fiscal.IssuedAt;
+        _db.FiscalDocuments.Add(fiscal);
         return new SubmitResult(order, fiscal, false);
     }
 
@@ -1128,17 +1121,72 @@ public class PosService
 
     // ATK CouponId must be unique across the business without the tills talking to each other:
     // branch (3 digits) · POS (3 digits) · the till's own running number (10 digits).
-    public static long CouponIdFor(int branch, int pos, long sequence) => (long)branch * 10_000_000_000_000L + (long)pos * 10_000_000_000L + sequence;
+    public static long CouponIdFor(int branch, int pos, long sequence) => CouponIds.CouponIdFor(branch, pos, sequence);
 
-    // The next number in this branch·POS range, whoever used it before (a register renumbered, or
-    // replaced): counting the register's own coupons could hand out an id already taken.
-    private async Task<long> NextCouponIdAsync(Guid companyId, int branch, int pos)
+    public bool SefManages(PosRegister register) => !_gateway.HoldsKeysLocally && register.SefRegisterId is not null;
+
+    public static string SefIdempotencyKey(Guid registerId, Guid clientUuid, string kind) => $"{registerId:N}:{clientUuid:N}:{kind}";
+
+    public static string SefKind(FiscalDocumentType type) => type == FiscalDocumentType.Training ? "Training" : ((FiscalCouponType)(int)type).ToString();
+
+    private async Task<IssuedCoupon> IssueAsync(Company company, PosRegister register, Store store, PosOrder order, FiscalCouponRequest r, bool training, ECDsa? key)
     {
-        var first = CouponIdFor(branch, pos, 1);
-        var last = CouponIdFor(branch, pos, 9_999_999_999L);
-        var max = await _db.FiscalDocuments.Where(d => d.CompanyId == companyId && d.CouponId >= first && d.CouponId <= last)
-            .MaxAsync(d => (long?)d.CouponId);
-        return (max ?? first - 1) + 1;
+        try
+        {
+            var request = new IssueRequest(company.Id, register.Id, store.FiscalBranchNumber, register.FiscalPosNumber, r.Issuer, r.Type,
+                r.Time, r.OperatorId, r.Lines, r.Payments, r.ReferenceNo, r.TotalDiscount);
+            var kind = training ? "Training" : r.Type.ToString();
+            if (!training && !_gateway.HoldsKeysLocally && order.ClientUuid == Guid.Empty) throw Fail("PosClientUuidRequired");
+            return await _gateway.IssueAsync(new SefIssue(request, SefIdempotencyKey(register.Id, order.ClientUuid, kind), training, key, order.Id, register.SefRegisterId),
+                CancellationToken.None);
+        }
+        catch (FiscalCouponIdRangeExhaustedException)
+        {
+            throw Fail("PosCouponIdRangeExhausted");
+        }
+    }
+
+    private async Task EnsureSefFloorCurrentAsync(Company company, PosRegister register, Store store)
+    {
+        if (register.SefCouponIdFloor is not { } floor) throw new PosSefFloorStaleException(Fail("PosSefFloorStale").Message);
+        var first = CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 1);
+        var last = CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 9_999_999_999L);
+        var issuedLocally = await _db.FiscalDocuments.AsNoTracking().AnyAsync(d => d.CompanyId == company.Id && d.CouponId >= first && d.CouponId > floor && d.CouponId <= last
+            && d.Type != FiscalDocumentType.Training
+            && (d.AtkStatus == AtkStatus.Pending || d.AtkStatus == AtkStatus.Rejected || (d.AtkStatus == AtkStatus.Accepted && d.Attempts > 0)));
+        if (issuedLocally) throw new PosSefFloorStaleException(Fail("PosSefFloorStale").Message);
+    }
+
+    private ECDsa LoadRegisterKey(PosRegister register, DateTime serverIssuedAt)
+    {
+        if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) throw Fail("PosFiscalRequired");
+        var (certificateKey, validFrom, validUntil, _) = ReadRegisterCertificate(register.CertificatePem!);
+        certificateKey.Dispose();
+        if (serverIssuedAt < validFrom || serverIssuedAt > validUntil) throw Fail("PosCertificateExpired");
+        string pem;
+        try
+        {
+            pem = _keys.Unprotect(register.EncryptedPrivateKeyPem, register.Id);
+        }
+        catch (FiscalKeyNotConfiguredException)
+        {
+            throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
+        }
+        catch (FiscalKeyUnreadableException)
+        {
+            throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
+        }
+        var key = ECDsa.Create();
+        try
+        {
+            key.ImportFromPem(pem);
+            return key;
+        }
+        catch
+        {
+            key.Dispose();
+            throw;
+        }
     }
 
     private async Task<FiscalDocument> FiscalizeAsync(Company company, PosRegister register, Store store, PosOrder order, PosOrder? original,
@@ -1169,19 +1217,15 @@ public class PosService
         {
             // Training (D4): built and signed like a real coupon so the till and the printout behave
             // the same, but with a throw-away key and never sent to ATK.
-            var couponId = await NextCouponIdAsync(company.Id, store.FiscalBranchNumber, register.FiscalPosNumber);
-            var request = CouponRequest(order, register, store, businessId, (ulong)couponId, RandomVerificationNo(), order.OrderedAt,
-                originalDoc?.CouponId, type, methods, itemCategories: itemCategories);
-            var built = CouponBuilder.Build(request);
             using var key = FiscalPki.GenerateKey();
-            using var signer = new CouponSigner(key, _signatureEncoding);
-            var signed = signer.SignPosCoupon(built.Pos);
+            var issued = await IssueAsync(company, register, store, order, CouponRequest(order, register, store, businessId, 0, "", order.OrderedAt,
+                originalDoc?.CouponId, type, methods, itemCategories: itemCategories), true, key);
             return new FiscalDocument
             {
                 Id = Guid.NewGuid(), CompanyId = company.Id, RegisterId = register.Id, OrderId = order.Id, Type = FiscalDocumentType.Training,
-                CouponId = couponId, DailyNumber = await DailyNumberAsync(register.Id, order.OrderedAt), ReferenceCouponId = originalDoc?.CouponId,
-                VerificationNo = request.VerificationNo, IssuedAt = order.OrderedAt, PosCouponDetails = signed.Details, Signature = signed.Signature,
-                QrCode = signer.QrCode(built.Citizen), AtkStatus = AtkStatus.NotSent,
+                CouponId = (long)issued.CouponId, DailyNumber = issued.DailyNumber, ReferenceCouponId = originalDoc?.CouponId,
+                VerificationNo = issued.VerificationNo, IssuedAt = order.OrderedAt, PosCouponDetails = issued.Details, Signature = issued.Signature,
+                QrCode = issued.QrCode, AtkStatus = AtkStatus.NotSent,
             };
         }
 
@@ -1192,36 +1236,18 @@ public class PosService
         // register's stored private key (cloud-hosted flow, Art. 34 "one certificate per SEF installation").
         if (fiscal is null)
         {
-            if (string.IsNullOrEmpty(register.EncryptedPrivateKeyPem)) throw Fail("PosFiscalRequired");
+            if (!_gateway.HoldsKeysLocally && register.SefRegisterId is not null) await EnsureSefFloorCurrentAsync(company, register, store);
             var serverIssuedAt = ServerNow;
-            var couponId = await NextCouponIdAsync(company.Id, store.FiscalBranchNumber, register.FiscalPosNumber);
-            var request = CouponRequest(order, register, store, businessId, (ulong)couponId, RandomVerificationNo(), serverIssuedAt,
-                originalDoc?.CouponId, type, methods, null, _atkApplicationId, itemCategories);
-            var built = CouponBuilder.Build(request);
-            using var key = ECDsa.Create();
-            string pem;
-            try
-            {
-                pem = _keys.Unprotect(register.EncryptedPrivateKeyPem, register.Id);
-            }
-            catch (FiscalKeyNotConfiguredException)
-            {
-                throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
-            }
-            catch (FiscalKeyUnreadableException)
-            {
-                throw new PosFiscalKeyUnavailableException(Fail("PosFiscalKeyUnavailable").Message);
-            }
-            key.ImportFromPem(pem);
-            using var signer = new CouponSigner(key, _signatureEncoding);
-            var signed = signer.SignPosCoupon(built.Pos);
+            using var key = _gateway.HoldsKeysLocally ? LoadRegisterKey(register, serverIssuedAt) : null;
+            var issued = await IssueAsync(company, register, store, order, CouponRequest(order, register, store, businessId, 0, "", serverIssuedAt,
+                originalDoc?.CouponId, type, methods, null, _atkApplicationId, itemCategories), false, key);
             var serverDoc = new FiscalDocument
             {
                 Id = Guid.NewGuid(), CompanyId = company.Id, RegisterId = register.Id, OrderId = order.Id, Type = (FiscalDocumentType)type,
-                CouponId = couponId, DailyNumber = await DailyNumberAsync(register.Id, serverIssuedAt), ReferenceCouponId = originalDoc?.CouponId,
-                VerificationNo = request.VerificationNo, IssuedAt = serverIssuedAt, PosCouponDetails = signed.Details, Signature = signed.Signature,
-                QrCode = signer.QrCode(built.Citizen), AtkStatus = AtkStatus.Pending,
-                SendBy = serverIssuedAt + OfflineDeadline,
+                CouponId = (long)issued.CouponId, DailyNumber = issued.DailyNumber, ReferenceCouponId = originalDoc?.CouponId,
+                VerificationNo = issued.VerificationNo, IssuedAt = issued.IssuedAt.UtcDateTime, PosCouponDetails = issued.Details, Signature = issued.Signature,
+                QrCode = issued.QrCode, AtkStatus = _gateway.HoldsKeysLocally ? AtkStatus.Pending : AtkStatus.SefManaged,
+                SendBy = issued.IssuedAt.UtcDateTime + OfflineDeadline, NextRetryAt = _gateway.HoldsKeysLocally ? DateTime.UtcNow + SendGrace : null,
             };
             // ATK send happens AFTER the DB commit — see the controller (T02: Doc 4, Art. 25 §5.1).
             return serverDoc;
@@ -1237,7 +1263,7 @@ public class PosService
         {
             throw Fail("PosFiscalCouponIdOutOfRange");
         }
-        var (publicKey, notBefore, notAfter, _) = FiscalPki.ReadCertificate(register.CertificatePem);
+        var (publicKey, notBefore, notAfter, _) = ReadRegisterCertificate(register.CertificatePem);
         using (publicKey)
         {
             if (issuedAt < notBefore || issuedAt > notAfter) throw Fail("PosCertificateExpired");
@@ -1266,7 +1292,7 @@ public class PosService
             CouponId = fiscal.CouponId, DailyNumber = fiscal.DailyNumber, ReferenceCouponId = originalDoc?.CouponId,
             VerificationNo = fiscal.VerificationNo, IssuedAt = issuedAt,
             PosCouponDetails = fiscal.Details, Signature = fiscal.Signature, QrCode = fiscal.QrCode,
-            AtkStatus = AtkStatus.Pending, SendBy = issuedAt + OfflineDeadline,
+            AtkStatus = AtkStatus.Pending, SendBy = issuedAt + OfflineDeadline, NextRetryAt = DateTime.UtcNow + SendGrace,
         };
 
         if (issuedAt < ServerNow - SaleTimeMaxAge)
@@ -1286,6 +1312,46 @@ public class PosService
     // T01: /citizen/coupon is NOT called — it's for ATK's citizen mobile app only (pos-csharp readme).
     // T03: rejected coupons are retried with exponential backoff (Doc 4 Art. 26 §5).
     // T11: every attempt is logged to fiscal_transmission_logs (Doc 4 Art. 26 §6).
+    private (ECDsa PublicKey, DateTime NotBefore, DateTime NotAfter, string Thumbprint) ReadRegisterCertificate(string certificatePem)
+    {
+        try
+        {
+            return FiscalPki.ReadCertificate(certificatePem);
+        }
+        catch (CryptographicException)
+        {
+            throw Fail("PosCertificateInvalid");
+        }
+    }
+
+    public async Task<bool> TryBeginSendAsync(Guid fiscalDocumentId)
+    {
+        if (!_db.Database.SupportsRowLocking()) return true;
+        await _db.Database.OpenConnectionAsync();
+        var claimed = await _db.Database
+            .SqlQuery<bool>($"SELECT pg_try_advisory_lock(hashtextextended({SendLockKey(fiscalDocumentId)}, 0)) AS \"Value\"")
+            .SingleAsync();
+        if (!claimed) await _db.Database.CloseConnectionAsync();
+        return claimed;
+    }
+
+    public async Task EndSendAsync(Guid fiscalDocumentId)
+    {
+        if (!_db.Database.SupportsRowLocking()) return;
+        try
+        {
+            await _db.Database
+                .SqlQuery<bool>($"SELECT pg_advisory_unlock(hashtextextended({SendLockKey(fiscalDocumentId)}, 0)) AS \"Value\"")
+                .SingleAsync();
+        }
+        finally
+        {
+            await _db.Database.CloseConnectionAsync();
+        }
+    }
+
+    private static string SendLockKey(Guid fiscalDocumentId) => "fiscal-send:" + fiscalDocumentId;
+
     public async Task TrySendToAtkAsync(FiscalDocument doc)
     {
         if (doc.AtkStatus is not (AtkStatus.Pending or AtkStatus.Rejected)) return;
@@ -1375,17 +1441,6 @@ public class PosService
         PaymentMethodKind.Voucher or PaymentMethodKind.GiftCard => FiscalPaymentType.Voucher,
         _ => FiscalPaymentType.Other,
     };
-
-    private static string RandomVerificationNo() => Convert.ToHexString(RandomNumberGenerator.GetBytes(8));
-
-    private async Task<int> DailyNumberAsync(Guid registerId, DateTime at)
-    {
-        // Kosovo's calendar day, expressed back in UTC for the query.
-        var local = LocalTime(at).Date;
-        var day = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Kosovo);
-        var next = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local.AddDays(1), DateTimeKind.Unspecified), Kosovo);
-        return await _db.FiscalDocuments.CountAsync(d => d.RegisterId == registerId && d.IssuedAt >= day && d.IssuedAt < next) + 1;
-    }
 
     // ---- Stock ----
 
@@ -1695,7 +1750,7 @@ public class PosService
             movements.Select(m => new CashMovementResponse(m.Id, m.Kind, m.Amount, m.Reason, m.CounterpartAccountId, m.CreatedAt)).ToList(),
             cashMethod is null ? 0m : PosPricing.Money(expected.GetValueOrDefault(cashMethod.Id)),
             docs.Count(d => d.AtkStatus == AtkStatus.Pending), docs.Count == 0 ? null : docs.Min(d => d.CouponId), docs.Count == 0 ? null : docs.Max(d => d.CouponId),
-            session.JournalEntryId);
+            session.JournalEntryId, docs.Count(d => d.AtkStatus == AtkStatus.SefManaged));
     }
 
     // ---- Waiters (P3) ----
@@ -1768,7 +1823,8 @@ public class PosService
                 l.ProgramId is { } pid ? programNames.GetValueOrDefault(pid) : null, l.SerialNumber, l.PackageNumber, l.MembershipNumber)).ToList(),
             order.Payments.Select(p => new PosPaymentResponse(p.PaymentMethodId, methods.GetValueOrDefault(p.PaymentMethodId) ?? "?", p.Amount, p.Tendered, p.Tip)).ToList(),
             fiscal is null ? null : new FiscalDocumentResponse(fiscal.Type, fiscal.CouponId, fiscal.DailyNumber, fiscal.ReferenceCouponId, fiscal.VerificationNo,
-                fiscal.IssuedAt, fiscal.QrCode, fiscal.AtkStatus, fiscal.AtkTransactionNo, fiscal.AtkError, fiscal.SendBy),
+                fiscal.IssuedAt, fiscal.QrCode, fiscal.AtkStatus, fiscal.AtkTransactionNo, fiscal.AtkError, fiscal.SendBy,
+                fiscal.AtkStatus == AtkStatus.Pending && fiscal.SendBy is { } sendBy && sendBy <= ServerNow),
             order.Payments.Where(p => p.Tendered != null).Sum(p => p.Tendered!.Value - p.Amount - p.Tip),
             taxes,
             order.RegisterId, cards, order.PointsEarned, order.PointsRedeemed, points,
@@ -1788,3 +1844,13 @@ public class PosService
 public class PosException(string message) : Exception(message);
 
 public class PosFiscalKeyUnavailableException(string message) : PosException(message);
+
+public class PosSefUnavailableException(string message) : PosException(message);
+
+public class PosSefRefusedException(string message) : PosException(message);
+
+public class PosSefCouponMismatchException(string message) : PosException(message);
+
+public class PosSefFloorStaleException(string message) : PosException(message);
+
+public class PosSefConflictException(string message) : PosException(message);

@@ -9,6 +9,8 @@ describe('paths', () => {
     const p = resolvePaths(appData, win32)
     expect(p.pgData).toBe(win32.join(appData, 'pgdata'))
     expect(p.configFile.startsWith(appData)).toBe(true)
+    expect(p.sefDir).toBe(win32.join(appData, 'sef'))
+    expect(p.sefSecretsFile).toBe(win32.join(appData, 'sef-secrets.json'))
 
     const calls: { cmd: string; args: string[] }[] = []
     const pg = new PostgresProcess({

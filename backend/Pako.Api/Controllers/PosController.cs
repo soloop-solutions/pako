@@ -11,12 +11,18 @@ using Pako.Api.Authorization;
 using Pako.Api.Contracts;
 using Pako.Api.Services;
 using Pako.Api.Services.Fiscal;
+using Pako.Api.Services.Sef;
 using Pako.Domain.Companies;
 using Pako.Domain.Hr;
 using Pako.Domain.Pos;
 using Pako.Domain.Shared;
-using Pako.Fiscal.Xk;
+using Sef.Fiscal.Xk;
 using Pako.Infrastructure;
+using SefClient = Sef.Client.SefClient;
+using SefProblemException = Sef.Client.SefProblemException;
+using SefUnavailableException = Sef.Client.SefUnavailableException;
+using SefProblemCodes = Sef.Contracts.ProblemCodes;
+using SefRegisterResponse = Sef.Contracts.RegisterResponse;
 
 namespace Pako.Api.Controllers;
 
@@ -35,10 +41,12 @@ public class PosController : ControllerBase
     private readonly CompanyAccessContext _access;
 
     private readonly PosOperatorService _operators;
+    private readonly ILogger<PosController> _logger;
 
     public PosController(PakoDbContext db, PosService pos, PriceListService prices, IStringLocalizer<ErrorMessages> localizer, CompanyAccessContext access,
-        PosOperatorService operators)
+        PosOperatorService operators, ILogger<PosController>? logger = null)
     {
+        _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<PosController>.Instance;
         _db = db;
         _pos = pos;
         _prices = prices;
@@ -76,6 +84,11 @@ public class PosController : ControllerBase
         var store = await _db.PosStores.FirstOrDefaultAsync(s => s.Id == storeId && s.CompanyId == companyId);
         if (store is null) return NotFound();
         if (await ValidateStoreAsync(companyId, storeId, request) is { } error) return BadRequest(error);
+        if (store.FiscalBranchNumber != request.FiscalBranchNumber
+            && await _db.PosRegisters.AnyAsync(r => r.StoreId == storeId && r.SefRegisterId != null))
+        {
+            return Conflict(_localizer["PosSefRegisterFieldsFrozen"].Value);
+        }
         // ATK knows the shop by its branch number: once a coupon carries it, it can't change.
         if (store.FiscalBranchNumber != request.FiscalBranchNumber
             && await _db.FiscalDocuments.AnyAsync(d => _db.PosRegisters.Any(r => r.Id == d.RegisterId && r.StoreId == storeId)))
@@ -153,6 +166,12 @@ public class PosController : ControllerBase
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
         if (await ValidateRegisterAsync(companyId, registerId, request) is { } error) return BadRequest(error);
+        var fiscalizationNumber = string.IsNullOrWhiteSpace(request.FiscalizationNumber) ? null : request.FiscalizationNumber.Trim();
+        if (register.SefRegisterId is not null
+            && (register.StoreId != request.StoreId || register.FiscalPosNumber != request.FiscalPosNumber || register.FiscalizationNumber != fiscalizationNumber))
+        {
+            return Conflict(_localizer["PosSefRegisterFieldsFrozen"].Value);
+        }
         if (register.FiscalMode != FiscalMode.Training && request.FiscalMode == FiscalMode.Training
             && await _db.FiscalDocuments.AnyAsync(d => d.RegisterId == registerId && d.Type != FiscalDocumentType.Training))
         {
@@ -181,11 +200,17 @@ public class PosController : ControllerBase
     [HttpPut("registers/{registerId:guid}/certificate", Name = "SavePosRegisterCertificate")]
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<RegisterResponse>> SaveCertificate(Guid companyId, Guid registerId, SaveRegisterCertificateRequest request,
-        [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector)
+        [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector,
+        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClientFactory? sefClients = null)
     {
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
         if (request.CertificatePem.Contains("PRIVATE KEY", StringComparison.OrdinalIgnoreCase)) return BadRequest(_localizer["PosPrivateKeyRefused"].Value);
+        if (sefMode?.SignsInSef == true)
+        {
+            var (sefClient, sefError) = await SefClientForAsync(register, sefClients, sefMode.Mode);
+            return sefClient is null ? sefError! : await SaveCertificateThroughSefAsync(register, request.CertificatePem, sefClient);
+        }
         var holdsKey = !string.IsNullOrEmpty(register.EncryptedPrivateKeyPem);
         if (atkOptions.Strict && atkOptions.CaRoots.Count == 0 && !holdsKey) return BadRequest(_localizer["PosCertificateUploadDisabled"].Value);
 
@@ -273,7 +298,8 @@ public class PosController : ControllerBase
     // ATK onboarding step 1: verify the business and get a verification code.
     [HttpPost("registers/{registerId:guid}/atk-verify", Name = "AtkVerifyRegister")]
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
-    public async Task<ActionResult<Contracts.AtkVerifyResponse>> AtkVerify(Guid companyId, Guid registerId, [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions)
+    public async Task<ActionResult<Contracts.AtkVerifyResponse>> AtkVerify(Guid companyId, Guid registerId, [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions,
+        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClientFactory? sefClients = null)
     {
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
@@ -286,6 +312,23 @@ public class PosController : ControllerBase
         if (nui == 0) return BadRequest(_localizer["PosNuiMissing"].Value);
         if (string.IsNullOrWhiteSpace(register.FiscalizationNumber)) return BadRequest(_localizer["PosFiscalizationNumberMissing"].Value);
         if (store.FiscalBranchNumber <= 0) return BadRequest(_localizer["PosBranchNumberInvalid"].Value);
+
+        if (sefMode?.SignsInSef == true)
+        {
+            var (sefClient, sefError) = await SefClientForAsync(register, sefClients, sefMode.Mode);
+            if (sefClient is null) return sefError!;
+            try
+            {
+                var (sefRegisterId, linkError) = await LinkSefRegisterAsync(register, store, nui, sefClient, sefMode.Mode == SefMode.Local);
+                if (linkError is not null) return linkError;
+                var verified = await sefClient.VerifyRegisterAsync(sefRegisterId, CancellationToken.None);
+                return Ok(new Contracts.AtkVerifyResponse(verified.BusinessName, verified.VerificationCode));
+            }
+            catch (Exception ex) when (ex is SefProblemException or SefUnavailableException)
+            {
+                return SefOnboardingError(ex, register);
+            }
+        }
 
         try
         {
@@ -306,7 +349,8 @@ public class PosController : ControllerBase
     [HttpPost("registers/{registerId:guid}/atk-onboard", Name = "AtkOnboardRegister")]
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<AtkOnboardResponse>> AtkOnboard(Guid companyId, Guid registerId, [FromBody] AtkOnboardRequest request,
-        [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector)
+        [FromServices] AtkFiscalClient atk, [FromServices] AtkOptions atkOptions, [FromServices] IFiscalKeyProtector keyProtector,
+        [FromServices] SefModeOptions? sefMode = null, [FromServices] SefClientFactory? sefClients = null)
     {
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
         if (register is null) return NotFound();
@@ -321,9 +365,29 @@ public class PosController : ControllerBase
         var applicationId = atkOptions.ApplicationId;
 
         if (register.CertificatePem is not null
-            && await _db.FiscalDocuments.AnyAsync(d => d.RegisterId == registerId && d.AtkStatus == AtkStatus.Pending))
+            && await _db.FiscalDocuments.AnyAsync(d => d.RegisterId == registerId && (d.AtkStatus == AtkStatus.Pending || d.AtkStatus == AtkStatus.SefManaged)))
         {
             return BadRequest(_localizer["PosReonboardPendingCoupons"].Value);
+        }
+
+        if (sefMode?.SignsInSef == true)
+        {
+            var (sefClient, sefError) = await SefClientForAsync(register, sefClients, sefMode.Mode);
+            if (sefClient is null) return sefError!;
+            try
+            {
+                var (sefRegisterId, linkError) = await LinkSefRegisterAsync(register, store, nui, sefClient, sefMode.Mode == SefMode.Local);
+                if (linkError is not null) return linkError;
+                var onboarded = await sefClient.OnboardRegisterAsync(sefRegisterId,
+                    new Sef.Contracts.OnboardRegisterRequest(request.VerificationCode, request.BusinessName, request.ReplaceUnreadableKey), CancellationToken.None);
+                if (StoreSefCertificate(register, onboarded, "AtkOnboarded") is not { } saved) return StatusCode(502, _localizer["PosCertificateInvalid"].Value);
+                await _db.SaveChangesAsync();
+                return Ok(new AtkOnboardResponse(saved.NotAfter, saved.Thumbprint));
+            }
+            catch (Exception ex) when (ex is SefProblemException or SefUnavailableException)
+            {
+                return SefOnboardingError(ex, register);
+            }
         }
 
         // Generate ECDSA P-256 key and CSR.
@@ -374,16 +438,322 @@ public class PosController : ControllerBase
     [RequireCompanyAccess(module: AccessModule.Pos, approve: true)]
     public async Task<ActionResult<AtkRetryResponse>> AtkRetry(Guid companyId, Guid orderId)
     {
-        var doc = await _db.FiscalDocuments.FirstOrDefaultAsync(d => d.OrderId == orderId && d.CompanyId == companyId);
-        if (doc is null) return NotFound();
-        if (doc.AtkStatus is AtkStatus.Accepted or AtkStatus.NotSent) return BadRequest("Coupon already accepted or not applicable.");
-        var previous = doc.AtkStatus;
-        doc.AtkStatus = AtkStatus.Pending;
-        await _pos.TrySendToAtkAsync(doc);
-        AuditController.Stage(_db, companyId, "FiscalDocument", doc.Id.ToString(), "AtkRetry", CurrentUserId.ToString(),
-            $"couponId={doc.CouponId}; from={previous}; to={doc.AtkStatus}");
+        var docId = await _db.FiscalDocuments.Where(d => d.OrderId == orderId && d.CompanyId == companyId).Select(d => (Guid?)d.Id).FirstOrDefaultAsync();
+        if (docId is null) return NotFound();
+        if (!await _pos.TryBeginSendAsync(docId.Value)) return Conflict(_localizer["PosCouponBeingSent"].Value);
+        try
+        {
+            var doc = await _db.FiscalDocuments.FirstAsync(d => d.Id == docId.Value);
+            await _db.Entry(doc).ReloadAsync();
+            if (doc.AtkStatus == AtkStatus.SefManaged) return Conflict(_localizer["PosSefManagedCoupon"].Value);
+            if (doc.AtkStatus is AtkStatus.Accepted or AtkStatus.NotSent) return BadRequest("Coupon already accepted or not applicable.");
+            var previous = doc.AtkStatus;
+            doc.AtkStatus = AtkStatus.Pending;
+            await _pos.TrySendToAtkAsync(doc);
+            AuditController.Stage(_db, companyId, "FiscalDocument", doc.Id.ToString(), "AtkRetry", CurrentUserId.ToString(),
+                $"couponId={doc.CouponId}; from={previous}; to={doc.AtkStatus}");
+            await _db.SaveChangesAsync();
+            return Ok(new AtkRetryResponse((int)doc.AtkStatus, doc.AtkTransactionNo, doc.AtkError));
+        }
+        finally
+        {
+            await _pos.EndSendAsync(docId.Value);
+        }
+    }
+
+    [HttpPost("sef/sync", Name = "SyncSefCoupons")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<ActionResult<SefCouponSyncResponse>> SyncSefCoupons(Guid companyId, [FromServices] SefCredentialStore credentials,
+        [FromServices] SefCouponSync? sync = null)
+    {
+        if (sync is null)
+        {
+            _logger.LogError("No SEF client is configured; the coupon sync of company {CompanyId} did not run", companyId);
+            return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+        }
+        try
+        {
+            await credentials.GetTokenAsync(companyId, CancellationToken.None);
+        }
+        catch (SefCredentialMissingException)
+        {
+            _logger.LogError("The coupon sync of company {CompanyId} did not run: no SEF credential", companyId);
+            return StatusCode(502, _localizer["PosSefCredentialMissing"].Value);
+        }
+        catch (Exception ex) when (ex is FiscalKeyNotConfiguredException or FiscalKeyUnreadableException)
+        {
+            _logger.LogError("The coupon sync of company {CompanyId} did not run: the SEF credential cannot be decrypted", companyId);
+            return StatusCode(503, _localizer["PosFiscalKeyUnavailable"].Value);
+        }
+        try
+        {
+            var (checkedCount, accepted, stillOpen) = await sync.RunAsync(companyId, SefCouponSync.BatchSize, CancellationToken.None);
+            return Ok(new SefCouponSyncResponse(checkedCount, accepted, stillOpen));
+        }
+        catch (SefUnavailableException ex)
+        {
+            _logger.LogWarning("The SEF could not be reached during the coupon sync of company {CompanyId}: {Reason}", companyId, ex.Message);
+            return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+        }
+    }
+
+    [HttpGet("sef/orphans", Name = "ListSefOrphanCoupons")]
+    [RequireCompanyAccess(adminOnly: true, module: AccessModule.Pos)]
+    public async Task<ActionResult<List<SefOrphanCouponResponse>>> SefOrphans(Guid companyId, [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
+        [FromServices] SefClientFactory? clients = null)
+    {
+        if (clients is null)
+        {
+            _logger.LogError("No SEF client is configured; the orphan coupon report of company {CompanyId} did not run", companyId);
+            return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+        }
+        SefClient sef;
+        try
+        {
+            sef = await clients.ForCompanyAsync(companyId, CancellationToken.None);
+        }
+        catch (SefCredentialMissingException)
+        {
+            return StatusCode(502, _localizer["PosSefCredentialMissing"].Value);
+        }
+        catch (Exception ex) when (ex is FiscalKeyNotConfiguredException or FiscalKeyUnreadableException)
+        {
+            return StatusCode(503, _localizer["PosFiscalKeyUnavailable"].Value);
+        }
+        var first = from ?? DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30));
+        var last = to ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        if (last < first || last.DayNumber - first.DayNumber > 400) return BadRequest(_localizer["PosReportPeriodInvalid"].Value);
+        var start = new DateTimeOffset(first.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var end = new DateTimeOffset(last.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var coupons = new List<Sef.Contracts.CouponListItem>();
+        try
+        {
+            for (var windowStart = start; windowStart < end; windowStart = windowStart.AddDays(31))
+            {
+                var windowEnd = windowStart.AddDays(31) < end ? windowStart.AddDays(31) : end;
+                for (var page = 1; ; page++)
+                {
+                    var listed = await sef.ListCouponsAsync(windowStart, windowEnd, page, 500, CancellationToken.None);
+                    coupons.AddRange(listed.Items);
+                    if (listed.Items.Count == 0 || page * listed.PageSize >= listed.Total) break;
+                }
+            }
+        }
+        catch (SefUnavailableException ex)
+        {
+            _logger.LogWarning("The SEF could not be reached for the orphan coupon report of company {CompanyId}: {Reason}", companyId, ex.Message);
+            return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+        }
+        catch (SefProblemException ex)
+        {
+            _logger.LogError("The SEF refused the coupon list of company {CompanyId}: {Code} ({Status})", companyId, ex.Code, ex.Status);
+            return StatusCode(502, _localizer["PosSefRefused"].Value);
+        }
+        var real = coupons.Where(c => c.Kind != nameof(Sef.Contracts.CouponKind.Training)).ToList();
+        var ids = real.Select(c => c.CouponId).Distinct().ToList();
+        var known = (await (from d in _db.FiscalDocuments.AsNoTracking()
+                            join o in _db.PosOrders.AsNoTracking() on d.OrderId equals o.Id
+                            where d.CompanyId == companyId && d.Type != FiscalDocumentType.Training && ids.Contains(d.CouponId)
+                            select new { d.CouponId, d.RegisterId, o.ClientUuid, d.Type }).ToListAsync())
+            .Select(d => (d.CouponId, PosService.SefIdempotencyKey(d.RegisterId, d.ClientUuid, PosService.SefKind(d.Type)))).ToHashSet();
+        return Ok(real.Where(c => !known.Contains((c.CouponId, c.IdempotencyKey)))
+            .Select(c => new SefOrphanCouponResponse(c.IdempotencyKey, c.CouponId, c.IssuedAt.UtcDateTime, c.State.ToString(), c.Kind)).ToList());
+    }
+
+    private async Task<ActionResult<RegisterResponse>> SaveCertificateThroughSefAsync(PosRegister register, string certificatePem, SefClient sef)
+    {
+        if (register.SefRegisterId is not { } sefRegisterId) return BadRequest(_localizer["PosSefRegisterNotLinked"].Value);
+        try
+        {
+            var saved = await sef.UploadCertificateAsync(sefRegisterId, new Sef.Contracts.UploadCertificateRequest(certificatePem), CancellationToken.None);
+            if (StoreSefCertificate(register, saved, "CertificateSaved") is null) return StatusCode(502, _localizer["PosCertificateInvalid"].Value);
+        }
+        catch (Exception ex) when (ex is SefProblemException or SefUnavailableException)
+        {
+            return SefOnboardingError(ex, register, certificateUpload: true);
+        }
         await _db.SaveChangesAsync();
-        return Ok(new AtkRetryResponse((int)doc.AtkStatus, doc.AtkTransactionNo, doc.AtkError));
+        return Ok(await RegisterResponseAsync(register));
+    }
+
+    private async Task<(SefClient? Client, ObjectResult? Error)> SefClientForAsync(PosRegister register, SefClientFactory? sefClients, SefMode mode)
+    {
+        if (sefClients is null) return (null, SefClientMissing(register, mode));
+        try
+        {
+            return (await sefClients.ForCompanyAsync(register.CompanyId, CancellationToken.None), null);
+        }
+        catch (SefCredentialMissingException)
+        {
+            _logger.LogError("Register {RegisterId} was not onboarded: company {CompanyId} has no SEF credential", register.Id, register.CompanyId);
+            return (null, StatusCode(502, _localizer["PosSefCredentialMissing"].Value));
+        }
+        catch (Exception ex) when (ex is FiscalKeyNotConfiguredException or FiscalKeyUnreadableException)
+        {
+            _logger.LogError("Register {RegisterId} was not onboarded: the SEF credential of company {CompanyId} cannot be decrypted", register.Id, register.CompanyId);
+            return (null, StatusCode(503, _localizer["PosFiscalKeyUnavailable"].Value));
+        }
+    }
+
+    private ObjectResult SefClientMissing(PosRegister register, SefMode mode)
+    {
+        _logger.LogError("Sef:Mode is {Mode} but no SEF client is configured; register {RegisterId} of company {CompanyId} was not onboarded",
+            mode, register.Id, register.CompanyId);
+        return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+    }
+
+    private async Task<(Guid Id, ObjectResult? Error)> LinkSefRegisterAsync(PosRegister register, Store store, ulong nui, SefClient sef, bool localSef)
+    {
+        if (localSef)
+        {
+            try
+            {
+                await sef.BindLocalTenantAsync(register.CompanyId, CancellationToken.None);
+            }
+            catch (SefProblemException ex) when (ex.Code == SefProblemCodes.TenantTaken)
+            {
+                _logger.LogError("The fiscal service on this PC belongs to another company; register {RegisterId} of company {CompanyId} was not linked",
+                    register.Id, register.CompanyId);
+                return (Guid.Empty, Conflict(_localizer["PosSefLocalTenantTaken"].Value));
+            }
+        }
+        return await LinkBoundSefRegisterAsync(register, store, nui, sef, localSef);
+    }
+
+    private async Task<(Guid Id, ObjectResult? Error)> LinkBoundSefRegisterAsync(PosRegister register, Store store, ulong nui, SefClient sef, bool localSef)
+    {
+        var first = PosService.CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 1);
+        var last = PosService.CouponIdFor(store.FiscalBranchNumber, register.FiscalPosNumber, 9_999_999_999L);
+        var couponIdFloor = await _db.FiscalDocuments.Where(d => d.CompanyId == register.CompanyId && d.CouponId >= first && d.CouponId <= last)
+            .MaxAsync(d => (long?)d.CouponId);
+        var local = PosService.LocalTime(DateTime.UtcNow).Date;
+        var day = PosService.UtcFromLocal(local);
+        var next = PosService.UtcFromLocal(local.AddDays(1));
+        var dailyFloor = await _db.FiscalDocuments
+            .Where(d => d.CompanyId == register.CompanyId && d.RegisterId == register.Id && d.IssuedAt >= day && d.IssuedAt < next)
+            .MaxAsync(d => (int?)d.DailyNumber);
+        if (register.SefRegisterId is { } linked)
+        {
+            if (couponIdFloor is not { } floor)
+            {
+                if (register.SefCouponIdFloor is null)
+                {
+                    register.SefCouponIdFloor = 0;
+                    await _db.SaveChangesAsync();
+                }
+                return (linked, null);
+            }
+            var held = (await sef.ListRegistersAsync(CancellationToken.None)).FirstOrDefault(r => r.Id == linked)?.CouponIdFloor ?? 0;
+            if (floor <= held)
+            {
+                register.SefCouponIdFloor = Math.Max(register.SefCouponIdFloor ?? 0, held);
+                await _db.SaveChangesAsync();
+                return (linked, null);
+            }
+            try
+            {
+                await sef.SetNumberingFloorAsync(linked, new Sef.Contracts.NumberingFloorRequest(floor, dailyFloor ?? 0, DateOnly.FromDateTime(local)),
+                    CancellationToken.None);
+                StageFiscalEvent(register, "SefNumberingFloorRaised", $"sefRegisterId={linked}; couponIdFloor={floor}");
+            }
+            catch (SefProblemException ex) when (ex.Status == StatusCodes.Status409Conflict && ex.Code == SefProblemCodes.NumberingFloorBelowRange)
+            {
+                _logger.LogInformation("The SEF already issued coupons above {CouponIdFloor} for register {RegisterId} of company {CompanyId}; its numbering is ahead of PAKO",
+                    floor, register.Id, register.CompanyId);
+            }
+            catch (SefProblemException ex) when (ex.Status == StatusCodes.Status409Conflict)
+            {
+                _logger.LogError("The SEF refused to raise the numbering floor of register {RegisterId} of company {CompanyId} to {CouponIdFloor}: {Code} {Message}",
+                    register.Id, register.CompanyId, floor, ex.Code, ex.Message);
+                return (linked, StatusCode(502, _localizer["PosSefRefused"].Value));
+            }
+            register.SefCouponIdFloor = Math.Max(register.SefCouponIdFloor ?? 0, floor);
+            await _db.SaveChangesAsync();
+            return (linked, null);
+        }
+        SefRegisterResponse created;
+        try
+        {
+            created = await sef.CreateRegisterAsync(new Sef.Contracts.CreateRegisterRequest(store.FiscalBranchNumber, register.FiscalPosNumber, nui,
+                register.FiscalizationNumber?.Trim() ?? string.Empty, store.Location, couponIdFloor, dailyFloor,
+                dailyFloor is null ? null : DateOnly.FromDateTime(local)), CancellationToken.None);
+        }
+        catch (SefProblemException ex) when (ex.Code == SefProblemCodes.RegisterExists && localSef)
+        {
+            var existing = (await sef.ListRegistersAsync(CancellationToken.None))
+                .FirstOrDefault(r => r.IsActive && r.Branch == store.FiscalBranchNumber && r.Pos == register.FiscalPosNumber);
+            if (existing is null)
+            {
+                _logger.LogError("The fiscal service on this PC holds an inactive register for register {RegisterId} of company {CompanyId}; it was not linked",
+                    register.Id, register.CompanyId);
+                return (Guid.Empty, Conflict(_localizer["PosSefRegisterConflict"].Value));
+            }
+            register.SefRegisterId = existing.Id;
+            register.SefCouponIdFloor = Math.Max(register.SefCouponIdFloor ?? 0, existing.CouponIdFloor ?? 0);
+            StageFiscalEvent(register, "SefRegisterAdopted", $"sefRegisterId={existing.Id}");
+            await _db.SaveChangesAsync();
+            return await LinkBoundSefRegisterAsync(register, store, nui, sef, localSef);
+        }
+        catch (SefProblemException ex) when (ex.Code == SefProblemCodes.RegisterExists)
+        {
+            _logger.LogError("The SEF already holds a register for register {RegisterId} of company {CompanyId} (branch/POS taken); it was not linked",
+                register.Id, register.CompanyId);
+            return (Guid.Empty, Conflict(_localizer["PosSefRegisterConflict"].Value));
+        }
+        register.SefRegisterId = created.Id;
+        register.SefCouponIdFloor = Math.Max(created.CouponIdFloor ?? 0, couponIdFloor ?? 0);
+        StageFiscalEvent(register, "SefRegisterLinked", $"sefRegisterId={created.Id}");
+        await _db.SaveChangesAsync();
+        return (created.Id, null);
+    }
+
+    private (DateTime NotAfter, string Thumbprint)? StoreSefCertificate(PosRegister register, SefRegisterResponse saved, string action)
+    {
+        if (string.IsNullOrWhiteSpace(saved.CertificatePem) || saved.CertificatePem.Contains("PRIVATE KEY", StringComparison.OrdinalIgnoreCase)) return null;
+        DateTime notAfter;
+        string thumbprint;
+        try
+        {
+            var (publicKey, _, until, print) = FiscalPki.ReadCertificate(saved.CertificatePem);
+            publicKey.Dispose();
+            (notAfter, thumbprint) = (until, print);
+        }
+        catch (Exception ex) when (ex is FiscalCouponException or System.Security.Cryptography.CryptographicException or ArgumentException)
+        {
+            return null;
+        }
+        if (register.CertificatePem is not null && register.CertificateThumbprint != thumbprint) ArchiveCertificate(register);
+        register.CertificatePem = saved.CertificatePem.Trim();
+        register.CertificateThumbprint = thumbprint;
+        register.CertificateNotAfter = notAfter;
+        StageFiscalEvent(register, action, $"thumbprint={thumbprint}; notAfter={notAfter:O}; sefRegisterId={register.SefRegisterId}");
+        return (notAfter, thumbprint);
+    }
+
+    private ObjectResult SefOnboardingError(Exception error, PosRegister register, bool certificateUpload = false)
+    {
+        if (error is not SefProblemException ex)
+        {
+            _logger.LogWarning("The SEF could not be reached while onboarding register {RegisterId}: {Reason}", register.Id, error.Message);
+            return StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value);
+        }
+        _logger.LogWarning("The SEF refused onboarding of register {RegisterId}: {Code} ({Status}) {Message}", register.Id, ex.Code, ex.Status, ex.Message);
+        return ex.Code switch
+        {
+            SefProblemCodes.KeyUnavailable => StatusCode(503, _localizer["PosFiscalKeyUnavailable"].Value),
+            SefProblemCodes.PendingCoupons => BadRequest(_localizer["PosReonboardPendingCoupons"].Value),
+            SefProblemCodes.AtkRejected when ex.Status == StatusCodes.Status422UnprocessableEntity => StatusCode(502, _localizer["PosCertificateKeyMismatch"].Value),
+            SefProblemCodes.OnboardingInProgress => Conflict(_localizer["PosSefOnboardingInProgress"].Value),
+            SefProblemCodes.KeyUnreadable => Conflict(_localizer["PosSefKeyUnreadable"].Value),
+            SefProblemCodes.RegisterExists => Conflict(_localizer["PosSefRegisterAlreadyOnboarded"].Value),
+            SefProblemCodes.CertificateExpired => BadRequest(_localizer["PosCertificateExpired"].Value),
+            SefProblemCodes.Unauthorized or SefProblemCodes.Forbidden => StatusCode(502, _localizer["PosSefCredentialRefused"].Value),
+            SefProblemCodes.NotFound => BadRequest(_localizer["PosSefRegisterNotLinked"].Value),
+            SefProblemCodes.AtkRejected => BadRequest(_localizer["PosSefAtkRejected"].Value),
+            SefProblemCodes.Validation when certificateUpload => BadRequest(_localizer["PosCertificateInvalid"].Value),
+            _ when ex.Status >= 500 => StatusCode(503, _localizer["PosSefOnboardingUnavailable"].Value),
+            _ => BadRequest(_localizer["PosSefOnboardingRefused"].Value),
+        };
     }
 
     private void ArchiveCertificate(PosRegister register)
@@ -484,7 +854,7 @@ public class PosController : ControllerBase
         return Ok(new FiscalReportResponse(f, t, docs.Count, docs.Count(d => d.Type == FiscalDocumentType.Sale), docs.Count(d => d.Type == FiscalDocumentType.Return),
             docs.Count(d => d.Type == FiscalDocumentType.Cancel), grossTotal, totalTax, grossTotal - totalTax,
             docs.Sum(d => orders.GetValueOrDefault(d.OrderId)?.TotalDiscount ?? 0), taxRows, paymentRows,
-            docs.Count(d => d.AtkStatus == AtkStatus.Accepted), docs.Count(d => d.AtkStatus == AtkStatus.Pending), docs.Count(d => d.AtkStatus == AtkStatus.Rejected),
+            docs.Count(d => d.AtkStatus == AtkStatus.Accepted), docs.Count(d => d.AtkStatus is AtkStatus.Pending or AtkStatus.SefManaged), docs.Count(d => d.AtkStatus == AtkStatus.Rejected),
             docs.Min(d => (long?)d.CouponId), docs.Max(d => (long?)d.CouponId)));
     }
 
@@ -526,7 +896,7 @@ public class PosController : ControllerBase
         var store = await _db.PosStores.AsNoTracking().Where(s => s.Id == r.StoreId).Select(s => s.Name).FirstOrDefaultAsync() ?? "?";
         var open = await _db.PosSessions.AsNoTracking().Where(s => s.RegisterId == r.Id && s.State == PosSessionState.Open).Select(s => (Guid?)s.Id).FirstOrDefaultAsync();
         return new RegisterResponse(r.Id, r.StoreId, store, r.Code, r.Name, r.Profile, r.FiscalMode, r.FiscalPosNumber, r.FiscalizationNumber,
-            r.CashAccountId, r.IsActive, r.CertificateNotAfter, open);
+            r.CashAccountId, r.IsActive, r.CertificateNotAfter, open, _pos.SefManages(r));
     }
 
     // ---- The till ----
@@ -747,7 +1117,8 @@ public class PosController : ControllerBase
     [HttpPost("registers/{registerId:guid}/sessions", Name = "OpenPosSession")]
     [RequireCompanyAccess(writeAccess: true, module: AccessModule.Pos)]
     [ProducesResponseType(typeof(SessionSummaryResponse), StatusCodes.Status201Created)]
-    public async Task<ActionResult<SessionSummaryResponse>> OpenSession(Guid companyId, Guid registerId, OpenSessionRequest request)
+    public async Task<ActionResult<SessionSummaryResponse>> OpenSession(Guid companyId, Guid registerId, OpenSessionRequest request,
+        [FromServices] Pako.Api.Services.Sync.MasterPullSignal? masterPull = null)
     {
         if (await TillPinMissingAsync(companyId) is { } noPin) return noPin;
         var register = await _db.PosRegisters.FirstOrDefaultAsync(r => r.Id == registerId && r.CompanyId == companyId);
@@ -756,6 +1127,7 @@ public class PosController : ControllerBase
         {
             var session = await _pos.OpenSessionAsync(companyId, register, request.OpeningFloat, CurrentUserId);
             await _db.SaveChangesAsync();
+            masterPull?.Notify();
             return StatusCode(StatusCodes.Status201Created, await SessionSummaryAsync(session, register.Code));
         }
         catch (PosException ex)
@@ -899,23 +1271,53 @@ public class PosController : ControllerBase
                 .Select(e => e.PersonalNumber)
                 .FirstOrDefaultAsync();
             var result = await _pos.SubmitOrderAsync(company, register, store, session, request, operatorId, operatorName, operatorCode);
-            await _db.SaveChangesAsync();
-            if (transaction is not null) await transaction.CommitAsync();
+            try
+            {
+                await _db.SaveChangesAsync();
+                if (transaction is not null) await transaction.CommitAsync();
+            }
+            catch (Exception ex) when (!result.Duplicate && result.Fiscal.AtkStatus == AtkStatus.SefManaged)
+            {
+                _logger.LogError("SefCouponUncommitted: the SEF issued coupon {CouponId} with idempotency key {IdempotencyKey} but the order was not committed",
+                    result.Fiscal.CouponId, PosService.SefIdempotencyKey(register.Id, result.Order.ClientUuid, PosService.SefKind(result.Fiscal.Type)));
+                if (ex is not DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_fiscal_documents_CompanyId_CouponId" } }) throw;
+                _db.ChangeTracker.Clear();
+                _logger.LogError("SefCouponIdCollision: the SEF issued coupon {CouponId} for register {RegisterId} of company {CompanyId}, a number PAKO already holds",
+                    result.Fiscal.CouponId, register.Id, companyId);
+                return Conflict(_localizer["PosSefCouponIdCollision"].Value);
+            }
 
             // T02: send to ATK AFTER the DB commit (Doc 4, Art. 25 §5.1: write-once, read-many).
-            if (!result.Duplicate && result.Fiscal.AtkStatus == AtkStatus.Pending)
+            if (!result.Duplicate && result.Fiscal.AtkStatus == AtkStatus.Pending && await _pos.TryBeginSendAsync(result.Fiscal.Id))
             {
-                await _pos.TrySendToAtkAsync(result.Fiscal);
-                await _db.SaveChangesAsync();
+                try
+                {
+                    await _pos.TrySendToAtkAsync(result.Fiscal);
+                    await _db.SaveChangesAsync();
+                }
+                finally
+                {
+                    await _pos.EndSendAsync(result.Fiscal.Id);
+                }
             }
 
             var response = await _pos.ToResponseAsync(result.Order, result.Fiscal);
             return result.Duplicate ? Ok(response) : StatusCode(StatusCodes.Status201Created, response);
         }
-        catch (PosFiscalKeyUnavailableException ex)
+        catch (PosException ex) when (ex is PosFiscalKeyUnavailableException or PosSefUnavailableException)
         {
             _db.ChangeTracker.Clear();
             return StatusCode(StatusCodes.Status503ServiceUnavailable, ex.Message);
+        }
+        catch (PosSefRefusedException ex)
+        {
+            _db.ChangeTracker.Clear();
+            return StatusCode(StatusCodes.Status502BadGateway, ex.Message);
+        }
+        catch (Exception ex) when (ex is PosSefCouponMismatchException or PosSefFloorStaleException or PosSefConflictException)
+        {
+            _db.ChangeTracker.Clear();
+            return Conflict(ex.Message);
         }
         catch (Exception ex) when (ex is PosException or StockException or FiscalCouponException or Domain.Ledger.AccountingLockDateViolationException
             or Domain.Ledger.TaxLockDateViolationException or Domain.Ledger.HardLockDateViolationException or Domain.Ledger.UnbalancedJournalEntryException)

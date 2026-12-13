@@ -3,8 +3,8 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
-using Pako.Fiscal.Xk;
-using Pako.Fiscal.Xk.Atk;
+using Sef.Fiscal.Xk;
+using Sef.Fiscal.Xk.Atk;
 
 namespace Pako.Tests;
 

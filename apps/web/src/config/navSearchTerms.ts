@@ -12,6 +12,7 @@ export const navSearchTerms: Record<string, string> = {
   "/stock-documents": "stock documents goods receipt transfer adjustment stock movement dokumente të stokut hyrje dalje transfer rregullim",
   "/stock-reports": "stock reports valuation movements inventory report raporte të stokut vlerësimi lëvizjet",
   "/warehouses": "warehouses locations magazinat vendndodhjet",
+  "/sync/homes": "sync homes paired pc offline stock cloud pairing code shtëpitë sinkronizimi çiftimi",
   "/price-lists": "price lists prices discounts lista e çmimeve çmimet zbritjet",
   "/customers": "customers clients partners tax number NUIS fiscal number payment terms credit limit receivable klientët partnerët numri tatimor afati i pagesës limiti i kreditit",
   "/vendors": "vendors suppliers partners tax number NUIS payment terms payable furnitorët partnerët numri tatimor afati i pagesës",

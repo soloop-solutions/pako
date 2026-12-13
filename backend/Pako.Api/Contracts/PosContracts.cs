@@ -16,13 +16,13 @@ public record SaveStoreRequest(string Code, string Name, string? Address, int Fi
 // CertificateNotAfter is null until the till has been onboarded with ATK.
 public record RegisterResponse(Guid Id, Guid StoreId, string StoreName, string Code, string Name, RegisterProfile Profile,
     FiscalMode FiscalMode, int FiscalPosNumber, string? FiscalizationNumber, Guid CashAccountId, bool IsActive,
-    DateTime? CertificateNotAfter, Guid? OpenSessionId);
+    DateTime? CertificateNotAfter, Guid? OpenSessionId, bool SefManaged = false);
 public record SaveRegisterRequest(Guid StoreId, string Code, string Name, RegisterProfile Profile, FiscalMode FiscalMode,
     int FiscalPosNumber, Guid CashAccountId, string? FiscalizationNumber = null, bool IsActive = true);
 // The certificate ATK signed for this till (PEM); the private key never leaves the till.
 public record SaveRegisterCertificateRequest(string CertificatePem);
 // ATK onboarding step 2: the verification code from step 1 and the business name ATK returned.
-public record AtkOnboardRequest(string VerificationCode, string BusinessName);
+public record AtkOnboardRequest(string VerificationCode, string BusinessName, bool ReplaceUnreadableKey = false);
 public record AtkVerifyResponse(string BusinessName, string VerificationCode);
 public record AtkOnboardResponse(DateTime CertificateExpiry, string Thumbprint);
 public record AtkRetryResponse(int AtkStatus, ulong? AtkTransactionNo, string? AtkError);
@@ -42,7 +42,7 @@ public record SessionReportResponse(Guid SessionId, string RegisterCode, int Num
     DateTime OpenedAt, DateTime? ClosedAt, decimal OpeningFloat, int Sales, int Returns, int Cancellations,
     decimal GrossSales, decimal Refunds, decimal NetSales, List<ReportTaxRow> Taxes, List<ReportTenderRow> Tenders,
     List<CashMovementResponse> CashMovements, decimal CashExpected, int PendingFiscal, long? FirstCouponId, long? LastCouponId,
-    Guid? JournalEntryId);
+    Guid? JournalEntryId, int? SefManagedCoupons = null);
 public record ReportTaxRow(string TaxLetter, decimal TaxRate, decimal Gross, decimal Net, decimal Tax);
 // T20: fiscal coupon report for ATK inspections.
 public record FiscalReportResponse(DateOnly From, DateOnly To, int TotalCoupons, int Sales, int Returns, int Cancellations,
@@ -141,7 +141,8 @@ public record PosOrderLineResponse(Guid Id, int LineNo, Guid? ItemId, string Des
     string? ProgramName = null, string? SerialNumber = null, string? PackageNumber = null, string? MembershipNumber = null);
 public record PosPaymentResponse(Guid PaymentMethodId, string Name, decimal Amount, decimal? Tendered, decimal Tip = 0m);
 public record FiscalDocumentResponse(FiscalDocumentType Type, long CouponId, int DailyNumber, long? ReferenceCouponId, string VerificationNo,
-    DateTime IssuedAt, string QrCode, AtkStatus AtkStatus, ulong? AtkTransactionNo, string? AtkError, DateTime? SendBy);
+    DateTime IssuedAt, string QrCode, AtkStatus AtkStatus, ulong? AtkTransactionNo, string? AtkError, DateTime? SendBy,
+    bool Overdue = false);
 
 public record PosOrderSummaryResponse(Guid Id, string Number, PosOrderKind Kind, PosOrderState State, DateTime OrderedAt,
     string RegisterCode, string OperatorName, decimal Total, long? CouponId, AtkStatus? AtkStatus);
@@ -455,3 +456,11 @@ public record SavePosDeviceRequest(string Name);
 // PairCode: the same link as 8 characters ("K7M4-QP2X"), typed on a till PC (desktop till mode).
 public record PosDeviceLinkResponse(Guid DeviceId, string Name, string Code, DateTime ExpiresAt, string? PairCode = null);
 public record ConnectPosDeviceRequest(string Code);
+public record SaveSefCredentialRequest(string Token)
+{
+    public override string ToString() => "SaveSefCredentialRequest { Token = (redacted) }";
+}
+public record SefCredentialResponse(bool Configured, Guid? TenantId = null, DateTime? SetAt = null);
+public record SefCouponSyncResponse(int Checked, int Accepted, int StillOpen);
+public record SefOrphanCouponResponse(string IdempotencyKey, long CouponId, DateTime IssuedAt, string State, string Kind);
+public record SefShadowDayResponse(DateOnly Date, int Matched, int Mismatch, int Failed);

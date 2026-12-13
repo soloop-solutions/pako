@@ -1,9 +1,9 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, powerSaveBlocker, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, powerSaveBlocker, safeStorage, session, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { promises as nodeFs } from 'node:fs'
-import { networkInterfaces } from 'node:os'
+import { hostname, networkInterfaces } from 'node:os'
 import nodePath from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { BackupInfo, BackupResult, RestoreResult } from '@pako/shared'
@@ -14,16 +14,18 @@ import {
   dropPreviousDatabase,
   listBackups,
   newestBackupAt,
+  placeSefDb,
   putBackPrevious,
   readSchemaVersion,
   restoreBackup,
+  setAsidePristineSefDb,
   settleVerify,
   sweepStaleTemp,
   type PgConnection,
   type VerifyResult,
 } from './backup'
 import { loadOrCreateConfig, saveApiPort, saveBackupDir, saveTillNetwork, type DesktopConfig } from './config'
-import { handleRestoreRequest, isTrustedSender } from './ipcGuard'
+import { guardMainWindow, handleRestoreRequest, isTrustedSender } from './ipcGuard'
 import { IPC } from './ipcChannels'
 import {
   LAUNCH_COOKIE_NAME,
@@ -34,14 +36,22 @@ import {
   isExternalHttps,
 } from './navPolicy'
 import { resolvePaths, type DesktopPaths } from './paths'
+import { readAtkConfig } from './atkConfig'
 import { chooseApiPort, getFreePort, isPortFree } from './ports'
+import { checkSefPristine, markSefRestored, SefLocalProcess, snapshotSef } from './sefLocal'
+import { loadOrCreateSefSecrets } from './sefSecrets'
+import { createApiRestarter, pairHome, readSyncStatus, unpairHome, type SyncLinkDeps } from './syncPair'
+import { loadSyncSecrets, type SyncSecrets } from './syncSecrets'
+import { prepareSefLocal, sefPortForRestart } from './sefStartup'
+import { pollSefStatus, sefDownMessage, startSefStatusPolling, type SefLanguage, type SefMessageReason } from './sefStatus'
 import { PostgresProcess } from './postgres'
 import { CATCH_UP_DELAY_MS, startScheduler, type Scheduler } from './scheduler'
 import { BackupQueue } from './backupQueue'
 import { BusyGate, SHUTDOWN_TIMEOUT_MS, ShutdownController, stopAfterCloseBackup } from './shutdown'
 import { setupSingleInstance } from './singleInstance'
 import { createLoggedSpawn } from './spawn'
-import { Supervisor } from './supervisor'
+import { Supervisor, type SefDownEvent } from './supervisor'
+import { markKeptRestore } from './syncRestore'
 import { ensureFirewallRule, lanAddresses, portTakenMessage, TillNetworkController, type ExecFn } from './tillNetwork'
 import {
   discoverServers,
@@ -65,12 +75,14 @@ let splashWindow: BrowserWindow | undefined
 let supervisor: Supervisor | undefined
 let scheduler: Scheduler | undefined
 let logDir = ''
+let stopSefPolling: (() => void) | undefined
 
 interface BackupContext {
   paths: DesktopPaths
   config: DesktopConfig
   appVersion: string
   workDir: string
+  sefExe: string
   tools: { pgBinDir: string; connection: PgConnection; spawn: SpawnFn }
 }
 
@@ -124,9 +136,28 @@ function devOverride(name: string): string | undefined {
   return app.isPackaged ? undefined : process.env[name]
 }
 
-function resolveBinaries(): { apiExe: string; pgBin: string } {
+function sefLanguage(): SefLanguage {
+  return app.getLocale().toLowerCase().startsWith('sq') ? 'sq' : 'en'
+}
+
+function notifyUser(body: string): void {
+  try {
+    if (Notification.isSupported()) new Notification({ title: 'PAKO', body }).show()
+  } catch (err) {
+    console.error(`[sef] notification failed: ${errorText(err)}`)
+  }
+}
+
+function notifySefReason(reason: SefMessageReason): void {
+  notifyUser(sefDownMessage(reason, sefLanguage()))
+}
+
+function resolveBinaries(): { apiExe: string; pgBin: string; sefExe: string; sefAtkFile: string } {
   const exe = process.platform === 'win32' ? 'Pako.Api.exe' : 'Pako.Api'
+  const sefExe = process.platform === 'win32' ? 'Sef.Local.exe' : 'Sef.Local'
   return {
+    sefExe: devOverride('PAKO_DESKTOP_SEF_EXE') ?? nodePath.join(process.resourcesPath, 'sef', sefExe),
+    sefAtkFile: devOverride('PAKO_DESKTOP_ATK_CONFIG') ?? nodePath.join(process.resourcesPath, 'sef', 'atk.json'),
     apiExe: devOverride('PAKO_DESKTOP_API_EXE') ?? nodePath.join(process.resourcesPath, 'api', exe),
     pgBin: devOverride('PAKO_DESKTOP_PG_BIN') ?? nodePath.join(process.resourcesPath, 'pg', 'bin'),
   }
@@ -239,6 +270,8 @@ const shutdown = new ShutdownController({
         await scheduler.onClose()
       },
       stopAll: async () => {
+        stopSefPolling?.()
+        stopSefPolling = undefined
         if (supervisor) await supervisor.stopAll()
       },
       log: (message) => console.error(`[backup] ${message}`),
@@ -281,7 +314,14 @@ async function fetchAuditVerify(apiUrl: string, launchSecret: string): Promise<V
   return { ok: body.ok, failures: body.failures }
 }
 
-function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, tills: TillNetworkController): void {
+function registerIpc(
+  ctx: BackupContext,
+  apiUrl: string,
+  launchSecret: string,
+  tills: TillNetworkController,
+  sync: SyncLinkDeps,
+  onSefResumed: () => void,
+): void {
   const apiOrigin = new URL(apiUrl).origin
   const { config } = ctx
   const trusted = (event: IpcMainEvent | IpcMainInvokeEvent) => isTrustedSender(event.senderFrame?.url, apiOrigin)
@@ -295,6 +335,19 @@ function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, t
   const schemaVersion = () =>
     fetchSchemaVersion(apiUrl).catch(() => readSchemaVersion({ ...ctx.tools, workDir: ctx.workDir }))
 
+  const sefDb = nodePath.join(ctx.paths.sefDir, 'sef.db')
+  const sefSnapshot = async () =>
+    (await pathExists(sefDb))
+      ? {
+          workDir: ctx.workDir,
+          snapshot: (to: string) =>
+            snapshotSef({ exe: ctx.sefExe, dataDir: ctx.paths.sefDir, to, spawn: ctx.tools.spawn }).catch((err: unknown) => {
+              console.error(`[backup] fiscal store snapshot failed: ${errorText(err)}`)
+              throw err
+            }),
+        }
+      : undefined
+
   const runBackup = (callerSignal?: AbortSignal): Promise<BackupInfo> =>
     backupQueue.backup(async (signal) => {
       await sweepStaleTemp(config.backupDir, new Date())
@@ -305,7 +358,9 @@ function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, t
         schemaVersion: await schemaVersion(),
         now: new Date(),
         signal,
+        sef: await sefSnapshot(),
       })
+      if (info.sefSnapshot === 'failed') notifySefReason('snapshot-failed')
       await applyRetention(config.backupDir, config.retentionDays, new Date()).catch((err) =>
         console.error(`[backup] retention failed: ${errorText(err)}`),
       )
@@ -348,12 +403,39 @@ function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, t
         now: new Date(),
         ...apiControl,
         verifyChain: () => fetchAuditVerify(apiUrl, launchSecret),
+        sef: {
+          liveState: async (exclusive) => {
+            if (!exclusive && !(await pathExists(sefDb))) return 'absent'
+            const pristine = await checkSefPristine({ exe: ctx.sefExe, dataDir: ctx.paths.sefDir, spawn: ctx.tools.spawn, exclusive })
+            if (!(await pathExists(sefDb))) return 'absent'
+            return pristine ? 'pristine' : 'not-pristine'
+          },
+          setAside: () => setAsidePristineSefDb(ctx.paths.sefDir, new Date()),
+          stop: () => supervisor!.pauseSef(),
+          start: async () => {
+            if (await supervisor!.resumeSef()) onSefResumed()
+          },
+          markRestored: (dataDir) => markSefRestored({ exe: ctx.sefExe, dataDir, spawn: ctx.tools.spawn }),
+          place: (from) => placeSefDb(from, ctx.paths.sefDir, new Date()),
+        },
       })
+      if (restored.ok && restored.sef === 'restored-frozen') notifySefReason('restored-frozen')
+      if (restored.ok && restored.sef === 'failed') {
+        console.error(`[sef] fiscal store from the backup was not placed: ${restored.sefError}`)
+        notifySefReason('restore-sef-failed')
+      }
+      if (restored.ok && restored.sefWarning) console.error(`[sef] fiscal store kept: ${restored.sefWarning}`)
+      if (restored.ok && restored.sefReason) {
+        notifySefReason(
+          restored.sefReason === 'running' ? 'restore-sef-running' : restored.sefReason === 'has-data' ? 'restore-sef-kept' : 'restore-sef-unchecked',
+        )
+      }
       const result = await settleVerify(restored, {
         confirmKeep,
         keep: () => dropPreviousDatabase(ctx.tools),
         putBack: () => putBackPrevious({ ...ctx.tools, ...apiControl }),
       })
+      await markKeptRestore(result, { apiUrl, launchSecret })
       const apiUp = await fetchSchemaVersion(apiUrl).then(
         () => true,
         () => false,
@@ -465,6 +547,27 @@ function registerIpc(ctx: BackupContext, apiUrl: string, launchSecret: string, t
       return { ok: false as const, error: errorText(err) }
     })
   })
+  const mainOnly =
+    <T>(fn: (...args: unknown[]) => Promise<T>) =>
+    (event: IpcMainInvokeEvent, ...args: unknown[]): Promise<T> =>
+      guardMainWindow(
+        { senderUrl: event.senderFrame?.url, apiOrigin, fromMainWindow: !!mainWindow && event.sender === mainWindow.webContents },
+        () => fn(...args),
+      )
+  ipcMain.handle(
+    IPC.syncPair,
+    mainOnly((cloudUrl, code, localCompanyId) =>
+      pairHome({ cloudUrl, code, localCompanyId }, sync).catch((err: unknown) => ({ ok: false as const, error: errorText(err) })),
+    ),
+  )
+  ipcMain.handle(
+    IPC.syncUnpair,
+    mainOnly(() => unpairHome(sync).catch((err: unknown) => ({ ok: false as const, error: errorText(err) }))),
+  )
+  ipcMain.handle(
+    IPC.syncStatus,
+    mainOnly(() => readSyncStatus(sync)),
+  )
   ipcMain.handle(
     IPC.openLogFolder,
     guarded(async () => {
@@ -771,7 +874,7 @@ async function start(): Promise<void> {
   const launchSecret = randomBytes(32).toString('hex')
   const appVersion = app.getVersion()
 
-  const { apiExe, pgBin } = resolveBinaries()
+  const { apiExe, pgBin, sefExe, sefAtkFile } = resolveBinaries()
   const spawn = createLoggedSpawn(paths.logDir)
   const apiPort = await chooseApiPort({
     saved: config.apiPort,
@@ -791,6 +894,36 @@ async function start(): Promise<void> {
     else tillError = portTakenMessage(config.tillPort)
   }
 
+  const sefPlan = await prepareSefLocal(paths, {
+    atkFile: sefAtkFile,
+    readAtk: (file) => readAtkConfig(file),
+    loadSecrets: () => loadOrCreateSefSecrets(paths, { safeStorage }),
+    pathExists,
+    getFreePort,
+    reservedPorts: [apiPort, pgPort, config.tillPort],
+    onKeysUnreadable: () => {
+      const text = sefDownMessage('keys-unreadable', sefLanguage())
+      void dialog.showMessageBox({ type: 'warning', title: 'PAKO', message: text, buttons: ['OK'] })
+    },
+    onConfigError: () => {},
+    log: (message) => console.error(`[sef] ${message}`),
+  })
+
+  const syncLoaded = await loadSyncSecrets(paths, { safeStorage, allowLoopbackHttp: !app.isPackaged })
+  if (!syncLoaded.ok && syncLoaded.reason !== 'absent') {
+    console.error(`[sync] the cloud credential could not be read (${syncLoaded.reason}); this PC runs unpaired until it is paired again`)
+  }
+  let currentSync: SyncSecrets | undefined = syncLoaded.ok
+    ? {
+        homeId: syncLoaded.homeId,
+        cloudUrl: syncLoaded.cloudUrl,
+        cloudCompanyId: syncLoaded.cloudCompanyId,
+        localCompanyId: syncLoaded.localCompanyId,
+        pairedAt: syncLoaded.pairedAt,
+        token: syncLoaded.token,
+      }
+    : undefined
+
   const pg = new PostgresProcess({
     binDir: pgBin,
     dataDir: paths.pgData,
@@ -807,6 +940,8 @@ async function start(): Promise<void> {
       launchSecret,
       dataDir: paths.dataDir,
       tillPort: till,
+      sef: sefPlan ? { url: sefPlan.url, token: sefPlan.token, atkApplicationId: sefPlan.env?.SEF_ATK_APPLICATION_ID } : undefined,
+      sync: currentSync,
     })
   const api = new ApiProcess({
     exePath: apiExe,
@@ -819,6 +954,7 @@ async function start(): Promise<void> {
     config,
     appVersion,
     workDir: nodePath.join(paths.dataDir, 'tmp'),
+    sefExe,
     tools: { pgBinDir: pgBin, connection: { port: pgPort, password: config.pgPassword, database: 'pako' }, spawn },
   }
 
@@ -851,7 +987,40 @@ async function start(): Promise<void> {
       }),
   })
 
-  supervisor = new Supervisor({ pg, api })
+  const sef = sefPlan?.env ? new SefLocalProcess({ exePath: sefExe, port: sefPlan.port, env: sefPlan.env, spawn }) : undefined
+  let apiTillPort = tillPort
+  const moveSefIfPortTaken = async () => {
+    if (!sef || !sefPlan) return
+    const port = await sefPortForRestart(sefPlan.port, { isPortFree: (p) => isPortFree(p), getFreePort, reservedPorts: [apiPort, pgPort, config.tillPort, ...(apiTillPort === undefined ? [] : [apiTillPort])] })
+    if (port === sefPlan.port) return
+    console.error(`[sef] port ${sefPlan.port} is taken by another program; moving Sef.Local to ${port}`)
+    sefPlan.port = port
+    sefPlan.url = `http://127.0.0.1:${port}`
+    sef.move(port)
+    await backupQueue
+      .exclusive(async () => {
+        await supervisor!.stopApi()
+        api.setEnv(apiEnv(apiTillPort))
+        await supervisor!.startApi()
+      })
+      .catch((err: unknown) => {
+        void shutdown.fail(`The API could not be restarted: ${errorText(err)}`)
+        throw err
+      })
+  }
+  supervisor = new Supervisor({ pg, api, sef, beforeSefRestart: sef ? moveSefIfPortTaken : undefined })
+  let sefDown = false
+  if (sefPlan?.dead) {
+    sefDown = true
+    notifySefReason(sefPlan.dead)
+  }
+  supervisor.on('sef-down', (e: SefDownEvent) => {
+    console.error(`[sef] down (${e.reason}): ${e.message}`)
+    sefDown = true
+    stopSefPolling?.()
+    stopSefPolling = undefined
+    notifySefReason(e.reason)
+  })
   supervisor.on('child-exited', (e) => {
     void shutdown.fail(`The ${e.name === 'pg' ? 'database' : 'API'} process stopped unexpectedly.`)
   })
@@ -872,6 +1041,16 @@ async function start(): Promise<void> {
     throw err
   }
   await markVersion(paths.dataDir, appVersion)
+  const startPolling = () => {
+    if (!sefPlan || !sef || stopSefPolling) return
+    stopSefPolling = startSefStatusPolling({
+      poll: () => pollSefStatus({ url: sefPlan.url, token: sefPlan.token }),
+      notify: notifyUser,
+      log: (message) => console.error(`[sef] ${message}`),
+      language: sefLanguage,
+    })
+  }
+  if (!sefDown) startPolling()
   const tills = new TillNetworkController({
     initial: { enabled: config.tillNetwork, port: config.tillPort },
     startedPort: tillPort,
@@ -888,13 +1067,40 @@ async function start(): Promise<void> {
     restartApi: (till) =>
       backupQueue.exclusive(async () => {
         await supervisor!.stopApi()
+        apiTillPort = till
         api.setEnv(apiEnv(till))
         await supervisor!.startApi()
       }),
     keepAwake,
     isBusy: () => restoreGate.busy,
   })
-  registerIpc(ctx, apiUrl, launchSecret, tills)
+  const restartWithSync = createApiRestarter({
+    exclusive: (fn) => backupQueue.exclusive(fn),
+    stopApi: () => supervisor!.stopApi(),
+    startApi: () => supervisor!.startApi(),
+    setEnv: (env) => api.setEnv(env),
+    apiEnv: (till, sync) => {
+      currentSync = sync
+      return apiEnv(till)
+    },
+    currentTill: () => apiTillPort,
+  })
+  const sync: SyncLinkDeps = {
+    paths,
+    safeStorage,
+    machineName: hostname(),
+    allowLoopbackHttp: !app.isPackaged,
+    isBusy: () => restoreGate.busy,
+    restartApi: (next) =>
+      restartWithSync(next).catch((err: unknown) => {
+        void shutdown.fail(`The API could not be restarted: ${errorText(err)}`)
+        throw err
+      }),
+  }
+  registerIpc(ctx, apiUrl, launchSecret, tills, sync, () => {
+    sefDown = false
+    startPolling()
+  })
   mainWindow = await createMainWindow(apiUrl, launchSecret)
   shutdown.markStarted()
 }

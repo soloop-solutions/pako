@@ -14,7 +14,7 @@ using Pako.Domain.Inventory;
 using Pako.Domain.Ledger;
 using Pako.Domain.Pos;
 using Pako.Domain.Tax;
-using Pako.Fiscal.Xk;
+using Sef.Fiscal.Xk;
 using Pako.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
 using BillDocumentType = Pako.Domain.Bills.DocumentType;
@@ -65,15 +65,15 @@ public partial class PosTests : IAsyncLifetime
         return controller;
     }
 
-    private async Task<Co> SeedAsync()
+    private async Task<Co> SeedAsync(PakoDbContext? into = null, string fiscalNumber = "811234567")
     {
-        var db = await PostgresTestDatabase.CreateAsync();
-        _contexts.Add(db);
+        var db = into ?? await PostgresTestDatabase.CreateAsync();
+        if (into is null) _contexts.Add(db);
         var userId = Guid.NewGuid();
         var created = await As(new CompaniesController(db, new NullStringLocalizer<ErrorMessages>()), userId).Create(new CreateCompanyRequest("Market Co"));
         var companyId = ((CompanyResponse)Assert.IsAssignableFrom<ObjectResult>(created.Result).Value!).Id;
         var company = await db.Companies.SingleAsync(c => c.Id == companyId);
-        company.FiscalNumber = "811234567";
+        company.FiscalNumber = fiscalNumber;
 
         var laptop = new Item { Id = Guid.NewGuid(), CompanyId = companyId, Code = 1, Name = "Laptop", Unit = "copë", Type = ItemType.Goods, TrackInventory = true };
         var customer = new Partner { Id = Guid.NewGuid(), CompanyId = companyId, Name = "Arben", IsCustomer = true, FiscalNumber = "1234567890" };
@@ -125,7 +125,8 @@ public partial class PosTests : IAsyncLifetime
 
     private static PosController Pos(Co c) =>
         As(new PosController(c.Db, new PosService(c.Db, new StockService(c.Db, new NullStringLocalizer<ErrorMessages>()), new NullStringLocalizer<ErrorMessages>(),
-            new AtkFiscalClient(new HttpClient(new OfflineAtk()) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }), NullLogger<PosService>.Instance, new Pako.Api.Services.Fiscal.AtkOptions(), Keys, c.Clock ?? new FixedClock(TillNow)),
+            new AtkFiscalClient(new HttpClient(new OfflineAtk()) { BaseAddress = AtkFiscalClient.BaseUrl(AtkEnvironment.Test) }), NullLogger<PosService>.Instance, new Pako.Api.Services.Fiscal.AtkOptions { ApplicationId = 77 }, Keys,
+            new Pako.Api.Services.Sef.InProcessSefGateway(new Sef.Fiscal.Xk.Issuing.CouponIssuer(new Pako.Api.Services.Fiscal.EfFiscalNumbering(c.Db), SignatureEncoding.Der)), c.Clock ?? new FixedClock(TillNow)),
             new PriceListService(c.Db, new StockService(c.Db, new NullStringLocalizer<ErrorMessages>()), new NumberSeriesService(c.Db), new NullStringLocalizer<ErrorMessages>()),
             new NullStringLocalizer<ErrorMessages>(), CompanyAccessContext.Unrestricted(), Operators(c)), c.UserId);
 
@@ -359,28 +360,28 @@ public partial class PosTests : IAsyncLifetime
         async Task AssertAgrees(PosOrderResponse order)
         {
             var details = (await c.Db.FiscalDocuments.AsNoTracking().SingleAsync(f => f.CouponId == order.Fiscal!.CouponId)).PosCouponDetails;
-            var coupon = Pako.Fiscal.Xk.Atk.PosCoupon.Parser.ParseFrom(Convert.FromBase64String(details));
+            var coupon = Sef.Fiscal.Xk.Atk.PosCoupon.Parser.ParseFrom(Convert.FromBase64String(details));
             Assert.Equal(order.Taxes.Sum(t => t.Net), order.NetTotal);
             Assert.Equal(order.NetTotal, coupon.TotalNoTax / 100m);
         }
 
         var sale = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale,
-            DateTime.UtcNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 3m, 236m, null, DiscountAmount: 10m), new(null, "Shërbim", 1m, 33.33m, s08) },
+            TillNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 3m, 236m, null, DiscountAmount: 10m), new(null, "Shërbim", 1m, 33.33m, s08) },
             new List<PosPaymentRequest> { new(c.Cash, 731.33m) }))!).Value!;
         Assert.True(sale.Taxes.Count >= 2);
         Assert.Equal(591.53m + 30.86m, sale.NetTotal);
         await AssertAgrees(sale);
 
         var ret = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Return,
-            DateTime.UtcNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 1m, 0m, null, OriginalLineId: sale.Lines[0].Id) },
+            TillNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 1m, 0m, null, OriginalLineId: sale.Lines[0].Id) },
             new List<PosPaymentRequest> { new(c.Cash, 232.67m) }, OriginalOrderId: sale.Id, Reason: "Defekt"))!).Value!;
         await AssertAgrees(ret);
 
         var second = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Sale,
-            DateTime.UtcNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 2m, 236m, null), new(null, "Shërbim", 1m, 33.33m, s08) },
+            TillNow, new List<PosOrderLineRequest> { new(c.Laptop, "Laptop", 2m, 236m, null), new(null, "Shërbim", 1m, 33.33m, s08) },
             new List<PosPaymentRequest> { new(c.Cash, 505.33m) }))!).Value!;
         var cancel = (PosOrderResponse)Assert.IsAssignableFrom<ObjectResult>(await Submit(c, new PosOrderRequest(Guid.NewGuid(), session.Id, PosOrderKind.Cancel,
-            DateTime.UtcNow, new List<PosOrderLineRequest>(), new List<PosPaymentRequest> { new(c.Cash, 505.33m) }, OriginalOrderId: second.Id, Reason: "Gabim"))!).Value!;
+            TillNow, new List<PosOrderLineRequest>(), new List<PosPaymentRequest> { new(c.Cash, 505.33m) }, OriginalOrderId: second.Id, Reason: "Gabim"))!).Value!;
         await AssertAgrees(cancel);
     }
 

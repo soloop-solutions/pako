@@ -13,4 +13,7 @@ export const IPC = {
   setupChooseTill: 'pako:setup-choose-till',
   setupChangeServer: 'pako:setup-change-server',
   setupRetry: 'pako:setup-retry',
+  syncPair: 'pako:sync-pair',
+  syncUnpair: 'pako:sync-unpair',
+  syncStatus: 'pako:sync-status',
 } as const

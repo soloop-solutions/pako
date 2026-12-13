@@ -47,6 +47,50 @@ describe("CouponReceipt", () => {
   });
 });
 
+describe("CouponReceipt totals", () => {
+  const render2 = (order: object) =>
+    render(
+      <IntlProviderWrapper>
+        <CouponReceipt order={order as never} store={STORE} register={REGISTER} issuer={ISSUER} />
+      </IntlProviderWrapper>,
+    );
+
+  it("prints the total without tax and the subtotal before discount", () => {
+    render2({ ...(ORDER as object), total: 2.7, netTotal: 2.4, totalDiscount: 0.3 });
+    expect(screen.getByText("Totali pa TVSH")).toBeInTheDocument();
+    expect(screen.getByTestId("coupon-total-net").textContent).toMatch(/2[.,]40/);
+    expect(screen.getByText("Nëntotali")).toBeInTheDocument();
+    expect(screen.getByTestId("coupon-subtotal").textContent).toMatch(/3[.,]00/);
+  });
+
+  it("omits the subtotal when there is no discount", () => {
+    render2(ORDER as object);
+    expect(screen.queryByTestId("coupon-subtotal")).toBeNull();
+    expect(screen.getByText("Totali pa TVSH")).toBeInTheDocument();
+  });
+});
+
+describe("CouponReceipt overdue", () => {
+  const fiscalOrder = (overdue: boolean) =>
+    ({ ...(ORDER as object), fiscal: { type: 0, couponId: 1, dailyNumber: 1, verificationNo: "V", issuedAt: "2026-10-31T09:00:00Z", qrCode: "", atkStatus: 1, overdue } }) as never;
+  const renderFiscal = (overdue: boolean) =>
+    render(
+      <IntlProviderWrapper>
+        <CouponReceipt order={fiscalOrder(overdue)} store={STORE} register={REGISTER} issuer={ISSUER} />
+      </IntlProviderWrapper>,
+    );
+
+  it("shows the overdue badge when a pending coupon is past its send-by", () => {
+    renderFiscal(true);
+    expect(screen.getByTestId("coupon-overdue")).toBeInTheDocument();
+  });
+
+  it("hides the overdue badge when it is not overdue", () => {
+    renderFiscal(false);
+    expect(screen.queryByTestId("coupon-overdue")).toBeNull();
+  });
+});
+
 describe("DoneDialog", () => {
   it("prints the original first and labels every later print as a copy", () => {
     const boot = { store: STORE, register: REGISTER, companyName: "Pako" } as never;

@@ -1,0 +1,21 @@
+{
+  "allowed": [
+    {
+      "test": "SyncCloudPowerLossTests.PostgresKilledMidIngestBatch_RestartedCloud_ResumesAppliedOnce",
+      "reason": "Docker power-loss chaos test: needs PAKO_CHAOS_DOCKER=1 and Docker (private container pako-chaos-pg)"
+    },
+    {
+      "test": "SyncHomePowerLossTests.PostgresKilledMidCapture_HomeReopens_OutboxMatchesMoves",
+      "reason": "Docker power-loss chaos test: needs PAKO_CHAOS_DOCKER=1 and Docker (private container pako-chaos-pg)"
+    },
+    {
+      "test": "real Sef.Local:",
+      "reason": "Needs a published Sef.Local executable (PAKO_SEF_LOCAL_EXE); exercised on the Windows runs E1-E6"
+    },
+    {
+      "test": "Sef.Local real executable",
+      "reason": "Needs a published Sef.Local executable (PAKO_SEF_LOCAL_EXE); exercised on the Windows runs E1-E6"
+    }
+  ],
+  "knownFailures": []
+}

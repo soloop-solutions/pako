@@ -1,0 +1,18 @@
+[
+  {
+    "id": "8f3c2a10-4b6e-4d2a-9c11-2e7f5a9b0c01",
+    "storeId": "1a2b3c4d-0000-4000-8000-000000000001",
+    "storeName": "Dyqani Qendër",
+    "code": "A1",
+    "name": "Arka 1",
+    "profile": 0,
+    "fiscalMode": 1,
+    "fiscalPosNumber": 1,
+    "fiscalizationNumber": "811234567-001",
+    "cashAccountId": "5c6d7e8f-0000-4000-8000-000000000101",
+    "isActive": true,
+    "certificateNotAfter": "2027-10-31T00:00:00Z",
+    "openSessionId": "9a8b7c6d-0000-4000-8000-000000000201",
+    "sefManaged": true
+  }
+]

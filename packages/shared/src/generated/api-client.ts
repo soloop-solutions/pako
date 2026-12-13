@@ -6050,6 +6050,141 @@ export class PakoApiClient {
     }
 
     /**
+     * @return OK
+     */
+    desktopSyncStatus(): Promise<DesktopSyncStatusResponse> {
+        let url_ = this.baseUrl + "/api/desktop/sync/status";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processDesktopSyncStatus(_response);
+        });
+    }
+
+    protected processDesktopSyncStatus(response: Response): Promise<DesktopSyncStatusResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as DesktopSyncStatusResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<DesktopSyncStatusResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    desktopSyncAfterRestore(): Promise<void> {
+        let url_ = this.baseUrl + "/api/desktop/sync/after-restore";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processDesktopSyncAfterRestore(_response);
+        });
+    }
+
+    protected processDesktopSyncAfterRestore(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    desktopSyncCheckpoint(): Promise<void> {
+        let url_ = this.baseUrl + "/api/desktop/sync/checkpoint";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processDesktopSyncCheckpoint(_response);
+        });
+    }
+
+    protected processDesktopSyncCheckpoint(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    desktopSyncRebase(): Promise<void> {
+        let url_ = this.baseUrl + "/api/desktop/sync/rebase";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processDesktopSyncRebase(_response);
+        });
+    }
+
+    protected processDesktopSyncRebase(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
      * @param activeOn (optional) 
      * @return OK
      */
@@ -19935,6 +20070,304 @@ export class PakoApiClient {
     /**
      * @return OK
      */
+    syncSefCoupons(companyId: string): Promise<SefCouponSyncResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/sef/sync";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncSefCoupons(_response);
+        });
+    }
+
+    protected processSyncSefCoupons(response: Response): Promise<SefCouponSyncResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as SefCouponSyncResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SefCouponSyncResponse>(null as any);
+    }
+
+    /**
+     * @param from (optional) 
+     * @param to (optional) 
+     * @return OK
+     */
+    listSefOrphanCoupons(companyId: string, from: string | undefined, to: string | undefined): Promise<SefOrphanCouponResponse[]> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/sef/orphans?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (from === null)
+            throw new globalThis.Error("The parameter 'from' cannot be null.");
+        else if (from !== undefined)
+            url_ += "from=" + encodeURIComponent("" + from) + "&";
+        if (to === null)
+            throw new globalThis.Error("The parameter 'to' cannot be null.");
+        else if (to !== undefined)
+            url_ += "to=" + encodeURIComponent("" + to) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processListSefOrphanCoupons(_response);
+        });
+    }
+
+    protected processListSefOrphanCoupons(response: Response): Promise<SefOrphanCouponResponse[]> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as SefOrphanCouponResponse[];
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SefOrphanCouponResponse[]>(null as any);
+    }
+
+    /**
+     * @param from (optional) 
+     * @param to (optional) 
+     * @param registerId (optional) 
+     * @return OK
+     */
+    exportFiscalTransmissionLog(companyId: string, from: string | undefined, to: string | undefined, registerId: string | undefined): Promise<FileResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/fiscal/transmission-log/export?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (from === null)
+            throw new globalThis.Error("The parameter 'from' cannot be null.");
+        else if (from !== undefined)
+            url_ += "from=" + encodeURIComponent("" + from) + "&";
+        if (to === null)
+            throw new globalThis.Error("The parameter 'to' cannot be null.");
+        else if (to !== undefined)
+            url_ += "to=" + encodeURIComponent("" + to) + "&";
+        if (registerId === null)
+            throw new globalThis.Error("The parameter 'registerId' cannot be null.");
+        else if (registerId !== undefined)
+            url_ += "registerId=" + encodeURIComponent("" + registerId) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processExportFiscalTransmissionLog(_response);
+        });
+    }
+
+    protected processExportFiscalTransmissionLog(response: Response): Promise<FileResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200 || status === 206) {
+            const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
+            let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
+            let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
+            if (fileName) {
+                fileName = decodeURIComponent(fileName);
+            } else {
+                fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
+                fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
+            }
+            return response.blob().then(blob => { return { fileName: fileName, data: blob, status: status, headers: _headers }; });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<FileResponse>(null as any);
+    }
+
+    /**
+     * @param from (optional) 
+     * @param to (optional) 
+     * @param registerId (optional) 
+     * @return OK
+     */
+    exportFiscalTransmissionLogCsv(companyId: string, from: string | undefined, to: string | undefined, registerId: string | undefined): Promise<void> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/fiscal/transmission-log/csv?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (from === null)
+            throw new globalThis.Error("The parameter 'from' cannot be null.");
+        else if (from !== undefined)
+            url_ += "from=" + encodeURIComponent("" + from) + "&";
+        if (to === null)
+            throw new globalThis.Error("The parameter 'to' cannot be null.");
+        else if (to !== undefined)
+            url_ += "to=" + encodeURIComponent("" + to) + "&";
+        if (registerId === null)
+            throw new globalThis.Error("The parameter 'registerId' cannot be null.");
+        else if (registerId !== undefined)
+            url_ += "registerId=" + encodeURIComponent("" + registerId) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processExportFiscalTransmissionLogCsv(_response);
+        });
+    }
+
+    protected processExportFiscalTransmissionLogCsv(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * @param registerId (optional) 
+     * @return OK
+     */
+    exportUnsentCouponsCsv(companyId: string, registerId: string | undefined): Promise<void> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/fiscal/unsent/csv?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (registerId === null)
+            throw new globalThis.Error("The parameter 'registerId' cannot be null.");
+        else if (registerId !== undefined)
+            url_ += "registerId=" + encodeURIComponent("" + registerId) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processExportUnsentCouponsCsv(_response);
+        });
+    }
+
+    protected processExportUnsentCouponsCsv(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * @param from (optional) 
+     * @param to (optional) 
+     * @param storeId (optional) 
+     * @param registerId (optional) 
+     * @return OK
+     */
+    getFiscalReport(companyId: string, from: string | undefined, to: string | undefined, storeId: string | undefined, registerId: string | undefined): Promise<FiscalReportResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/fiscal/report?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (from === null)
+            throw new globalThis.Error("The parameter 'from' cannot be null.");
+        else if (from !== undefined)
+            url_ += "from=" + encodeURIComponent("" + from) + "&";
+        if (to === null)
+            throw new globalThis.Error("The parameter 'to' cannot be null.");
+        else if (to !== undefined)
+            url_ += "to=" + encodeURIComponent("" + to) + "&";
+        if (storeId === null)
+            throw new globalThis.Error("The parameter 'storeId' cannot be null.");
+        else if (storeId !== undefined)
+            url_ += "storeId=" + encodeURIComponent("" + storeId) + "&";
+        if (registerId === null)
+            throw new globalThis.Error("The parameter 'registerId' cannot be null.");
+        else if (registerId !== undefined)
+            url_ += "registerId=" + encodeURIComponent("" + registerId) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetFiscalReport(_response);
+        });
+    }
+
+    protected processGetFiscalReport(response: Response): Promise<FiscalReportResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as FiscalReportResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<FiscalReportResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
     getPosBootstrap(companyId: string, registerId: string): Promise<PosBootstrapResponse> {
         let url_ = this.baseUrl + "/api/companies/{companyId}/pos/registers/{registerId}/bootstrap";
         if (companyId === undefined || companyId === null)
@@ -30900,6 +31333,198 @@ export class PakoApiClient {
     }
 
     /**
+     * @return OK
+     */
+    getSefCredential(companyId: string): Promise<SefCredentialResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/sef-credential";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetSefCredential(_response);
+        });
+    }
+
+    protected processGetSefCredential(response: Response): Promise<SefCredentialResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as SefCredentialResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SefCredentialResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    saveSefCredential(companyId: string, body: SaveSefCredentialRequest): Promise<SefCredentialResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/sef-credential";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSaveSefCredential(_response);
+        });
+    }
+
+    protected processSaveSefCredential(response: Response): Promise<SefCredentialResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as SefCredentialResponse;
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as string;
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as string;
+            return throwException("Conflict", status, _responseText, _headers, result409);
+            });
+        } else if (status === 503) {
+            return response.text().then((_responseText) => {
+            let result503: any = null;
+            result503 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as string;
+            return throwException("Service Unavailable", status, _responseText, _headers, result503);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SefCredentialResponse>(null as any);
+    }
+
+    /**
+     * @return No Content
+     */
+    deleteSefCredential(companyId: string): Promise<void> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/sef-credential";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "DELETE",
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processDeleteSefCredential(_response);
+        });
+    }
+
+    protected processDeleteSefCredential(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 204) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status === 409) {
+            return response.text().then((_responseText) => {
+            let result409: any = null;
+            result409 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as string;
+            return throwException("Conflict", status, _responseText, _headers, result409);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * @param days (optional) 
+     * @return OK
+     */
+    getSefShadowSummary(companyId: string, days: number | undefined): Promise<SefShadowDayResponse[]> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/pos/sef/shadow-summary?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (days === null)
+            throw new globalThis.Error("The parameter 'days' cannot be null.");
+        else if (days !== undefined)
+            url_ += "days=" + encodeURIComponent("" + days) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processGetSefShadowSummary(_response);
+        });
+    }
+
+    protected processGetSefShadowSummary(response: Response): Promise<SefShadowDayResponse[]> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as SefShadowDayResponse[];
+            return result200;
+            });
+        } else if (status === 400) {
+            return response.text().then((_responseText) => {
+            let result400: any = null;
+            result400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as string;
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SefShadowDayResponse[]>(null as any);
+    }
+
+    /**
      * @param year (optional) 
      * @return OK
      */
@@ -32283,6 +32908,1171 @@ export class PakoApiClient {
     }
 
     /**
+     * @param page (optional) 
+     * @param pageSize (optional) 
+     * @return OK
+     */
+    syncHomes(companyId: string, page: number | undefined, pageSize: number | undefined): Promise<PaginatedResponseOfHomeResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/homes?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (page === null)
+            throw new globalThis.Error("The parameter 'page' cannot be null.");
+        else if (page !== undefined)
+            url_ += "page=" + encodeURIComponent("" + page) + "&";
+        if (pageSize === null)
+            throw new globalThis.Error("The parameter 'pageSize' cannot be null.");
+        else if (pageSize !== undefined)
+            url_ += "pageSize=" + encodeURIComponent("" + pageSize) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncHomes(_response);
+        });
+    }
+
+    protected processSyncHomes(response: Response): Promise<PaginatedResponseOfHomeResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as PaginatedResponseOfHomeResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<PaginatedResponseOfHomeResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncCreateHome(companyId: string, body: CreateHomeRequest): Promise<HomeResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/homes";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncCreateHome(_response);
+        });
+    }
+
+    protected processSyncCreateHome(response: Response): Promise<HomeResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as HomeResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<HomeResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncPairingCode(companyId: string, id: string): Promise<PairingCodeResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/homes/{id}/pairing-code";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncPairingCode(_response);
+        });
+    }
+
+    protected processSyncPairingCode(response: Response): Promise<PairingCodeResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as PairingCodeResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<PairingCodeResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncRevokeHome(companyId: string, id: string): Promise<void> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/homes/{id}/revoke";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            headers: {
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncRevokeHome(_response);
+        });
+    }
+
+    protected processSyncRevokeHome(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncHomeSettings(companyId: string, id: string, body: HomeSettingsRequest): Promise<HomeResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/homes/{id}/settings";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncHomeSettings(_response);
+        });
+    }
+
+    protected processSyncHomeSettings(response: Response): Promise<HomeResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as HomeResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<HomeResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncWarehouseHomes(companyId: string): Promise<WarehouseHomeResponse[]> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/warehouse-homes";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncWarehouseHomes(_response);
+        });
+    }
+
+    protected processSyncWarehouseHomes(response: Response): Promise<WarehouseHomeResponse[]> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as WarehouseHomeResponse[];
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<WarehouseHomeResponse[]>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncWarehouseHome(companyId: string, warehouseId: string, body: WarehouseHomeRequest): Promise<void> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/warehouse-homes/{warehouseId}";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (warehouseId === undefined || warehouseId === null)
+            throw new globalThis.Error("The parameter 'warehouseId' must be defined.");
+        url_ = url_.replace("{warehouseId}", encodeURIComponent("" + warehouseId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncWarehouseHome(_response);
+        });
+    }
+
+    protected processSyncWarehouseHome(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * @param page (optional) 
+     * @param pageSize (optional) 
+     * @param state (optional) 
+     * @param homeId (optional) 
+     * @param kind (optional) 
+     * @return OK
+     */
+    syncDiscrepancies(companyId: string, page: number | undefined, pageSize: number | undefined, state: string | undefined, homeId: string | undefined, kind: string | undefined): Promise<PaginatedResponseOfDiscrepancyResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/discrepancies?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (page === null)
+            throw new globalThis.Error("The parameter 'page' cannot be null.");
+        else if (page !== undefined)
+            url_ += "page=" + encodeURIComponent("" + page) + "&";
+        if (pageSize === null)
+            throw new globalThis.Error("The parameter 'pageSize' cannot be null.");
+        else if (pageSize !== undefined)
+            url_ += "pageSize=" + encodeURIComponent("" + pageSize) + "&";
+        if (state === null)
+            throw new globalThis.Error("The parameter 'state' cannot be null.");
+        else if (state !== undefined)
+            url_ += "state=" + encodeURIComponent("" + state) + "&";
+        if (homeId === null)
+            throw new globalThis.Error("The parameter 'homeId' cannot be null.");
+        else if (homeId !== undefined)
+            url_ += "homeId=" + encodeURIComponent("" + homeId) + "&";
+        if (kind === null)
+            throw new globalThis.Error("The parameter 'kind' cannot be null.");
+        else if (kind !== undefined)
+            url_ += "kind=" + encodeURIComponent("" + kind) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncDiscrepancies(_response);
+        });
+    }
+
+    protected processSyncDiscrepancies(response: Response): Promise<PaginatedResponseOfDiscrepancyResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as PaginatedResponseOfDiscrepancyResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<PaginatedResponseOfDiscrepancyResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncAcknowledgeDiscrepancy(companyId: string, id: string, body: AcknowledgeRequest): Promise<DiscrepancyResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/discrepancies/{id}/acknowledge";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncAcknowledgeDiscrepancy(_response);
+        });
+    }
+
+    protected processSyncAcknowledgeDiscrepancy(response: Response): Promise<DiscrepancyResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as DiscrepancyResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<DiscrepancyResponse>(null as any);
+    }
+
+    /**
+     * @param page (optional) 
+     * @param pageSize (optional) 
+     * @param warehouseId (optional) 
+     * @param search (optional) 
+     * @param negativeOnly (optional) 
+     * @return OK
+     */
+    syncNetworkStock(companyId: string, page: number | undefined, pageSize: number | undefined, warehouseId: string | undefined, search: string | undefined, negativeOnly: boolean | undefined): Promise<PaginatedResponseOfNetworkStockRow> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/network-stock?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (page === null)
+            throw new globalThis.Error("The parameter 'page' cannot be null.");
+        else if (page !== undefined)
+            url_ += "page=" + encodeURIComponent("" + page) + "&";
+        if (pageSize === null)
+            throw new globalThis.Error("The parameter 'pageSize' cannot be null.");
+        else if (pageSize !== undefined)
+            url_ += "pageSize=" + encodeURIComponent("" + pageSize) + "&";
+        if (warehouseId === null)
+            throw new globalThis.Error("The parameter 'warehouseId' cannot be null.");
+        else if (warehouseId !== undefined)
+            url_ += "warehouseId=" + encodeURIComponent("" + warehouseId) + "&";
+        if (search === null)
+            throw new globalThis.Error("The parameter 'search' cannot be null.");
+        else if (search !== undefined)
+            url_ += "search=" + encodeURIComponent("" + search) + "&";
+        if (negativeOnly === null)
+            throw new globalThis.Error("The parameter 'negativeOnly' cannot be null.");
+        else if (negativeOnly !== undefined)
+            url_ += "negativeOnly=" + encodeURIComponent("" + negativeOnly) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncNetworkStock(_response);
+        });
+    }
+
+    protected processSyncNetworkStock(response: Response): Promise<PaginatedResponseOfNetworkStockRow> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as PaginatedResponseOfNetworkStockRow;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<PaginatedResponseOfNetworkStockRow>(null as any);
+    }
+
+    /**
+     * @param warehouseId (optional) 
+     * @param search (optional) 
+     * @param negativeOnly (optional) 
+     * @return OK
+     */
+    syncNetworkStockExport(companyId: string, warehouseId: string | undefined, search: string | undefined, negativeOnly: boolean | undefined): Promise<FileResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/network-stock/export?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (warehouseId === null)
+            throw new globalThis.Error("The parameter 'warehouseId' cannot be null.");
+        else if (warehouseId !== undefined)
+            url_ += "warehouseId=" + encodeURIComponent("" + warehouseId) + "&";
+        if (search === null)
+            throw new globalThis.Error("The parameter 'search' cannot be null.");
+        else if (search !== undefined)
+            url_ += "search=" + encodeURIComponent("" + search) + "&";
+        if (negativeOnly === null)
+            throw new globalThis.Error("The parameter 'negativeOnly' cannot be null.");
+        else if (negativeOnly !== undefined)
+            url_ += "negativeOnly=" + encodeURIComponent("" + negativeOnly) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncNetworkStockExport(_response);
+        });
+    }
+
+    protected processSyncNetworkStockExport(response: Response): Promise<FileResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200 || status === 206) {
+            const contentDisposition = response.headers ? response.headers.get("content-disposition") : undefined;
+            let fileNameMatch = contentDisposition ? /filename\*=(?:(\\?['"])(.*?)\1|(?:[^\s]+'.*?')?([^;\n]*))/g.exec(contentDisposition) : undefined;
+            let fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[3] || fileNameMatch[2] : undefined;
+            if (fileName) {
+                fileName = decodeURIComponent(fileName);
+            } else {
+                fileNameMatch = contentDisposition ? /filename="?([^"]*?)"?(;|$)/g.exec(contentDisposition) : undefined;
+                fileName = fileNameMatch && fileNameMatch.length > 1 ? fileNameMatch[1] : undefined;
+            }
+            return response.blob().then(blob => { return { fileName: fileName, data: blob, status: status, headers: _headers }; });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<FileResponse>(null as any);
+    }
+
+    /**
+     * @param page (optional) 
+     * @param pageSize (optional) 
+     * @param state (optional) 
+     * @param homeId (optional) 
+     * @return OK
+     */
+    syncTransfers(companyId: string, page: number | undefined, pageSize: number | undefined, state: string | undefined, homeId: string | undefined): Promise<PaginatedResponseOfHomeTransferResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/transfers?";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (page === null)
+            throw new globalThis.Error("The parameter 'page' cannot be null.");
+        else if (page !== undefined)
+            url_ += "page=" + encodeURIComponent("" + page) + "&";
+        if (pageSize === null)
+            throw new globalThis.Error("The parameter 'pageSize' cannot be null.");
+        else if (pageSize !== undefined)
+            url_ += "pageSize=" + encodeURIComponent("" + pageSize) + "&";
+        if (state === null)
+            throw new globalThis.Error("The parameter 'state' cannot be null.");
+        else if (state !== undefined)
+            url_ += "state=" + encodeURIComponent("" + state) + "&";
+        if (homeId === null)
+            throw new globalThis.Error("The parameter 'homeId' cannot be null.");
+        else if (homeId !== undefined)
+            url_ += "homeId=" + encodeURIComponent("" + homeId) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncTransfers(_response);
+        });
+    }
+
+    protected processSyncTransfers(response: Response): Promise<PaginatedResponseOfHomeTransferResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as PaginatedResponseOfHomeTransferResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<PaginatedResponseOfHomeTransferResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncCreateTransfer(companyId: string, body: CreateHomeTransferRequest): Promise<HomeTransferResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/transfers";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncCreateTransfer(_response);
+        });
+    }
+
+    protected processSyncCreateTransfer(response: Response): Promise<HomeTransferResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as HomeTransferResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<HomeTransferResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncAdminApproveTransfer(companyId: string, id: string): Promise<HomeTransferResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/transfers/{id}/approve";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncAdminApproveTransfer(_response);
+        });
+    }
+
+    protected processSyncAdminApproveTransfer(response: Response): Promise<HomeTransferResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as HomeTransferResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<HomeTransferResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncCancelTransfer(companyId: string, id: string): Promise<HomeTransferResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/transfers/{id}/cancel";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncCancelTransfer(_response);
+        });
+    }
+
+    protected processSyncCancelTransfer(response: Response): Promise<HomeTransferResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as HomeTransferResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<HomeTransferResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncPair(body: PairHomeRequest): Promise<PairHomeResponse> {
+        let url_ = this.baseUrl + "/api/sync/pair";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncPair(_response);
+        });
+    }
+
+    protected processSyncPair(response: Response): Promise<PairHomeResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as PairHomeResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<PairHomeResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncPostEvents(body: SyncEventsRequest): Promise<SyncEventsResponse> {
+        let url_ = this.baseUrl + "/api/sync/events";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncPostEvents(_response);
+        });
+    }
+
+    protected processSyncPostEvents(response: Response): Promise<SyncEventsResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as SyncEventsResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<SyncEventsResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncOpenEpoch(body: OpenEpochRequest): Promise<void> {
+        let url_ = this.baseUrl + "/api/sync/epochs";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncOpenEpoch(_response);
+        });
+    }
+
+    protected processSyncOpenEpoch(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncHeartbeat(body: HeartbeatRequest): Promise<void> {
+        let url_ = this.baseUrl + "/api/sync/heartbeat";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncHeartbeat(_response);
+        });
+    }
+
+    protected processSyncHeartbeat(response: Response): Promise<void> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            return;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<void>(null as any);
+    }
+
+    /**
+     * @param cursor (optional) 
+     * @return OK
+     */
+    syncMaster(cursor: number | undefined): Promise<MasterDataResponse> {
+        let url_ = this.baseUrl + "/api/sync/master?";
+        if (cursor === null)
+            throw new globalThis.Error("The parameter 'cursor' cannot be null.");
+        else if (cursor !== undefined)
+            url_ += "cursor=" + encodeURIComponent("" + cursor) + "&";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "GET",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncMaster(_response);
+        });
+    }
+
+    protected processSyncMaster(response: Response): Promise<MasterDataResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as MasterDataResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<MasterDataResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncApproveTransfer(id: string): Promise<HomeTransferDto> {
+        let url_ = this.baseUrl + "/api/sync/transfers/{id}/approve";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncApproveTransfer(_response);
+        });
+    }
+
+    protected processSyncApproveTransfer(response: Response): Promise<HomeTransferDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as HomeTransferDto;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<HomeTransferDto>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncShipTransfer(id: string): Promise<HomeTransferDto> {
+        let url_ = this.baseUrl + "/api/sync/transfers/{id}/ship";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_: RequestInit = {
+            method: "POST",
+            headers: {
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncShipTransfer(_response);
+        });
+    }
+
+    protected processSyncShipTransfer(response: Response): Promise<HomeTransferDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as HomeTransferDto;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<HomeTransferDto>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncReceiveTransfer(id: string, body: ReceiveHomeTransferRequest): Promise<HomeTransferDto> {
+        let url_ = this.baseUrl + "/api/sync/transfers/{id}/receive";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncReceiveTransfer(_response);
+        });
+    }
+
+    protected processSyncReceiveTransfer(response: Response): Promise<HomeTransferDto> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as HomeTransferDto;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<HomeTransferDto>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncPilotPlan(companyId: string, body: PilotPlanRequest): Promise<PilotPlanResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/pilot/plan";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncPilotPlan(_response);
+        });
+    }
+
+    protected processSyncPilotPlan(response: Response): Promise<PilotPlanResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as PilotPlanResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<PilotPlanResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncPilotApply(companyId: string, body: PilotPlanRequest): Promise<PilotApplyResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/pilot/apply";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncPilotApply(_response);
+        });
+    }
+
+    protected processSyncPilotApply(response: Response): Promise<PilotApplyResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as PilotApplyResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<PilotApplyResponse>(null as any);
+    }
+
+    /**
+     * @return OK
+     */
+    syncPilotRollback(companyId: string, body: PilotRollbackRequest): Promise<PilotRollbackResponse> {
+        let url_ = this.baseUrl + "/api/companies/{companyId}/sync/pilot/rollback";
+        if (companyId === undefined || companyId === null)
+            throw new globalThis.Error("The parameter 'companyId' must be defined.");
+        url_ = url_.replace("{companyId}", encodeURIComponent("" + companyId));
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_: RequestInit = {
+            body: content_,
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            }
+        };
+
+        return this.http.fetch(url_, options_).then((_response: Response) => {
+            return this.processSyncPilotRollback(_response);
+        });
+    }
+
+    protected processSyncPilotRollback(response: Response): Promise<PilotRollbackResponse> {
+        const status = response.status;
+        let _headers: any = {}; if (response.headers && response.headers.forEach) { response.headers.forEach((v: any, k: any) => _headers[k] = v); };
+        if (status === 200) {
+            return response.text().then((_responseText) => {
+            let result200: any = null;
+            result200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver) as PilotRollbackResponse;
+            return result200;
+            });
+        } else if (status !== 200 && status !== 204) {
+            return response.text().then((_responseText) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            });
+        }
+        return Promise.resolve<PilotRollbackResponse>(null as any);
+    }
+
+    /**
      * @return OK
      */
     taxes(companyId: string): Promise<TaxDefinitionResponse[]> {
@@ -33507,6 +35297,12 @@ export interface AccountResponse {
     [key: string]: any;
 }
 
+export interface AcknowledgeRequest {
+    note: string | undefined;
+
+    [key: string]: any;
+}
+
 export interface ActionTokenRequest {
     password: string;
     action: string;
@@ -33715,6 +35511,7 @@ export interface AssetCategoryResponse {
 export interface AtkOnboardRequest {
     verificationCode: string;
     businessName: string;
+    replaceUnreadableKey?: boolean;
 
     [key: string]: any;
 }
@@ -34599,6 +36396,21 @@ export interface CreateFirmRequest {
     [key: string]: any;
 }
 
+export interface CreateHomeRequest {
+    name: string;
+
+    [key: string]: any;
+}
+
+export interface CreateHomeTransferRequest {
+    sourceWarehouseId: string;
+    destinationWarehouseId: string;
+    note: string | undefined;
+    lines: HomeTransferLineDto[];
+
+    [key: string]: any;
+}
+
 export interface CreateInvoiceLineRequest {
     description: string;
     quantity: number;
@@ -35140,6 +36952,22 @@ export interface DesktopSetupStatusResponse {
     [key: string]: any;
 }
 
+export interface DesktopSyncStatusResponse {
+    paired: boolean;
+    homeId: string | undefined;
+    cloudUrl: string | undefined;
+    epochId: string | undefined;
+    lastAckedSeq: number;
+    unsent: number;
+    oldestUnsentAt: string | undefined;
+    lastAckAt: string | undefined;
+    lastError: string | undefined;
+    heldMasterRows: number;
+    movesInUnhomedWarehouses: number;
+
+    [key: string]: any;
+}
+
 export interface DiscountRuleResponse {
     id: string;
     name: string;
@@ -35154,6 +36982,25 @@ export interface DiscountRuleResponse {
     itemName: string | undefined;
     priority: number;
     isActive: boolean;
+
+    [key: string]: any;
+}
+
+export interface DiscrepancyResponse {
+    id: string;
+    homeId: string;
+    kind: string;
+    warehouseId: string | undefined;
+    itemId: string | undefined;
+    lotNumber: string | undefined;
+    homeQuantity: number | undefined;
+    mirrorQuantity: number | undefined;
+    asOfSeq: number | undefined;
+    detectedAt: string;
+    acknowledgedAt: string | undefined;
+    acknowledgedBy: string | undefined;
+    note: string | undefined;
+    transferId: string | undefined;
 
     [key: string]: any;
 }
@@ -35498,6 +37345,37 @@ export interface FiscalDocumentResponse {
     atkTransactionNo: number | undefined;
     atkError: string | undefined;
     sendBy: string | undefined;
+    overdue?: boolean;
+
+    [key: string]: any;
+}
+
+export interface FiscalReportPaymentRow {
+    paymentType: string;
+    amount: number;
+    count: number;
+
+    [key: string]: any;
+}
+
+export interface FiscalReportResponse {
+    from: string;
+    to: string;
+    totalCoupons: number;
+    sales: number;
+    returns: number;
+    cancellations: number;
+    grossTotal: number;
+    totalTax: number;
+    totalNoTax: number;
+    totalDiscount: number;
+    taxes: ReportTaxRow[];
+    payments: FiscalReportPaymentRow[];
+    accepted: number;
+    pending: number;
+    rejected: number;
+    firstCouponId: number | undefined;
+    lastCouponId: number | undefined;
 
     [key: string]: any;
 }
@@ -35825,6 +37703,91 @@ export interface GuestRegisterRow {
     documentType: string | undefined;
     documentNumber: string | undefined;
     birthDate: string | undefined;
+
+    [key: string]: any;
+}
+
+export interface HeartbeatRequest {
+    clockUtc: string;
+    unsentEvents: number;
+    oldestUnsentAt: string | undefined;
+    fiscal: SefOutboxBands | undefined;
+    appVersion: string;
+    heldMasterRows: number;
+    unmappedItemCodes: string[] | undefined;
+
+    [key: string]: any;
+}
+
+export interface HomeResponse {
+    id: string;
+    name: string;
+    lastSeenAt: string | undefined;
+    offline: boolean;
+    clockSkewMs: number | undefined;
+    unsentEvents: number;
+    oldestUnsentAt: string | undefined;
+    fiscal: SefOutboxBands | undefined;
+    currentEpochId: string | undefined;
+    appliedThrough: number;
+    revokedAt: string | undefined;
+    offlineAfterHours: number;
+    heldMasterRows: number;
+    clockSkew: boolean;
+    unsentOld: boolean;
+    fiscalAttention: boolean;
+    appVersion: string | undefined;
+
+    [key: string]: any;
+}
+
+export interface HomeSettingsRequest {
+    offlineAfterHours: number;
+
+    [key: string]: any;
+}
+
+export interface HomeTransferDto {
+    id: string;
+    sourceWarehouseId: string;
+    destinationWarehouseId: string;
+    sourceHomeId: string | undefined;
+    destinationHomeId: string | undefined;
+    state: string;
+    requestedAt: string;
+    note: string | undefined;
+    lines: HomeTransferLineDto[];
+
+    [key: string]: any;
+}
+
+export interface HomeTransferLineDto {
+    itemId: string;
+    lotNumber: string | undefined;
+    quantity: number;
+
+    [key: string]: any;
+}
+
+export interface HomeTransferResponse {
+    id: string;
+    sourceWarehouseId: string;
+    sourceWarehouseName: string;
+    destinationWarehouseId: string;
+    destinationWarehouseName: string;
+    sourceHomeId: string | undefined;
+    destinationHomeId: string | undefined;
+    state: string;
+    lineCount: number;
+    shippedQuantity: number;
+    receivedQuantity: number;
+    requestedAt: string;
+    requestedBy: string | undefined;
+    approvedAt: string | undefined;
+    shippedAt: string | undefined;
+    receivedAt: string | undefined;
+    cancelledAt: string | undefined;
+    note: string | undefined;
 
     [key: string]: any;
 }
@@ -36319,6 +38282,11 @@ export interface JournalResponse {
     [key: string]: any;
 }
 
+export interface JsonElement {
+
+    [key: string]: any;
+}
+
 export interface KitchenTicketLineResponse {
     tabLineId: string;
     description: string;
@@ -36566,6 +38534,80 @@ export interface MarginRowResponse {
     [key: string]: any;
 }
 
+export interface MasterDataResponse {
+    cursor: number;
+    items: MasterItemDto[];
+    priceLists: MasterPriceListDto[];
+    taxes: MasterTaxDto[];
+    warehouses: MasterWarehouseDto[];
+    inbox: HomeTransferDto[];
+    hasMore: boolean;
+
+    [key: string]: any;
+}
+
+export interface MasterItemDto {
+    id: string;
+    code: number;
+    name: string;
+    unit: string;
+    type: string;
+    trackInventory: boolean;
+    trackLots: boolean;
+    revenueAccountCode: string | undefined;
+    expenseAccountCode: string | undefined;
+    inventoryAccountCode: string | undefined;
+    taxCode: string | undefined;
+    defaultUnitPrice: number | undefined;
+    isActive: boolean;
+    version: number;
+
+    [key: string]: any;
+}
+
+export interface MasterPriceListDto {
+    id: string;
+    name: string;
+    warehouseId: string | undefined;
+    isCustomerList: boolean;
+    isActive: boolean;
+    version: number;
+    lines: MasterPriceListLineDto[];
+
+    [key: string]: any;
+}
+
+export interface MasterPriceListLineDto {
+    itemId: string;
+    price: number;
+    minQuantity: number;
+    validFrom: string;
+
+    [key: string]: any;
+}
+
+export interface MasterTaxDto {
+    code: string;
+    name: string;
+    rate: number;
+    type: string;
+    isActive: boolean;
+    version: number;
+
+    [key: string]: any;
+}
+
+export interface MasterWarehouseDto {
+    id: string;
+    code: string;
+    name: string;
+    isActive: boolean;
+    homeId: string | undefined;
+    version: number;
+
+    [key: string]: any;
+}
+
 export interface MemberResponse {
     membershipId: string;
     userId: string;
@@ -36794,6 +38836,19 @@ export interface MyProfileResponse {
     [key: string]: any;
 }
 
+export interface NetworkStockRow {
+    warehouseId: string;
+    itemId: string;
+    itemCode: string;
+    itemName: string;
+    quantity: number;
+    inTransit: number;
+    homeId: string | undefined;
+    asOf: string | undefined;
+
+    [key: string]: any;
+}
+
 export interface NotificationLogResponse {
     id: string;
     template: string;
@@ -36856,6 +38911,14 @@ export interface OpenDocumentResponse {
     total: number;
     outstanding: number;
     suggested: number;
+
+    [key: string]: any;
+}
+
+export interface OpenEpochRequest {
+    epochId: string;
+    previousEpochId: string | undefined;
+    reason: string;
 
     [key: string]: any;
 }
@@ -36953,6 +39016,15 @@ export interface PaginatedResponseOfCustomerOrderResponse {
     [key: string]: any;
 }
 
+export interface PaginatedResponseOfDiscrepancyResponse {
+    items: DiscrepancyResponse[];
+    total: number;
+    page: number;
+    pageSize: number;
+
+    [key: string]: any;
+}
+
 export interface PaginatedResponseOfEmployeeDetailResponse {
     items: EmployeeDetailResponse[];
     total: number;
@@ -36973,6 +39045,24 @@ export interface PaginatedResponseOfFixedAssetResponse {
 
 export interface PaginatedResponseOfGiftCardResponse {
     items: GiftCardResponse[];
+    total: number;
+    page: number;
+    pageSize: number;
+
+    [key: string]: any;
+}
+
+export interface PaginatedResponseOfHomeResponse {
+    items: HomeResponse[];
+    total: number;
+    page: number;
+    pageSize: number;
+
+    [key: string]: any;
+}
+
+export interface PaginatedResponseOfHomeTransferResponse {
+    items: HomeTransferResponse[];
     total: number;
     page: number;
     pageSize: number;
@@ -37018,6 +39108,15 @@ export interface PaginatedResponseOfLeaveRequestResponse {
 
 export interface PaginatedResponseOfLoyaltyCardResponse {
     items: LoyaltyCardResponse[];
+    total: number;
+    page: number;
+    pageSize: number;
+
+    [key: string]: any;
+}
+
+export interface PaginatedResponseOfNetworkStockRow {
+    items: NetworkStockRow[];
     total: number;
     page: number;
     pageSize: number;
@@ -37201,6 +39300,28 @@ export interface PaginatedResponseOfVehicleResponse {
     total: number;
     page: number;
     pageSize: number;
+
+    [key: string]: any;
+}
+
+export interface PairHomeRequest {
+    code: string;
+    machineName: string;
+
+    [key: string]: any;
+}
+
+export interface PairHomeResponse {
+    homeId: string;
+    cloudCompanyId: string;
+    token: string;
+
+    [key: string]: any;
+}
+
+export interface PairingCodeResponse {
+    code: string;
+    expiresAt: string;
 
     [key: string]: any;
 }
@@ -37492,6 +39613,93 @@ export interface PayslipDetailResponse {
     [key: string]: any;
 }
 
+export interface PilotApplyResponse {
+    homed: string[];
+    alreadyHomed: string[];
+
+    [key: string]: any;
+}
+
+export interface PilotPlanRequest {
+    homeId: string;
+    warehouseIds: string[];
+
+    [key: string]: any;
+}
+
+export interface PilotPlanResponse {
+    warehouses: PilotWarehouseLine[];
+    stockLeftBehind: PilotStockLeftLine[];
+    unmappedItems: PilotUnmappedItem[];
+    coupons: PilotRegisterCoupons[];
+    openingDocuments: SaveStockDocumentRequest[];
+    blockers: string[];
+
+    [key: string]: any;
+}
+
+export interface PilotRegisterCoupons {
+    registerId: string;
+    registerCode: string;
+    registerName: string;
+    warehouseId: string;
+    coupons: number;
+    unsent: number;
+    rejected: number;
+    lastCouponId: number | undefined;
+
+    [key: string]: any;
+}
+
+export interface PilotRollbackRequest {
+    homeId: string;
+    warehouseIds: string[];
+
+    [key: string]: any;
+}
+
+export interface PilotRollbackResponse {
+    unhomed: string[];
+    notHomedHere: string[];
+
+    [key: string]: any;
+}
+
+export interface PilotStockLeftLine {
+    warehouseId: string;
+    itemId: string;
+    itemCode: number;
+    itemName: string;
+    lotNumber: string | undefined;
+    quantity: number;
+    value: number;
+
+    [key: string]: any;
+}
+
+export interface PilotUnmappedItem {
+    itemId: string;
+    itemCode: number;
+    itemName: string;
+    reason: string;
+
+    [key: string]: any;
+}
+
+export interface PilotWarehouseLine {
+    warehouseId: string;
+    code: string;
+    name: string;
+    homeId: string | undefined;
+    status: string;
+    cloudQuantity: number;
+    cloudValue: number;
+    draftDocuments: number;
+    openTransfers: number;
+
+    [key: string]: any;
+}
+
 export interface PinFavoriteRequest {
     isPinned: boolean;
 
@@ -37756,7 +39964,8 @@ export interface PosBootstrapResponse {
     companyName: string;
     fiscalNumber: string | undefined;
     vatNumber: string | undefined;
-    nui: string | undefined;
+    nui?: string | undefined;
+    companyPhone?: string | undefined;
 
     [key: string]: any;
 }
@@ -38709,6 +40918,12 @@ export interface PurchaseTransactionsResponse {
     [key: string]: any;
 }
 
+export interface ReceiveHomeTransferRequest {
+    lines: HomeTransferLineDto[];
+
+    [key: string]: any;
+}
+
 export interface RecipeLineResponse {
     ingredientItemId: string;
     ingredientName: string;
@@ -38806,6 +41021,7 @@ export interface RegisterResponse {
     isActive: boolean;
     certificateNotAfter: string | undefined;
     openSessionId: string | undefined;
+    sefManaged?: boolean;
 
     [key: string]: any;
 }
@@ -40004,6 +42220,12 @@ export interface SaveSalesRouteRequest {
     [key: string]: any;
 }
 
+export interface SaveSefCredentialRequest {
+    token: string;
+
+    [key: string]: any;
+}
+
 export interface SaveSiteRequest {
     name: string;
     clientPartnerId: string;
@@ -40212,6 +42434,51 @@ export interface SecureJournalResponse {
     [key: string]: any;
 }
 
+export interface SefCouponSyncResponse {
+    checked: number;
+    accepted: number;
+    stillOpen: number;
+
+    [key: string]: any;
+}
+
+export interface SefCredentialResponse {
+    configured: boolean;
+    tenantId?: string | undefined;
+    setAt?: string | undefined;
+
+    [key: string]: any;
+}
+
+export interface SefOrphanCouponResponse {
+    idempotencyKey: string;
+    couponId: number;
+    issuedAt: string;
+    state: string;
+    kind: string;
+
+    [key: string]: any;
+}
+
+export interface SefOutboxBands {
+    pending: number;
+    past24h: number;
+    past36h: number;
+    overdue: number;
+    rejected: number;
+
+    [key: string]: any;
+}
+
+export interface SefShadowDayResponse {
+    date: string;
+    matched: number;
+    mismatch: number;
+    failed: number;
+
+    [key: string]: any;
+}
+
 export interface SendTestEmailRequest {
     to?: string | undefined;
 
@@ -40255,6 +42522,7 @@ export interface SessionReportResponse {
     firstCouponId: number | undefined;
     lastCouponId: number | undefined;
     journalEntryId: string | undefined;
+    sefManagedCoupons?: number | undefined;
 
     [key: string]: any;
 }
@@ -40660,9 +42928,6 @@ export interface StoreResponse {
     tipsAccountId?: string | undefined;
     touristTaxItemId?: string | undefined;
     bookingToken?: string | undefined;
-    unitRegistryNumber?: string | undefined;
-    phone?: string | undefined;
-    logoUrl?: string | undefined;
 
     [key: string]: any;
 }
@@ -40682,6 +42947,33 @@ export interface SubstituteResponse {
 
 export interface SuppressFavoriteRequest {
     isSuppressed: boolean;
+
+    [key: string]: any;
+}
+
+export interface SyncEventDto {
+    eventId: string;
+    seq: number;
+    kind: string;
+    occurredAt: string;
+    payload: JsonElement;
+
+    [key: string]: any;
+}
+
+export interface SyncEventsRequest {
+    homeId: string;
+    epochId: string;
+    events: SyncEventDto[];
+
+    [key: string]: any;
+}
+
+export interface SyncEventsResponse {
+    appliedThrough: number;
+    outcome: string;
+    expectedSeq: number | undefined;
+    reason: string | undefined;
 
     [key: string]: any;
 }
@@ -41503,6 +43795,19 @@ export interface WaiterSummaryResponse {
     tips: number;
     cashExpected: number;
     settlement: WaiterSettlementResponse | undefined;
+
+    [key: string]: any;
+}
+
+export interface WarehouseHomeRequest {
+    homeId: string | undefined;
+
+    [key: string]: any;
+}
+
+export interface WarehouseHomeResponse {
+    warehouseId: string;
+    homeId: string;
 
     [key: string]: any;
 }

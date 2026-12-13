@@ -78,6 +78,8 @@ pnpm --filter web build
 - **Partner archive and delete**: `Partner.IsActive`, `POST partners/{id}/archive` and `/unarchive`, `DELETE partners/{id}` (refused with 409 `PartnerInUse` when any invoice, bill, journal line, payment, order or stock document points at it, or it belongs to an employee). `partnersAll` returns everyone unless `activeOnly=true`; the paged list hides archived unless `includeArchived=true`. Document pickers on the bill, invoice and return pages filter archived partners client-side; other pickers (POS, stock, purchase orders, item form) still list them.
 - **Audit trail**: `PakoDbContext.SaveChanges` writes hash-chained `audit_entries` rows for `[Audited]` entities in the same transaction (opt-in attribute, admin-only `api/companies/{id}/audit` list/paged/detail/verify/export). `AuditController.Stage` is for semantic events only. Reference: `docs/AUDIT_TRAIL.md`.
 - **ATK security hardening** (`docs/ATK_CERTIFICATION_AUDIT.md` section 18): `FiscalKeyProtector` (`Pako.Api/Services/Fiscal`) encrypts `PosRegister.EncryptedPrivateKeyPem` with AES-256-GCM (`fk1.<keyId>.<nonce>.<ct>.<tag>`, register id as AAD); never read that column except through it, never return or log it. Hosted Production refuses to start without `PAKO_FISCAL_KEY` (base64, 32 bytes; rotation `PAKO_FISCAL_KEY_<ID>` + `PAKO_FISCAL_KEY_ACTIVE`), `ATK_APPLICATION_ID` and an https non-test `ATK_BASE_URL` (one `AtkOptions` object). `fiscal_documents` is write-once: trigger `trg_fiscal_documents_write_once` blocks DELETE and any UPDATE of the signed fields, only the ATK status fields change. Server-signed coupons use the server clock; a till-signed coupon may not be more than 5 min ahead, and one older than 48 h is accepted but audited as `LateOfflineCoupon`. Manual certificate upload is validated (subject, held key, optional `ATK_CA_ROOT_PEM`). The app DB role must not own the tables (see section 18).
+- **Sending a coupon to ATK**: always between `PosService.TryBeginSendAsync`/`EndSendAsync` (per-coupon Postgres advisory lock); never hold a transaction or row lock across the ATK call. `AtkCouponRetryJob` claims with a committed 5-min lease in `NextRetryAt`; new coupons start with `NextRetryAt = now + SendGrace` (2 min) so the job leaves them to the sale's own send.
+- **Coupon issuing** is host-free in `sef/src/Sef.Fiscal.Xk/Issuing` (`IFiscalNumbering`, `IssueRequest`, `IssuedCoupon`, `CouponIssuer`); `PosService` only orchestrates (its server-signed and Training branches go through `ISefGateway`: `InProcessSefGateway` wraps `CouponIssuer`, `ShadowSefGateway` and `HttpSefGateway` per `Sef:Mode`). `EfFiscalNumbering` reserves (CouponId, DailyNumber) under a pg advisory lock per `company:branch:pos`, needs a current transaction, and refuses past sequence 9_999_999_999 (`PosCouponIdRangeExhausted`). The key is opened before the coupon is built, so an unbuildable order on a register with an unavailable key returns 503. The ATK send happens after commit in `PosController`; the citizen coupon is intentionally never sent (T01). `AtkCouponRetryJob` claims pending coupons with `FOR UPDATE SKIP LOCKED`. Coupon bytes are pinned by golden tests (`FiscalCouponGoldenTests`, `PosFiscalGoldenTests`, `Golden/*.json`): `GOLDEN_UPDATE=1` regenerates them only for a deliberate format change, never to make a failing test pass. Key loss and escrow procedure: `docs/FISCAL_KEY_ESCROW.md`.
 - **Report suite** under `api/companies/{companyId}/reports` (most with an Excel `/export`): general
   ledger, monthly P&L, comparative balance sheet, cash flow, equity statement, expense book, VAT
   declaration in the ATK form (boxes 1-72, from the same rows as the ATK sales/purchase books),
@@ -85,6 +87,8 @@ pnpm --filter web build
   vendor / item / transactions, and `reports/checks` (seven reconciliation checks, the seventh is stock valuation vs inventory accounts).
   Trial balance with a period is `ledger/trial-balance` (`/totals` for whole-set sums). Plus the older P&L, balance sheet, VAT return, books,
   CIT add-back and debt aging. Reference: `docs/REPORTS.md`.
+- **SEF release gate and certification dossier** (`scripts/sef/`): `pnpm sef:release-gate` runs the ordered suites in `suites.json` and exits 1 on any failure, any skip not in `skip-allowlist.json` (each entry has a reason), a filter that matches zero tests, a non-zero exit with no results, or an incomplete TRX (ResultSummary/Counters checked; a non-zero exit passes only if complete and every failure is in `knownFailures`, empty now); `--dry-run` prints the commands. Its summary and results carry commit and verdict. `pnpm sef:dossier` writes `artifacts/sef/dossier/<sha>/` (gitignored) and fails when a control in `docs/certification/controls.json` maps to no test, to a missing file or method, or to a test that is missing, skipped or failing; with `--results` it refuses a non-pass verdict or a commit other than HEAD (`--allow-stale-commit` overrides, recorded in `build.json`). Runbook: `docs/SEF_CUTOVER.md` section 12. Soak tests: `[Trait("Category","SyncSoak")]`, `PAKO_SOAK=1`, `PAKO_SOAK_BUDGET_FACTOR`; Docker power-loss chaos test: `PAKO_CHAOS_DOCKER=1`. The gate's skip allowlist names the two Docker power-loss tests (`SyncCloudPowerLossTests`, `SyncHomePowerLossTests`) and the desktop tests that need a published Sef.Local exe; soak tests are not allowlisted because the gate sets `PAKO_SOAK=1`.
+- **Pilot migration** (`Pako.Api/Services/Sync/PilotMigration.cs`, `SyncPilotController`, `POST api/companies/{id}/sync/pilot/plan|apply|rollback`, company admin, 404 unless cloud side): dry run, idempotent apply (homes warehouses with zero cloud balance, refuses cloud stock, homed elsewhere, drafts, open transfers), rollback (refused while the home is not drained unless revoked); one `PilotMigrationApplied`/`PilotMigrationRolledBack` audit event per real change. It only counts `fiscal_documents` per register and reads `pos_registers` by projection: it never writes fiscal tables, never selects `EncryptedPrivateKeyPem` (`Plan_NeverReadsKeyColumns`, `Pilot_FiscalTablesUntouched`) and never posts stock on the cloud (opening documents are returned for the PC to post, in cloud ids). Runbook: `docs/STOCK_SYNC.md` section 11.
 - **Dashboard PDF**: `GET dashboard/pdf` (QuestPDF, `DashboardPdfRenderer` + `DashboardChartSvg`), the
   report PDF pattern documented at the end of `docs/REPORTS.md`. Step granularity rules live in
   `Pako.Domain/Reporting/PeriodGranularity` and are mirrored by `allowedGranularities` in
@@ -95,9 +99,55 @@ pnpm --filter web build
   queries of `InventoryController`; tests assert the two agree, so change both together.
 - The stock module itself (`Inventory*`, purchase orders, price lists, lots, GRNI) is owned by another
   developer and merged into this branch; plan in `docs/INVENTORY_PLAN.md`. Do not rework it from here.
+- **Stock sync schema** (`Pako.Domain/Sync`, `SyncConfigurations.cs`, migration `AddStockSync`): one schema serves both sides. Cloud-only tables (`sync_homes`, `mirror_*`, `sync_received_events`, `sync_discrepancies`, `home_transfers`) carry `CompanyId` with a cascade FK like every other table (there is no global query filter in this repo: scope every query by `CompanyId`). Home-local tables (`sync_link` single row `CK Id = 1`, `sync_outbox`, `sync_id_map`) live in the desktop database. `warehouse_homes.HomeId` has no FK on purpose (desktops hold no `sync_homes`). `mirror_stock_moves` key is `(MoveId, WarehouseId, LotKey)`, `LotKey` `''` for none. `mirror_fiscal_coupons` is write-once by trigger `trg_mirror_fiscal_coupons_write_once` (DELETE and signed-field UPDATE refused; only `AtkStatus`, `AtkTransactionNo`, `AtkError`, `SentAt`, `UpdatedAt` change). `sync_master_changes.Xid` is `xid8` defaulted to `pg_current_xact_id()`.
+- **Stock sync behaviour** (runbook `docs/STOCK_SYNC.md`): guard and capture run inside `PakoDbContext.SaveChanges`/`SaveChangesAsync` (`HomeGuard`, `SyncCapture`, `MasterChangeCapture`, in that order) before the audit early return, because stock entities are not `[Audited]`. Only a warehouse's home posts in it: any other side gets 409 `WarehouseHomedElsewhere` with nothing saved. The cloud mirror (`mirror_stock_moves`, `mirror_stock_balances`) is quantity-only and keyed per move, warehouse and lot; it never touches the ledger. `sync-secrets.json` (sealed home token) and `sync-epoch.json` (witness) live in the desktop data directory, outside backups; never log or commit the token or a pairing code. Regenerating the API client needs `Desktop__Enabled=true` plus `Desktop__DataDirectory`, `Desktop__LaunchSecret` and `Jwt__Key`, or the desktop controllers drop out of OpenAPI (client loses ~500 lines).
 - Report money math: pure calculators in `Pako.Domain/Reporting`; shared services
   `LedgerAggregator`, `TaxReportService`, `VendorLedgerService`, `ExportLabels` in
   `Pako.Api/Services`. Controllers only orchestrate.
+
+## SEF
+
+- `sef/` holds the fiscal service: `src/Sef.Fiscal.Xk` (ATK protocol, signing, issuing), `Sef.Core` (engine: key store,
+  numbering, send policy, `SefStoreContext`, signing guard), `Sef.Hosting` (shared controllers and middleware),
+  `Sef.Contracts`, `Sef.Client` (typed HTTP client), `Sef.Cloud` (Postgres host, schema `sef`, one squashed migration
+  `InitialSefSchema`) and `Sef.Local` (SQLite host, the desktop sidecar). Tests: `tests/Sef.Tests` (Cloud),
+  `tests/Sef.Local.Tests`, and `tests/Sef.Conformance`, a host-agnostic suite run on both Cloud and Local: a behaviour
+  change must pass on both. `Sef.*` never references `Pako.*`.
+- PAKO picks the coupon path with `Sef:Mode`: `InProcess` (default, PAKO signs and sends), `Shadow` (PAKO signs, SEF
+  gets Training copies), `Remote` (SEF signs). Shadow and Remote need `Sef:BaseUrl`; each company's SEF
+  credential is stored encrypted in `sef_credentials` (platform admin, `PUT api/companies/{id}/pos/sef-credential`,
+  checked against `GET /v1/tenant`). `Sef:ApiKey` is retired: PAKO refuses to start while it is set.
+- `Remote` is refused outside Development unless `Sef:AllowRemote=true`, and that flag stays off in hosted environments.
+  In Remote the SEF signs and sends; PAKO stores `AtkStatus.SefManaged` (never sent by PAKO), reads the state back with
+  `SefCouponSync`, refuses till-signed coupons, seeds the SEF numbering floor at link and freezes the fiscal identity
+  of a linked register. Blockers (iv) and (ix) in `docs/SEF_CUTOVER.md` section 8 are still open, (iii) awaits Erion's confirmation, `Sef:Mode` is still
+  process-wide, and the section 10 acceptance checklist must be complete (with Erion's written go) first.
+  Rollback: drain `SefManaged` rows with `POST pos/sef/sync` before InProcess; after switching back to Remote and
+  before any sale, run `atk-verify` on every linked register and confirm the SEF `couponIdFloor` (section 7). Remote
+  sales refuse with 409 `PosSefFloorStale` while PAKO holds a self-issued coupon above `pos_registers.SefCouponIdFloor`.
+- `Local` (desktop only): PAKO talks to Sef.Local over `http://127.0.0.1`; needs `Desktop:Enabled`, `Sef:BaseUrl` and
+  `Sef:LocalToken`; never reads `Sef:AllowRemote`. Sef.Local sends to ATK on its own (no manual submit). A desktop with
+  an `atk.json`, a `sef/sef.db` or a `sef-secrets.json` and a broken or missing Sef.Local config fails sales, it never
+  falls back to InProcess. Runbook, restore, clock guard and
+  Windows steps: `docs/SEF_CUTOVER.md` section 11; Sef.Local settings and CLI: `sef/README.md`.
+- `sef.db` (Sef.Local) is never rolled back by a desktop restore: the backup's copy is placed only over an absent or
+  pristine store, frozen by `mark-restored` (onboarding a frozen register is refused; create a new till and onboard it).
+- Sef.Local gotchas: coupons share one `IssuedAt` floor per tenant (a far-ahead clock blocks signing until support runs the audited, lock-gated `Sef.Local reset-clock-floor`, `docs/SEF_CUTOVER.md` 11.5); write-once
+  triggers only hold with `PRAGMA recursive_triggers=ON` (set on every connection by `SqlitePragmas`; without it
+  `INSERT OR REPLACE` bypasses them); `VACUUM INTO` output must be switched to WAL or `SchemaGuard` and the host exit 78;
+  Sef.Local refuses Kestrel and `HTTP_PORTS` config, so the desktop's `SefLocalProcess` spawns with a clean allowlisted env
+  and does not inherit `process.env`; `Pako.Tests` builds Sef.Local. ASP.NET Core builds the validation metadata of
+  record contracts lazily and not thread-safely (concurrent first requests got 500 "No property found that maps to
+  constructor parameter"); `ModelMetadataWarmup` (`Sef.Hosting`) validates every bound record type at startup, so keep
+  new request contracts reachable from a controller action parameter.
+- Dev fiscal key: Development may use it without the flag; Testing needs `Pako:AllowDevFiscalKey`; every other
+  environment refuses that flag at startup, and it must never be set in production. Dev databases from
+  before Plan 3 must be recreated (migrations `AddSefRemoteSupport` and SEF `InitialSefSchema` were regenerated).
+- SEF host: `SEF_KEY` (or `SEF_KEY_<ID>` + `SEF_KEY_ACTIVE`) outside Development; `Sef:AllowDevKey` only in
+  Development and Testing. Config table in `sef/README.md`.
+- `~/dev/sef` is a lifted local copy (history preserved, no remote). It diverges: neutral comments, and its tests read
+  `SEF_TEST_POSTGRES_CONNECTION`. The in-repo `sef/` stays the source of truth; mirror changes. Status and the commits
+  still to re-apply: `docs/SEF_CUTOVER.md` section 9.
 
 ## Conventions
 

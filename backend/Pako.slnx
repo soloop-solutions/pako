@@ -1,7 +1,10 @@
 <Solution>
   <Project Path="Pako.Api/Pako.Api.csproj" />
   <Project Path="Pako.Domain/Pako.Domain.csproj" />
-  <Project Path="Pako.Fiscal.Xk/Pako.Fiscal.Xk.csproj" />
+  <Project Path="../sef/src/Sef.Fiscal.Xk/Sef.Fiscal.Xk.csproj" />
+  <Project Path="../sef/src/Sef.Core/Sef.Core.csproj" />
+  <Project Path="../sef/src/Sef.Contracts/Sef.Contracts.csproj" />
+  <Project Path="../sef/src/Sef.Client/Sef.Client.csproj" />
   <Project Path="Pako.Infrastructure/Pako.Infrastructure.csproj" />
   <Project Path="Pako.Localization.Xk/Pako.Localization.Xk.csproj" />
   <Project Path="Pako.Tests/Pako.Tests.csproj" />
