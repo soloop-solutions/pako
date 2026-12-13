@@ -137,6 +137,19 @@ internal static class PostgresTestDatabase
                                 ) || E'\n';
                             END LOOP;
 
+                            -- 1b. LIKE ... INCLUDING ALL renames indexes; restore the template's index names
+                            FOR rec IN
+                                SELECT indexname, tablename, substring(indexdef from ' USING .*') AS def
+                                FROM pg_indexes
+                                WHERE schemaname = src
+                                ORDER BY tablename, indexname
+                            LOOP
+                                result := result || format(
+                                    'DO $x$ DECLARE old text; BEGIN SELECT indexname INTO old FROM pg_indexes WHERE schemaname = current_schema() AND tablename = %L AND substring(indexdef from '' USING .*'') = %L AND indexname <> %L LIMIT 1; IF old IS NOT NULL THEN EXECUTE format(''ALTER INDEX %%I RENAME TO %%I'', old, %L); END IF; END $x$;',
+                                    rec.tablename, rec.def, rec.indexname, rec.indexname
+                                ) || E'\n';
+                            END LOOP;
+
                             -- 2. FK constraints (reference tables in the new schema, not the template)
                             FOR rec IN
                                 SELECT
