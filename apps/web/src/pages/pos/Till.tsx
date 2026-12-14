@@ -63,7 +63,7 @@ import { FleetCardDialog, LitresPrompt, NozzlePanel, SubstitutesDialog, TillPart
 import { getPosOperator, setPosOperator, usePosOperator, useTillIdleLock } from "@/lib/pos-operator";
 import { TillLock, WaiterControl } from "@/pages/pos/restaurant/WaiterControl";
 import { WaiterHandover } from "@/pages/pos/restaurant/WaiterHandover";
-import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { isServerReachable, useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { TillSyncStatus } from "@/pages/pos/TillSyncStatus";
 import { computeLocalQuote } from "@/pages/pos/offlineQuote";
 import { enqueueOfflineOrder, getPendingOrders, syncOfflineOrders, subscribeQueue } from "@/pages/pos/offlineQueue";
@@ -428,11 +428,11 @@ function TillBody({ boot, sessionId, catalog, onFloorPlan }: {
   const quote = useQuery({
     queryKey: ["posQuote", companyId, boot.register.id, requestLines, extras],
     queryFn: async () => {
-      if (!navigator.onLine) return computeLocalQuote(catalog, requestLines);
+      if (!isServerReachable()) return computeLocalQuote(catalog, requestLines);
       try {
         return await apiClient.quotePosBasket(companyId, boot.register.id, { lines: requestLines, ...extras });
       } catch (err) {
-        if (!navigator.onLine) return computeLocalQuote(catalog, requestLines);
+        if (!isServerReachable()) return computeLocalQuote(catalog, requestLines);
         throw err;
       }
     },
@@ -2041,11 +2041,11 @@ export function PaymentDialog({
   const quote = useQuery({
     queryKey: ["posQuote", companyId, boot.register.id, lines, paymentRequests, extras, tabId],
     queryFn: async () => {
-      if (!navigator.onLine && catalog) return computeLocalQuote(catalog, lines, paymentRequests);
+      if (!isServerReachable() && catalog) return computeLocalQuote(catalog, lines, paymentRequests);
       try {
         return await apiClient.quotePosBasket(companyId, boot.register.id, { lines, payments: paymentRequests, ...extras, ...tabPart });
       } catch (err) {
-        if (!navigator.onLine && catalog) return computeLocalQuote(catalog, lines, paymentRequests);
+        if (!isServerReachable() && catalog) return computeLocalQuote(catalog, lines, paymentRequests);
         throw err;
       }
     },
@@ -2134,7 +2134,7 @@ export function PaymentDialog({
     setPayments((p) => [...p, { methodId: onAccountTender.id, name: t("spec.pay.onAccount", { name: tp.name }), amount, partnerId: tp.partnerId }]);
   }
 
-  const isOffline = !navigator.onLine;
+  const isOffline = !isServerReachable();
   const sefOffline = isOffline && boot.register.fiscalMode === FiscalMode.Sef;
   const orderRequest: PosOrderRequest = {
     clientUuid, sessionId, kind: PosOrderKind.Sale, orderedAt: new Date().toISOString(), lines, payments: paymentRequests, createdOffline: isOffline,
@@ -2149,7 +2149,7 @@ export function PaymentDialog({
       try {
         return await apiClient.submitPosOrder(companyId, orderRequest);
       } catch (err) {
-        if (!navigator.onLine && boot.register.fiscalMode !== FiscalMode.Sef) {
+        if (!isServerReachable() && boot.register.fiscalMode !== FiscalMode.Sef) {
           // Training mode: queue offline and sync later.
           enqueueOfflineOrder(companyId, { ...orderRequest, operatorToken: getPosOperator()?.token });
           return null; // signal offline success

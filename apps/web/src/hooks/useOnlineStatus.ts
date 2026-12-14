@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { getDesktopBridge } from "@/lib/desktopBridge";
 
 function subscribe(cb: () => void) {
   window.addEventListener("online", cb);
@@ -9,11 +10,16 @@ function subscribe(cb: () => void) {
   };
 }
 
-function getSnapshot() {
-  return navigator.onLine;
+/**
+ * Whether PAKO's server can be reached, as far as the browser can tell. In the desktop app the
+ * server (and Sef.Local, which signs coupons offline) runs on this PC, so losing the internet does
+ * not make the till offline: it keeps selling and Sef.Local sends the coupons to ATK later.
+ */
+export function isServerReachable(): boolean {
+  return getDesktopBridge() !== null || navigator.onLine;
 }
 
-/** Reactive browser online/offline status. */
+/** Reactive version of isServerReachable. */
 export function useOnlineStatus(): boolean {
-  return useSyncExternalStore(subscribe, getSnapshot, () => true);
+  return useSyncExternalStore(subscribe, isServerReachable, () => true);
 }
