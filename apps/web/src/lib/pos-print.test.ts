@@ -1,18 +1,31 @@
-import { describe, expect, it } from "vitest";
-import { couponPageHeightMm, couponPrintCss } from "@/lib/pos-print";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { COUPON_PRINT_CSS, printCoupon } from "@/lib/pos-print";
+import * as print from "@/lib/print";
 
-describe("coupon page size", () => {
-  it("is as long as the coupon, not an A4 page", () => {
-    // 100 mm of content (96 dpi) + 2 × 3 mm margin + 4 mm slack.
-    expect(couponPageHeightMm((100 * 96) / 25.4)).toBe(110);
+describe("coupon print CSS", () => {
+  it("sets no page size, so the driver's roll is used and the coupon is not scaled or centred", () => {
+    expect(COUPON_PRINT_CSS).not.toMatch(/size\s*:/);
   });
 
-  it("falls back to A4 height when the coupon has no measured height", () => {
-    expect(couponPageHeightMm(0)).toBe(297);
-    expect(couponPageHeightMm(Number.NaN)).toBe(297);
+  it("puts the coupon at the very top of the paper", () => {
+    expect(COUPON_PRINT_CSS).toContain("@page { margin: 0; }");
+    expect(COUPON_PRINT_CSS).toMatch(/html, body \{ margin: 0; padding: 0;/);
+  });
+});
+
+describe("printCoupon", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("prints the coupon with the roll CSS", () => {
+    const spy = vi.spyOn(print, "printElement").mockImplementation(() => {});
+    const el = document.createElement("div");
+    printCoupon(el);
+    expect(spy).toHaveBeenCalledWith(el, { extraCss: COUPON_PRINT_CSS });
   });
 
-  it("writes a valid two-length @page size", () => {
-    expect(couponPrintCss(120)).toContain("size: 80mm 120mm;");
+  it("does nothing without a coupon", () => {
+    const spy = vi.spyOn(print, "printElement").mockImplementation(() => {});
+    printCoupon(null);
+    expect(spy).not.toHaveBeenCalled();
   });
 });

@@ -1,31 +1,20 @@
 import { printElement } from "@/lib/print";
 
-// 80 mm thermal roll. `size` takes one or two lengths (or a keyword) — "80mm auto" is invalid
-// and browsers drop the whole rule, falling back to A4. So the page is exactly as long as the
-// coupon: many roll printer drivers feed the whole page length, so a fixed A4 height ran ~30 cm
-// of blank paper after every coupon.
-const PAGE_WIDTH_MM = 80;
-const PAGE_MARGIN_MM = 3;
-const FALLBACK_HEIGHT_MM = 297;
-const PX_PER_MM = 96 / 25.4;
-
-export function couponPageHeightMm(contentHeightPx: number): number {
-  if (!Number.isFinite(contentHeightPx) || contentHeightPx <= 0) return FALLBACK_HEIGHT_MM;
-  // Margins top and bottom, plus a little slack so rounding never spills onto a second page.
-  return Math.ceil(contentHeightPx / PX_PER_MM + 2 * PAGE_MARGIN_MM + 4);
-}
-
-export function couponPrintCss(heightMm: number = FALLBACK_HEIGHT_MM): string {
-  return `
-  @page { size: ${PAGE_WIDTH_MM}mm ${heightMm}mm; margin: ${PAGE_MARGIN_MM}mm; }
-  html, body { margin: 0; padding: 0; background: white; }
+// 80 mm thermal roll, in the browser and in the desktop app alike.
+//
+// No page size on purpose. A thermal driver's paper is the roll itself (80 × 3276 mm on most),
+// and the driver's paper wins over any CSS size. When the CSS size differs from it, the print
+// engine fits the CSS page onto the driver's paper and centres it: the coupon then sat metres down
+// the roll, after a long run of blank paper. Without a size the coupon is laid out from the top of
+// the driver's own paper, unscaled, and the driver stops after the last printed line, the same way
+// a few lines from Notepad print on a roll. The coupon itself is 72 mm wide, the printable width
+// of an 80 mm roll; narrower paper shrinks it to fit.
+export const COUPON_PRINT_CSS = `
+  @page { margin: 0; }
+  html, body { margin: 0; padding: 0; background: white; height: auto; }
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 `;
-}
-
-export const COUPON_PRINT_CSS = couponPrintCss();
 
 export function printCoupon(element: HTMLElement | null) {
-  if (!element) return;
-  const height = couponPageHeightMm(element.getBoundingClientRect().height);
-  printElement(element, { extraCss: couponPrintCss(height) });
+  if (element) printElement(element, { extraCss: COUPON_PRINT_CSS });
 }
