@@ -1,4 +1,4 @@
-import type { DesktopBridge, DesktopPrintBridge, DesktopSyncBridge, DesktopTillNetworkBridge } from "@pako/shared";
+import type { DesktopBridge, DesktopSyncBridge, DesktopTillNetworkBridge } from "@pako/shared";
 
 const METHODS = ["backupNow", "listBackups", "restoreFromFile", "chooseBackupDir", "getBackupSettings", "openLogFolder"] as const;
 
@@ -24,19 +24,4 @@ export function getDesktopSyncBridge(): DesktopSyncBridge | null {
   if (!bridge) return null;
   if (typeof bridge.syncPair !== "function" || typeof bridge.syncUnpair !== "function" || typeof bridge.syncStatus !== "function") return null;
   return bridge as DesktopBridge & DesktopSyncBridge;
-}
-
-const PRINT_METHODS = ["printReceipt", "listPrinters", "getReceiptPrinter", "setReceiptPrinter"] as const;
-
-// Receipt printing by the desktop shell: on the main PC through pakoDesktop, on a till PC through
-// pakoPrint. Null in a browser and in desktop builds that don't have it.
-export function getPrintBridge(): DesktopPrintBridge | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as { pakoDesktop?: unknown; pakoPrint?: unknown };
-  for (const candidate of [w.pakoDesktop, w.pakoPrint]) {
-    if (!candidate || typeof candidate !== "object") continue;
-    const bridge = candidate as Record<string, unknown>;
-    if (PRINT_METHODS.every((m) => typeof bridge[m] === "function")) return candidate as DesktopPrintBridge;
-  }
-  return null;
 }

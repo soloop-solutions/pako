@@ -16,8 +16,4 @@ export const IPC = {
   syncPair: 'pako:sync-pair',
   syncUnpair: 'pako:sync-unpair',
   syncStatus: 'pako:sync-status',
-  printReceipt: 'pako:print-receipt',
-  listPrinters: 'pako:list-printers',
-  getReceiptPrinter: 'pako:get-receipt-printer',
-  setReceiptPrinter: 'pako:set-receipt-printer',
 } as const

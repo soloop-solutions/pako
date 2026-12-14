@@ -6,7 +6,7 @@ import { CouponReceipt } from "@/pages/pos/CouponReceipt";
 import { DoneDialog } from "@/pages/pos/Till";
 
 const printCoupon = vi.fn();
-vi.mock("@/lib/pos-print", () => ({ usePrintCoupon: () => (el: HTMLElement | null) => printCoupon(el), COUPON_PRINT_CSS: "" }));
+vi.mock("@/lib/pos-print", () => ({ printCoupon: (el: HTMLElement | null) => printCoupon(el), COUPON_PRINT_CSS: "" }));
 
 const ORDER = {
   id: "o1", clientUuid: "u", number: "K1-000001", kind: 0, state: 0, orderedAt: "2026-10-31T09:00:00Z", operatorName: "Arta",

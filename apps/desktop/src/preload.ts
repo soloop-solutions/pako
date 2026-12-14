@@ -1,8 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { DesktopBridge, DesktopPrintBridge, DesktopSyncBridge, DesktopTillNetworkBridge } from '@pako/shared'
+import type { DesktopBridge, DesktopSyncBridge, DesktopTillNetworkBridge } from '@pako/shared'
 import { IPC } from './ipcChannels'
 
-const bridge: DesktopBridge & DesktopTillNetworkBridge & DesktopSyncBridge & DesktopPrintBridge = {
+const bridge: DesktopBridge & DesktopTillNetworkBridge & DesktopSyncBridge = {
   isDesktop: true,
   version: ipcRenderer.sendSync(IPC.version) as string,
   backupNow: () => ipcRenderer.invoke(IPC.backupNow),
@@ -16,10 +16,6 @@ const bridge: DesktopBridge & DesktopTillNetworkBridge & DesktopSyncBridge & Des
   syncPair: (cloudUrl, code, localCompanyId) => ipcRenderer.invoke(IPC.syncPair, cloudUrl, code, localCompanyId),
   syncUnpair: () => ipcRenderer.invoke(IPC.syncUnpair),
   syncStatus: () => ipcRenderer.invoke(IPC.syncStatus),
-  printReceipt: (job) => ipcRenderer.invoke(IPC.printReceipt, job),
-  listPrinters: () => ipcRenderer.invoke(IPC.listPrinters),
-  getReceiptPrinter: () => ipcRenderer.invoke(IPC.getReceiptPrinter),
-  setReceiptPrinter: (name) => ipcRenderer.invoke(IPC.setReceiptPrinter, name),
 }
 
 contextBridge.exposeInMainWorld('pakoDesktop', bridge)
