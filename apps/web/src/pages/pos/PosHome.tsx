@@ -20,7 +20,7 @@ import { useFeatures } from "@/hooks/useFeatures";
 import { useMyAccess } from "@/hooks/useMyAccess";
 import { cn } from "@/lib/utils";
 import { AtkStatus, FiscalMode, PosOrderKind, PosSessionState, RegisterProfile, atkStatusKey, fiscalModeKey, posOrderKindKey, posSessionStateKey } from "@/lib/pos-enums";
-import { printCoupon } from "@/lib/pos-print";
+import { usePrintCoupon } from "@/lib/pos-print";
 import { CouponReceipt } from "@/pages/pos/CouponReceipt";
 import { usePosRegisters, usePosStores } from "@/hooks/usePos";
 import { ListRibbon } from "@/components/list/ListRibbon";
@@ -247,6 +247,7 @@ function SessionDialog({ sessionId, onClose }: { sessionId: string; onClose: () 
   const t = (id: string) => intl.formatMessage({ id });
   const { activeCompanyId } = useCompany();
   const ref = useRef<HTMLDivElement>(null);
+  const printReceipt = usePrintCoupon();
   const report = useQuery({
     queryKey: ["posReport", activeCompanyId, sessionId],
     queryFn: () => apiClient.getPosSessionReport(activeCompanyId as string, sessionId),
@@ -256,7 +257,7 @@ function SessionDialog({ sessionId, onClose }: { sessionId: string; onClose: () 
     <FormDialog open onOpenChange={(open) => !open && onClose()} title={t(r && r.state !== PosSessionState.Open ? "till.report.z" : "till.report.x")} size="sm">
       <div ref={ref}>{r ? <SessionReportView report={r} /> : <p className="text-muted-foreground">{t("common.loading")}</p>}</div>
       <div className="mt-3 flex justify-end gap-2">
-        <Button variant="outline" onClick={() => printCoupon(ref.current)}>
+        <Button variant="outline" onClick={() => printReceipt(ref.current)}>
           <Printer className="size-4" /> {t("common.print")}
         </Button>
         <Button onClick={onClose}>{t("common.close")}</Button>
@@ -270,6 +271,7 @@ function OrderDialog({ orderId, onClose }: { orderId: string; onClose: () => voi
   const t = (id: string) => intl.formatMessage({ id });
   const { activeCompanyId } = useCompany();
   const ref = useRef<HTMLDivElement>(null);
+  const printReceipt = usePrintCoupon();
   const stores = usePosStores().data ?? [];
   const registers = usePosRegisters().data ?? [];
   const order = useQuery({
@@ -307,7 +309,7 @@ function OrderDialog({ orderId, onClose }: { orderId: string; onClose: () => voi
       )}
       <AtkRetryButton orderId={orderId} atkStatus={o?.fiscal?.atkStatus} />
       <div className="mt-3 flex justify-end gap-2">
-        <Button variant="outline" disabled={!o} onClick={() => printCoupon(ref.current)}>
+        <Button variant="outline" disabled={!o} onClick={() => printReceipt(ref.current)}>
           <Printer className="size-4" /> {t("till.print")}
         </Button>
         <Button onClick={onClose}>{t("common.close")}</Button>

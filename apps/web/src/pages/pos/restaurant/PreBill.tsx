@@ -7,7 +7,7 @@ import { useIntl } from "react-intl";
 import { FormDialog } from "@/components/shared/FormDialog";
 import { Button } from "@/components/ui/button";
 import { TabLineState } from "@/lib/pos-enums";
-import { printCoupon } from "@/lib/pos-print";
+import { usePrintCoupon } from "@/lib/pos-print";
 import { formatDate, formatNumber, formatRate, formatTime } from "@/lib/format";
 
 const money = (v: number) => formatMoney(v);
@@ -98,6 +98,7 @@ export function PreBillDialog({ tab, boot, onClose }: { tab: TabResponse; boot: 
   const intl = useIntl();
   const t = (id: string) => intl.formatMessage({ id });
   const ref = useRef<HTMLDivElement>(null);
+  const printReceipt = usePrintCoupon();
   return (
     <FormDialog open onOpenChange={(open) => !open && onClose()} title={t("rest.prebill.title")} size="sm">
       <div className="flex flex-col gap-3">
@@ -106,7 +107,7 @@ export function PreBillDialog({ tab, boot, onClose }: { tab: TabResponse; boot: 
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>{t("common.close")}</Button>
-          <Button autoFocus onClick={() => printCoupon(ref.current)}>
+          <Button autoFocus onClick={() => printReceipt(ref.current)}>
             <Printer className="size-4" /> {t("till.print")}
           </Button>
         </div>

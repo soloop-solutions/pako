@@ -66,3 +66,30 @@ export interface DesktopSyncBridge {
   syncUnpair(): Promise<DesktopSyncResult>
   syncStatus(): Promise<DesktopSyncStatus>
 }
+
+// Receipts on the desktop app: printed by the desktop shell, silently, on a page exactly as wide
+// as the roll and as long as the receipt (window.print() let the printer driver pick the page,
+// which on thermal printers fed the whole roll blank). Optional: older builds don't have it, and a
+// till PC exposes it as window.pakoPrint because it has no pakoDesktop bridge.
+export interface ReceiptPrintJob {
+  // A complete HTML document with its CSS inlined; images by absolute URL or data: URL.
+  html: string
+  widthMm: number
+  heightMm: number
+}
+
+// printer: the name used, or null for the Windows default printer.
+export type ReceiptPrintResult = { ok: true; printer: string | null } | { ok: false; error: string }
+
+export interface DesktopPrinter {
+  name: string
+  displayName: string
+}
+
+export interface DesktopPrintBridge {
+  printReceipt(job: ReceiptPrintJob): Promise<ReceiptPrintResult>
+  listPrinters(): Promise<DesktopPrinter[]>
+  // null: the Windows default printer.
+  getReceiptPrinter(): Promise<string | null>
+  setReceiptPrinter(name: string | null): Promise<void>
+}

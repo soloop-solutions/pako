@@ -49,7 +49,7 @@ import { useMyAccess } from "@/hooks/useMyAccess";
 import { useConfirm } from "@/components/ui/confirm-context";
 import { cn } from "@/lib/utils";
 import { CASH_MOVEMENT_KINDS, FiscalMode, GiftCardKind, PaymentMethodKind, PosOrderKind, RegisterProfile, cashMovementKindKey, giftCardKindKey } from "@/lib/pos-enums";
-import { printCoupon } from "@/lib/pos-print";
+import { usePrintCoupon } from "@/lib/pos-print";
 import { CouponReceipt } from "@/pages/pos/CouponReceipt";
 import { SerialPrompt, TillCustomerOrdersDialog, VariantPicker, WarrantyDialog } from "@/pages/pos/TillExtras";
 import { TillMembershipDialog, TillPackageDialog } from "@/pages/pos/TillServices";
@@ -2363,6 +2363,7 @@ export function DoneDialog({ boot, order, onClose }: { boot: PosBootstrapRespons
   const intl = useIntl();
   const t = (id: string, values?: Record<string, string | number>) => intl.formatMessage({ id }, values);
   const ref = useRef<HTMLDivElement>(null);
+  const printReceipt = usePrintCoupon();
   const [printed, setPrinted] = useState(false);
   return (
     <FormDialog open onOpenChange={(open) => !open && onClose()} title={t("till.done")} size="sm">
@@ -2393,7 +2394,7 @@ export function DoneDialog({ boot, order, onClose }: { boot: PosBootstrapRespons
           />
         </div>
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => { printCoupon(ref.current); setPrinted(true); }}>
+          <Button variant="outline" onClick={() => { printReceipt(ref.current); setPrinted(true); }}>
             <Printer className="size-4" /> {t("till.print")}
           </Button>
           <Button autoFocus onClick={onClose}>{t("till.newSale")}</Button>
@@ -2743,6 +2744,7 @@ export function ReportDialog({ sessionId, onClose }: { sessionId: string; onClos
   const t = (id: string) => intl.formatMessage({ id });
   const { activeCompanyId } = useCompany();
   const ref = useRef<HTMLDivElement>(null);
+  const printReceipt = usePrintCoupon();
   const report = useQuery({
     queryKey: ["posReport", activeCompanyId, sessionId],
     queryFn: () => apiClient.getPosSessionReport(activeCompanyId as string, sessionId),
@@ -2751,7 +2753,7 @@ export function ReportDialog({ sessionId, onClose }: { sessionId: string; onClos
     <FormDialog open onOpenChange={(open) => !open && onClose()} title={t("till.report.x")} size="sm">
       <div ref={ref}>{report.data ? <SessionReportView report={report.data} /> : <p className="text-muted-foreground">{t("common.loading")}</p>}</div>
       <div className="mt-3 flex justify-end gap-2">
-        <Button variant="outline" onClick={() => printCoupon(ref.current)}>
+        <Button variant="outline" onClick={() => printReceipt(ref.current)}>
           <Printer className="size-4" /> {t("common.print")}
         </Button>
         <Button onClick={onClose}>{t("common.close")}</Button>
@@ -2767,6 +2769,7 @@ export function CloseSessionDialog({ boot, sessionId, onClose }: { boot: PosBoot
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const ref = useRef<HTMLDivElement>(null);
+  const printReceipt = usePrintCoupon();
   // Its own cache entry, never kept: the expected figures must be fetched as the drawer is
   // counted, not reused from an X report printed an hour ago.
   const report = useQuery({
@@ -2812,7 +2815,7 @@ export function CloseSessionDialog({ boot, sessionId, onClose }: { boot: PosBoot
           <SessionReportView report={z} />
         </div>
         <div className="mt-3 flex justify-end gap-2">
-          <Button variant="outline" onClick={() => printCoupon(ref.current)}>
+          <Button variant="outline" onClick={() => printReceipt(ref.current)}>
             <Printer className="size-4" /> {t("common.print")}
           </Button>
           <Button onClick={finish}>{t("common.close")}</Button>

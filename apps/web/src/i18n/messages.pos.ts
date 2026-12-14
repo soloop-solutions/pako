@@ -576,6 +576,15 @@ export const posEn: Record<string, string> = {
   "atk.onboardError": "ATK onboarding failed",
   "atk.retry": "Retry ATK",
   "pos.atk.replaceKeyConfirm": "The signing key of this till cannot be read on this PC. Replace it with a new one? Coupons already signed are kept and still sent.",
+  "pos.print.failed": "The receipt was not printed: {error}",
+  "pos.print.printerMissing": "The receipt printer chosen in Settings is not installed on this PC. Choose it again in Settings → Receipt printer.",
+  "pos.print.noPrinter": "No printer is installed on this PC.",
+  "pos.print.settings.title": "Receipt printer",
+  "pos.print.settings.description": "Receipts print straight to this printer, on a page as long as the receipt.",
+  "pos.print.settings.printer": "Printer",
+  "pos.print.settings.default": "Windows default printer",
+  "pos.print.settings.saved": "Receipt printer saved.",
+  "pos.print.settings.loadError": "The printers could not be listed.",
 };
 
 export const posSq: Record<string, string> = {
@@ -1151,6 +1160,15 @@ export const posSq: Record<string, string> = {
   "atk.onboardError": "Regjistrimi me ATK dështoi",
   "atk.retry": "Riprovo ATK",
   "pos.atk.replaceKeyConfirm": "Çelësi i nënshkrimit të kësaj arke nuk mund të lexohet në këtë kompjuter. Ta zëvendësojmë me një të ri? Kuponët e nënshkruar ruhen dhe dërgohen.",
+  "pos.print.failed": "Kuponi nuk u printua: {error}",
+  "pos.print.printerMissing": "Printeri i kuponëve i zgjedhur te Cilësimet nuk është i instaluar në këtë kompjuter. Zgjidheni përsëri te Cilësimet → Printeri i kuponëve.",
+  "pos.print.noPrinter": "Asnjë printer nuk është i instaluar në këtë kompjuter.",
+  "pos.print.settings.title": "Printeri i kuponëve",
+  "pos.print.settings.description": "Kuponët printohen drejtpërdrejt në këtë printer, në një faqe sa gjatësia e kuponit.",
+  "pos.print.settings.printer": "Printeri",
+  "pos.print.settings.default": "Printeri i parazgjedhur i Windows",
+  "pos.print.settings.saved": "Printeri i kuponëve u ruajt.",
+  "pos.print.settings.loadError": "Printerët nuk u listuan.",
 };
 
 // P3 restaurant till (floor plan, tabs, waiters, kitchen display): its own file, keys "rest.*".

@@ -65,6 +65,7 @@ import {
   type FetchFn,
   type StoredMode,
 } from './tillMode'
+import { registerReceiptPrintIpc } from './receiptPrintWindow'
 import type { SpawnFn } from './types'
 import { decideAfterStartFailure, markVersion, NEWER_SCHEMA_DIALOG, prepareUpgrade, readInstalledVersion } from './upgrade'
 
@@ -324,6 +325,7 @@ function registerIpc(
 ): void {
   const apiOrigin = new URL(apiUrl).origin
   const { config } = ctx
+  registerReceiptPrintIpc({ origin: apiOrigin, dataDir: ctx.paths.dataDir })
   const trusted = (event: IpcMainEvent | IpcMainInvokeEvent) => isTrustedSender(event.senderFrame?.url, apiOrigin)
   const guarded =
     <T>(fn: () => Promise<T>) =>
@@ -746,6 +748,7 @@ async function startTill(paths: DesktopPaths, initialServer: string): Promise<vo
   let server = initialServer
   let retryTimer: NodeJS.Timeout | undefined
   registerSetupIpc()
+  registerReceiptPrintIpc({ origin: server, dataDir: paths.dataDir })
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true })
 
   const ses = session.defaultSession
@@ -839,6 +842,7 @@ async function startTill(paths: DesktopPaths, initialServer: string): Promise<vo
       const checked = await checkServer(address)
       if (!checked.ok) return checked
       server = checked.server
+      registerReceiptPrintIpc({ origin: server, dataDir: paths.dataDir })
       await writeMode(paths.dataDir, { mode: 'till', server })
       void openServer()
       return { ok: true }

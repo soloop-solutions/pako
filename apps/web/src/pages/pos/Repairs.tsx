@@ -27,7 +27,7 @@ import { usePosRegisters, usePosStores } from "@/hooks/usePos";
 import { useCompanyMembers } from "@/hooks/usePosServices";
 import { useItemSearch } from "@/hooks/useStock";
 import { useUrlParam } from "@/hooks/useUrlParam";
-import { COUPON_PRINT_CSS } from "@/lib/pos-print";
+import { usePrintCoupon } from "@/lib/pos-print";
 import { REPAIR_STATES, RepairState, localDate, localTime, pickTillRegister, repairStateKey } from "@/lib/pos-services";
 import { printElement } from "@/lib/print";
 import { cn } from "@/lib/utils";
@@ -174,6 +174,7 @@ export function RepairDialog({ ticket: initial, onClose, onChanged }: { ticket: 
   const [error, setError] = useState<string | null>(null);
   const [format, setFormat] = useState<"a4" | "80mm">("a4");
   const receiptRef = useRef<HTMLDivElement>(null);
+  const printReceipt = usePrintCoupon();
   const effectiveStoreId = storeId || stores[0]?.id || "";
   const closed = !!ticket && isClosed(ticket);
   const write = canWrite("pos") && !closed;
@@ -417,7 +418,7 @@ export function RepairDialog({ ticket: initial, onClose, onChanged }: { ticket: 
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => receiptRef.current && printElement(receiptRef.current, format === "80mm" ? { extraCss: COUPON_PRINT_CSS } : undefined)}
+                onClick={() => receiptRef.current && (format === "80mm" ? printReceipt(receiptRef.current) : printElement(receiptRef.current))}
               >
                 <Printer className="size-4" /> {t("svc.repair.print")}
               </Button>

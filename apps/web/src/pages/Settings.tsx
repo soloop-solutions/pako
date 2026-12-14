@@ -11,6 +11,7 @@ import { useMyAccess } from "@/hooks/useMyAccess";
 import { BusinessTypeSettings } from "@/pages/settings/BusinessTypeSettings";
 import { DesktopLicensePanel } from "@/pages/settings/DesktopLicensePanel";
 import { DesktopRecoveryCodePanel } from "@/pages/settings/DesktopRecoveryCodePanel";
+import { DesktopReceiptPrinterPanel } from "@/pages/settings/DesktopReceiptPrinterPanel";
 import { DesktopSettingsPanel } from "@/pages/settings/DesktopSettingsPanel";
 import { DesktopSyncPanel } from "@/pages/settings/DesktopSyncPanel";
 import { DesktopTillNetworkPanel } from "@/pages/settings/DesktopTillNetworkPanel";
@@ -79,6 +80,8 @@ export function Settings() {
       </Card>
 
       <DesktopSettingsPanel canManage={hasSettingsAccess} />
+
+      <DesktopReceiptPrinterPanel canManage={hasSettingsAccess} />
 
       <DesktopTillNetworkPanel canManage={hasSettingsAccess} />
 
